@@ -136,12 +136,15 @@ vec3 ballLightLoop(const vec3 pos, vec3 N, vec3 V, vec3 diffuse, vec3 glossy, co
 
    vec3 color = vec3(0.0, 0.0, 0.0);
 
+   // Specular antialiasing of the highlights (see material.sh), mostly for the small balls seen from afar
+   const float glossyPower = SpecularAAGlossyPower(Roughness_WrapL_Edge_Thickness.x, SpecularAAKernel(NormalVariation(N)));
+
    BRANCH if((!is_metal && (diffuseMax > 0.0)) || (glossyMax > 0.0))
-      for(int i = 0; i < NUM_LIGHTS + NUM_BALL_LIGHTS; i++)  
+      for(int i = 0; i < NUM_LIGHTS + NUM_BALL_LIGHTS; i++)
           #ifdef STEREO
-             color += DoBallLight(pos, N, V, diffuse, glossy, edge, Roughness_WrapL_Edge_Thickness.x, i, is_metal, probeNormal, probeStrength, v_eye); // no clearcoat needed as only pointlights so far
+             color += DoBallLight(pos, N, V, diffuse, glossy, edge, glossyPower, i, is_metal, probeNormal, probeStrength, v_eye); // no clearcoat needed as only pointlights so far
           #else
-             color += DoBallLight(pos, N, V, diffuse, glossy, edge, Roughness_WrapL_Edge_Thickness.x, i, is_metal, probeNormal, probeStrength); // no clearcoat needed as only pointlights so far
+             color += DoBallLight(pos, N, V, diffuse, glossy, edge, glossyPower, i, is_metal, probeNormal, probeStrength); // no clearcoat needed as only pointlights so far
           #endif
 
    BRANCH if(!is_metal && (diffuseMax > 0.0))
@@ -332,17 +335,22 @@ void main()
         ballImageColor *= 0.5*fenvEmissionScale_TexWidth.x; //!! 0.5=magic
     #endif
 
+    // Dynamic resolution: the previous frame holds the rendered part of its buffer (w_h_disableLighting.w is its render scale, see
+    // RenderDevice::BeginScaledRendering); uvp stays in 0..1 for the bounds check below
+    const vec2 uvs = uvp * w_h_disableLighting.w;
+    const vec2 probeDxs = probeDx * w_h_disableLighting.w;
+    const vec2 probeDys = probeDy * w_h_disableLighting.w;
     // Level 0 fetches (the previous frame render has no mips)
     const vec3 playfieldColor = 0.0625 * (
-          texStereoNoLod(tex_ball_playfield, uvp - probeDx - probeDy).rgb
-        + texStereoNoLod(tex_ball_playfield, uvp + probeDx - probeDy).rgb
-        + texStereoNoLod(tex_ball_playfield, uvp - probeDx + probeDy).rgb
-        + texStereoNoLod(tex_ball_playfield, uvp + probeDx + probeDy).rgb
-        + 2.0 * texStereoNoLod(tex_ball_playfield, uvp - probeDy).rgb
-        + 2.0 * texStereoNoLod(tex_ball_playfield, uvp + probeDx).rgb
-        + 2.0 * texStereoNoLod(tex_ball_playfield, uvp + probeDy).rgb
-        + 2.0 * texStereoNoLod(tex_ball_playfield, uvp - probeDx).rgb
-        + 4.0 * texStereoNoLod(tex_ball_playfield, uvp).rgb
+          texStereoNoLod(tex_ball_playfield, uvs - probeDxs - probeDys).rgb
+        + texStereoNoLod(tex_ball_playfield, uvs + probeDxs - probeDys).rgb
+        + texStereoNoLod(tex_ball_playfield, uvs - probeDxs + probeDys).rgb
+        + texStereoNoLod(tex_ball_playfield, uvs + probeDxs + probeDys).rgb
+        + 2.0 * texStereoNoLod(tex_ball_playfield, uvs - probeDys).rgb
+        + 2.0 * texStereoNoLod(tex_ball_playfield, uvs + probeDxs).rgb
+        + 2.0 * texStereoNoLod(tex_ball_playfield, uvs + probeDys).rgb
+        + 2.0 * texStereoNoLod(tex_ball_playfield, uvs - probeDxs).rgb
+        + 4.0 * texStereoNoLod(tex_ball_playfield, uvs).rgb
     ); // a bit of supersampling, not strictly needed, but a bit better and not that costly
 
     // we don't clamp sampling outside the playfield (costly and no real visual impact)
