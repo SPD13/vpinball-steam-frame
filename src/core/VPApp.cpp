@@ -8,6 +8,7 @@
 #include "core/VPXPluginAPIImpl.h"
 #include "parts/Collection.h"
 #include "plugins/VPXPlugin.h"
+#include "renderer/VRDevice.h"
 #include "renderer/Window.h"
 
 #if defined(CRASH_HANDLER) || defined(VPX_STANDALONE_CRASH_HANDLER)
@@ -37,6 +38,9 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include <filesystem>
 #include <libwinevbs/libwinevbs.h>
+#endif
+#ifdef VPX_STEAM_FRAME
+#include "steamframe/Launcher.h"
 #endif
 
 #include "parts/ball.h"
@@ -245,10 +249,15 @@ VPApp::VPApp()
    EditableRegistry::RegisterEditable<Trigger>();
    EditableRegistry::RegisterEditable<HitTarget>();
    EditableRegistry::RegisterEditable<PartGroup>();
+
+#ifdef VPX_STEAM_FRAME
+   m_launcher = std::make_unique<Launcher>();
+#endif
 }
 
 VPApp::~VPApp()
 {
+   ReleaseDisplayResources(); // Before the windows
    VPX::Window::ShutdownSharedWindows();
 
    #ifdef VPX_HAS_WIN32_SDK
@@ -265,12 +274,50 @@ VPApp::~VPApp()
    #else
       libwinevbs_shutdown();
    #endif
+#ifdef VPX_STEAM_FRAME
+   m_launcher = nullptr; // Uses g_app
+#endif
    g_app = nullptr;
 
    g_settingsService.GetAppSettings().Save();
 
    #ifdef _CRTDBG_MAP_ALLOC
       _CrtDumpMemoryLeaks();
+   #endif
+}
+
+#ifdef ENABLE_XR
+VRDevice* VPApp::AcquireVRDevice(const Settings& settings)
+{
+   if (m_vrDevice && (m_vrDevice->IsLost() || m_vrDevice->GetRendererType() != VRDevice::SelectRendererType(settings)))
+   {
+      PLOGI << "The VR device kept from the previous table can't be used anymore (" << (m_vrDevice->IsLost() ? "lost by the runtime" : "graphics backend changed")
+            << "), it is created again";
+      delete m_vrDevice;
+      m_vrDevice = nullptr;
+   }
+   if (m_vrDevice)
+      PLOGI << "VR device kept from the previous table (same OpenXR instance)";
+   else
+      m_vrDevice = new VRDevice(settings);
+   return m_vrDevice;
+}
+
+void VPApp::ReleaseVRDevice(bool discard)
+{
+   if (m_vrDevice && (discard || !m_keepDisplayBetweenTables || !m_keepVRDeviceBetweenTables || m_vrDevice->IsLost()))
+   {
+      delete m_vrDevice;
+      m_vrDevice = nullptr;
+   }
+}
+#endif
+
+void VPApp::ReleaseDisplayResources()
+{
+   #ifdef ENABLE_XR
+   delete m_vrDevice;
+   m_vrDevice = nullptr;
    #endif
 }
 
