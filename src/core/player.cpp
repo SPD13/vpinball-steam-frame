@@ -18,6 +18,11 @@
 #include "core/AttractCapture.h"
 #include "core/editablereg.h"
 #include "core/VPApp.h"
+#ifdef VPX_STEAM_FRAME
+#include "steamframe/Launcher.h"
+#include "steamframe/ScoreTracker.h"
+#include "steamframe/TableLibrary.h"
+#endif
 #include "core/VPXPluginAPIImpl.h"
 #include "media/H264F4VEncoder.h"
 #include "parts/ball.h"
@@ -83,6 +88,12 @@ MSGPI_EXPORT void MSGPIAPI WMPPluginLoad(const uint32_t sessionId, const MsgPlug
 MSGPI_EXPORT void MSGPIAPI WMPPluginUnload();
 #endif
 
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#elif defined(__linux__)
+#include <unistd.h>
+#endif
+
 // MSVC Concurrency Viewer support
 // This requires to add the MSVC Concurrency SDK to the project
 //#define MSVC_CONCURRENCY_VIEWER
@@ -107,6 +118,32 @@ using namespace VPX;
 #endif
 
 
+// Resident memory of the process in bytes (0 if unknown), logged when switching tables to spot memory that is not released by a table
+static size_t GetProcessResidentMemory()
+{
+#if defined(__APPLE__)
+   mach_task_basic_info_data_t info;
+   mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+   if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
+      return static_cast<size_t>(info.resident_size);
+#elif defined(__linux__)
+   if (FILE* const f = fopen("/proc/self/statm", "r"); f)
+   {
+      unsigned long size = 0, resident = 0;
+      const int n = fscanf(f, "%lu %lu", &size, &resident);
+      fclose(f);
+      if (n == 2)
+         return static_cast<size_t>(resident) * static_cast<size_t>(sysconf(_SC_PAGESIZE));
+   }
+#elif defined(_MSC_VER)
+   PROCESS_MEMORY_COUNTERS counters;
+   if (GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
+      return counters.WorkingSetSize;
+#endif
+   return 0;
+}
+
+
 Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loadProgress, const VROverride vrOverride, const CaptureRuntimeOptions *captureOptions)
    : m_ptable(table)
    , m_playMode(playMode)
@@ -122,6 +159,9 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
         table->GetSettings().GetPlayer_SoundDeviceHaptic(), static_cast<VPX::SoundConfigTypes>(table->GetSettings().GetPlayer_Sound3DHaptic())))
    , m_resURIResolver(m_pluginManager.GetMsgAPI(), m_pluginAPI.GetVPXEndPointId(), true, true, true)
 {
+   #ifdef VPX_STEAM_FRAME
+   m_isLobby = g_launcher->m_playingLobby;
+   #endif
    if (captureOptions != nullptr)
       m_captureOptions = *captureOptions;
    m_creationConfig = CreationConfig::FromSettings(table->GetSettings());
@@ -268,10 +308,12 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    }
       if (vrDetectionMode != 2) // 2 is VR off (0 is VR on, 1 is autodetect)
       {
-         m_vrDevice = new VRDevice(m_ptable->GetSettings());
+         // The device may be kept from the previous table (see VPApp::AcquireVRDevice), then its headset is already set up
+         m_vrDevice = g_app->AcquireVRDevice(m_ptable->GetSettings());
          if (m_vrDevice->IsOpenXRReady())
          {
-            m_vrDevice->SetupHMD();
+            if (!m_vrDevice->IsOpenXRHMDReady())
+               m_vrDevice->SetupHMD();
             if (m_vrDevice->IsOpenXRHMDReady())
                useVR = true;
             else if (vrDetectionMode == 0) // 0 is VR on
@@ -285,9 +327,11 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
             ShowError("VR mode activated but OpenXR initialization failed.");
          if (!useVR)
          {
-            delete m_vrDevice;
+            g_app->ReleaseVRDevice(true);
             m_vrDevice = nullptr;
          }
+         else
+            m_vrDevice->ApplyTableSettings(m_ptable->GetSettings());
       }
    #endif
 
@@ -315,7 +359,8 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
       }
       else
       {
-         m_playfieldWnd = new VPX::Window("Visual Pinball Player"s, settings, VPXWindowId::VPXWINDOW_Playfield);
+         // The window may be kept from the previous table (see VPApp::AcquireWindow)
+         m_playfieldWnd = g_app->AcquireWindow(VPXWindowId::VPXWINDOW_Playfield, "Visual Pinball Player"s, settings);
 
          const float pfRefreshRate = m_playfieldWnd->GetRefreshRate();
          m_maxFramerate = m_ptable->GetSettings().GetPlayer_MaxFramerate();
@@ -399,6 +444,14 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    m_renderer->m_renderDevice->m_texMan.m_notify = [this](const string& message, int lengthMs, unsigned int reuseId) -> unsigned int {
       return m_liveUI ? m_liveUI->PushNotification(message, lengthMs, reuseId) : 0u;
    };
+   #ifdef VPX_STEAM_FRAME
+   // When tables are played one after another, a loading screen is shown until the table is ready (see RenderLoadingFrame)
+   if (g_app->m_keepDisplayBetweenTables)
+   {
+      m_liveUI->SetLoadingText(g_launcher->GetLoadingText(m_ptable->m_filename, m_isLobby));
+      RenderLoadingFrame(true);
+   }
+   #endif
 
 #ifdef PLAYBACK
    if (m_playback)
@@ -436,6 +489,7 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    }
 
    m_loadProgress->SetProgress("Starting..."s, 100);
+   m_liveUI->SetLoadingText({}); // The table is ready to be rendered
    m_loadProgress = &m_defaultLoadProgress; // The caller's reporter only lives during construction, later session reloads (table switches) log
 
    // Perform a quick render to avoid displaying a blank screen while starting
@@ -457,6 +511,13 @@ Player::Player(PinTable *const table, const PlayMode playMode, LoadProgress &loa
    m_physics->StartPhysics();
 
    PLOGI << "Startup done"; // For profiling
+   if (g_app->m_lastTableCloseTime != 0)
+   {
+      const size_t rss = GetProcessResidentMemory();
+      const uint64_t now = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+      PLOGI << "Table switch: " << ((now - g_app->m_lastTableCloseTime) / 1000) << "ms from closing the previous table"
+            << (rss ? std::format(", process memory: {} MB", rss / (1024 * 1024)) : ""s);
+   }
 
 #ifdef _MSC_VER
    if (m_playMode == PlayMode::Play)
@@ -519,7 +580,8 @@ void Player::UnlockRenderThread()
 void Player::LoadUsedTextures()
 {
    m_usedTextures.clear();
-   if ((m_ptable->GetSettings().GetPlayer_CacheMode() <= 0) || !m_ptable->IsOnDisk())
+   // The cache of a table lists all its textures, while the lobby only keeps its room
+   if ((m_ptable->GetSettings().GetPlayer_CacheMode() <= 0) || !m_ptable->IsOnDisk() || m_isLobby)
       return;
    try
    {
@@ -551,7 +613,8 @@ void Player::LoadUsedTextures()
 
 void Player::SaveUsedTextures()
 {
-   if (!m_ptable->IsOnDisk())
+   // Not for the lobby, which may be loaded from a table and only keep its room
+   if (!m_ptable->IsOnDisk() || m_isLobby)
       return;
 
    const bool usesTextureCache = m_ptable->GetSettings().GetPlayer_CacheMode() > 0 || m_renderer->m_renderDevice->m_compressTextures;
@@ -1116,6 +1179,7 @@ Player::~Player()
    m_captureProgressScreen.reset();
    m_closing = CS_CLOSED;
    PLOGI << "Closing player...";
+   g_app->m_lastTableCloseTime = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 
    // Release the UI first so that its teardown still sees a live script interpreter (option events,...)
    delete m_liveUI;
@@ -1193,10 +1257,17 @@ Player::~Player()
    m_renderer = nullptr;
    m_pluginManager.GetMsgAPI().FlushPendingCallbacks(m_pluginAPI.GetVPXEndPointId());
    LockForegroundWindow(false);
-   delete m_playfieldWnd;
+   // Destroyed, or kept for the next table (see VPApp::m_keepDisplayBetweenTables)
+   if (m_vrDevice)
+      delete m_playfieldWnd; // VR output, not an OS window
+   else if (m_playfieldWnd)
+      g_app->ReleaseWindow(m_playfieldWnd);
    m_playfieldWnd = nullptr;
 
-   delete m_vrDevice;
+   #ifdef ENABLE_XR
+   if (m_vrDevice)
+      g_app->ReleaseVRDevice(false);
+   #endif
    m_vrDevice = nullptr;
 
    SDL_QuitSubSystem(SDL_INIT_VIDEO); // Balances the init done in the constructor
@@ -1780,6 +1851,8 @@ void Player::UpdateGameLogic()
 
    m_pluginManager.ProcessAsyncCallbacks();
 
+   m_liveUI->ShowPendingMessage();
+
    #ifdef MSVC_CONCURRENCY_VIEWER
    delete tagSpan;
    #endif
@@ -1834,6 +1907,11 @@ bool Player::CallbackSteppedGameLoop()
    // session, which gets back to a suspended editor session if this was a play test
    if (m_vrDevice && !m_vrDevice->IsApplicationRunning())
       SetCloseState(CS_STOP_PLAY);
+   #ifdef VPX_STEAM_FRAME
+   if (GetCloseState() == CS_CLOSE_CAPTURE_SCREENSHOT)
+      CaptureTableImageBeforeClosing();
+   UpdateTableImageReplacement();
+   #endif
 
    // Continuously process input, synchronize with emulation and step physics to keep latency low
    UpdateGameLogic();
@@ -2067,6 +2145,11 @@ void Player::PrepareFrame()
    m_logicProfiler.NewFrame(m_time_msec);
    m_logicProfiler.EnterProfileSection(FrameProfiler::PROFILE_PREPARE_FRAME);
 
+#ifdef VPX_STEAM_FRAME
+   if (m_scoreTracker)
+      m_scoreTracker->Update();
+#endif
+
    m_overall_frames++; // This causes the next VPinMAME <-> VPX sync to update light status which can be heavy since it needs to perform PWM integration of all lights
    m_startFrameTick = SDL_GetTicksNS() / 1000;
 
@@ -2143,6 +2226,45 @@ void Player::SubmitFrame()
          delete tagSpan;
       #endif
    #endif
+}
+
+void Player::RenderLoadingFrame(bool ownsFrameMutex)
+{
+#ifdef ENABLE_BGFX
+   RenderDevice* const rd = m_renderer->m_renderDevice;
+   // Not before the render thread asks for a frame: in VR, it only does when the headset requests one, which needs the session to be running
+   if (m_liveUI == nullptr || !m_liveUI->IsLoadingScreenShown() || rd->m_framePending)
+      return;
+   // At the display pace at most (for the spinner), not to take time from the loading
+   const auto now = std::chrono::steady_clock::now();
+   if (now - m_lastLoadingFrameTime < std::chrono::milliseconds(15))
+      return;
+   if (!ownsFrameMutex)
+   {
+      if (!rd->m_frameMutex.try_lock())
+         return;
+      if (rd->m_framePending) // Another thread submitted a frame (texture upload) since the check above
+      {
+         rd->m_frameMutex.unlock();
+         return;
+      }
+   }
+   m_lastLoadingFrameTime = now;
+   m_renderer->RenderUIScene();
+   SubmitFrame(); // Gives the frame mutex to the render thread
+   if (ownsFrameMutex)
+   {
+      // Take it back once the render thread has submitted the frame (it then accepts the next one), without waiting more than a few frames, for example if
+      // the VR session stops (the render thread then holds the frame mutex until the frame is submitted)
+      while (rd->m_framePending && std::chrono::steady_clock::now() - now < std::chrono::milliseconds(100))
+      {
+         ProcessOSMessages();
+         Sleep(0);
+      }
+      while (!rd->m_frameMutex.try_lock())
+         Sleep(0);
+   }
+#endif
 }
 
 void Player::FinishFrame()

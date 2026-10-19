@@ -22,6 +22,11 @@
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
 #include "ui/live/LiveUI.h"
+#ifdef VPX_STEAM_FRAME
+#include "steamframe/Launcher.h"
+#include "steamframe/ScoreTracker.h"
+#include "steamframe/TableLibrary.h"
+#endif
 
 // The table session lifecycle is owned by the session object, with the host services
 // (renderer, audio, input, UI, plugins) reached through the player until the service
@@ -179,6 +184,8 @@ void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
       const float fOverrideContactScatterAngle = host.m_ptable->GetSettings().GetPlayer_TablePhysicsContactScatterAngle(host.m_ptable->m_overridePhysics - 1);
       c_hardScatter = ANGTORAD(host.m_ptable->m_overridePhysics ? fOverrideContactScatterAngle : host.m_ptable->m_defaultScatter);
    }
+   else
+      c_hardScatter = 0.f; // Default of the global, which may have been overridden by the previous table played by the application
 
    if (!host.IsEditorMode())
    {
@@ -551,6 +558,21 @@ void GameSession::CompleteSession(Player &host)
    // Signal plugins that a game session is starting (the only thing not fully initialized is the physics)
    host.m_pluginAPI.OnGameStart();
 
+#ifdef VPX_STEAM_FRAME
+   // Scores are recorded for the tables of the library (leaderboards), not for the lobby. The result of a previous table that was not
+   // shown (tables played one after the other without going back to the lobby) is dropped.
+   if (!host.m_isLobby)
+      g_launcher->m_lastSessionResult.reset();
+   if (host.m_playMode == Player::PlayMode::Play && !host.m_isLobby)
+   {
+      if (const std::optional<VPinballLib::Table> libraryTable = g_launcher->GetTableLibrary().FindTable(host.m_ptable->m_filename))
+      {
+         host.m_scoreTracker = std::make_unique<ScoreTracker>(&host, *libraryTable);
+         host.m_scoreTracker->Start();
+      }
+   }
+#endif
+
    // Update the play statistics of the frontend info file along the table (see docs/FileLayout.md)
    m_trackTableSessionStats = !host.IsEditorMode() && (host.m_playMode != Player::PlayMode::CaptureAttract) && (host.m_playMode != Player::PlayMode::Frontend);
    m_tableSessionPlayTime = 0;
@@ -574,6 +596,12 @@ void GameSession::ShutdownTableSession(Player& host)
       m_tableSessionPlayTime = 0;
    }
 
+#ifdef VPX_STEAM_FRAME
+   // Last look at the scores while PinMAME and the script still run
+   if (host.m_scoreTracker)
+      host.m_scoreTracker->Finish();
+#endif
+
    // Signal plugins that the game session is ended
    host.m_pluginAPI.OnGameEnd();
 
@@ -582,6 +610,17 @@ void GameSession::ShutdownTableSession(Player& host)
    {
       host.m_ptable->FireVoidEvent(DISPID_GameEvents_Exit);
    }
+
+#ifdef VPX_STEAM_FRAME
+   // High scores saved by the Exit event of the script, then the scores of the session for the lobby
+   if (host.m_scoreTracker)
+   {
+      host.m_scoreTracker->LateFinish();
+      if (!host.m_scoreTracker->GetRecordedScoreIds().empty())
+         g_launcher->m_lastSessionResult = Launcher::SessionResult { host.m_scoreTracker->GetTableUuid(), host.m_scoreTracker->GetRecordedScoreIds() };
+      host.m_scoreTracker = nullptr;
+   }
+#endif
 
    if (m_scriptInterpreter)
    {

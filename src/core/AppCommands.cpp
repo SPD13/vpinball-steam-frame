@@ -17,6 +17,9 @@
 #include "ui/win/WinApp.h"
 #include "ui/win/WinEditor.h"
 #endif
+#ifdef VPX_STEAM_FRAME
+#include "steamframe/Launcher.h"
+#endif
 #include "utils/BiffReader.h"
 #include "utils/JSONSerializer.h"
 #include "utils/color.h"
@@ -212,9 +215,31 @@ PlayTableCommand::PlayTableCommand(const std::filesystem::path& tableFilename)
 {
 }
 
+void PlayTableCommand::Play(bool openTablePicker)
+{
+#ifdef VPX_STEAM_FRAME
+   g_launcher->OnBeforeLoadTable();
+#endif
+   CComObject<PinTable>* table = LoadTable();
+#ifdef VPX_STEAM_FRAME
+   g_launcher->OnTableLoaded(table, m_tableFilename, openTablePicker);
+   RunPlayerSessions(table, Player::PlayMode::Play, [this, openTablePicker](Player* player) { player->m_disablePauseMenu = m_disablePauseMenu; g_launcher->OnPlayerCreated(player, openTablePicker); });
+   g_launcher->OnTableClosed();
+#else
+   RunPlayerSessions(table, Player::PlayMode::Play, [this](Player* player) { player->m_disablePauseMenu = m_disablePauseMenu; });
+#endif
+}
+
 void PlayTableCommand::Execute()
 {
-   RunPlayerSessions(LoadTable(), Player::PlayMode::Play, [this](Player* player) { player->m_disablePauseMenu = m_disablePauseMenu; });
+#ifdef VPX_STEAM_FRAME
+   // Another table may be picked from the in-game table picker: keep the window and the VR device for it (see VPApp::m_keepDisplayBetweenTables)
+   g_app->m_keepDisplayBetweenTables = true;
+#endif
+   Play();
+#ifdef VPX_STEAM_FRAME
+   g_launcher->PlaySelectedTables();
+#endif
 }
 
 
@@ -691,6 +716,9 @@ enum option_names
    OPTION_WIN_EDIT,
 #endif
    OPTION_PLAY,
+#ifdef VPX_STEAM_FRAME
+   OPTION_LAUNCHER,
+#endif
    OPTION_POVEDIT,
    OPTION_POV,
    OPTION_EXTRACTVBS,
@@ -738,6 +766,9 @@ static const CommandLineOption options[] = {
    { OPTION_WIN_EDIT, "WinEdit"s, "[opt filename]  Start the Win32 editor, optionally loading the given file"s },
 #endif
    { OPTION_PLAY, "Play"s, "[filename]  Load and play file"s },
+#ifdef VPX_STEAM_FRAME
+   { OPTION_LAUNCHER, "Launcher"s, "Start with the table picker, to select and play tables without leaving the application"s },
+#endif
    { OPTION_POVEDIT, "PovEdit"s, "[filename]  Load and run file in live editing mode, then export new pov on exit"s },
    { OPTION_POV, "Pov"s, "[filename]  Load, export pov and close"s },
    { OPTION_EXTRACTVBS, "ExtractVBS"s, "[filename]  Load, export table script and close"s },
@@ -948,6 +979,12 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
       case OPTION_VERSION:
          commands.push_back(std::make_unique<ShowInfoAndExitCommand>("", "Visual Pinball "s + VP_VERSION_STRING_FULL_LITERAL, 0));
          break;
+
+#ifdef VPX_STEAM_FRAME
+      case OPTION_LAUNCHER:
+         commands.push_back(std::make_unique<LauncherCommand>());
+         break;
+#endif
 
       case OPTION_EDIT:
       case OPTION_LIVE_EDIT:
