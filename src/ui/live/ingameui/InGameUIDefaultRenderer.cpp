@@ -11,6 +11,9 @@
 #include "core/player.h"
 #include "core/VPApp.h"
 #include "ui/live/frontend/FrontendDesktopRenderer.h"
+#if defined(VPX_STEAM_FRAME)
+#include "steamframe/vrui/ClassicRenderer.h"
+#endif
 #include "ui/live/IconsLucide.h"
 #include "ui/live/ImGuiHelpers.h"
 #include "ui/live/LiveUI.h"
@@ -23,6 +26,10 @@ namespace VPX::InGameUI
 
 std::unique_ptr<InGameUIRenderer> InGameUIRenderer::Create(InGameUI& owner)
 {
+#if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: the fork's view of the pages, its VR UI included (src/steamframe/vrui/ClassicRenderer.h)
+   return std::make_unique<ClassicRenderer>(owner);
+#endif
    // The desktop renderer covers all non-touch targets, adapting its layout to
    // the playfield frame (landscape, portrait FSS, portrait cabinet inset). VR
    // gets it too: the UI quad is a 16:9 surface, so the landscape
