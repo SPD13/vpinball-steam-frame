@@ -18,6 +18,9 @@
 #include "renderer/Sampler.h"
 #include "renderer/Texture.h"
 #include "renderer/VRDevice.h"
+#if defined(VPX_STEAM_FRAME)
+#include "steamframe/vrui/VRUI.h"
+#endif
 
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_sdl3.h"
@@ -536,6 +539,12 @@ void LiveUI::NewFrame()
 #ifndef __APPLE__ // Apple: ImGui_ImplSDL3_NewFrame already uses a single display scale
       io.DisplayFramebufferScale.x = io.DisplayFramebufferScale.y = GetIsotropicPixelDensity(io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
 #endif
+#if defined(VPX_STEAM_FRAME)
+      // Steam Frame Edition: in VR, the UI is drawn on the panel standing in the room (src/steamframe/vrui/Panel.cpp), so the scale of the desktop
+      // (preview) window gathered by ImGui_ImplSDL3_NewFrame does not apply (measured at about 40 horizontally on Windows)
+      if (m_renderer->m_stereo3D == STEREO_VR)
+         io.DisplayFramebufferScale = ImVec2(1.f, 1.f);
+#endif
       const StereoMode stereoMode = m_player->m_renderer->m_stereo3Denabled ? m_player->m_renderer->m_stereo3D : STEREO_OFF;
       switch (stereoMode)
       {
@@ -585,6 +594,10 @@ void LiveUI::NewFrame()
       }
    }
 
+   #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+   UpdateVRPointer(); // Steam Frame Edition: a VR controller points at the in-game UI (src/steamframe/vrui/Pointer.cpp)
+   #endif
+
    // Enable mouse capture when dragging (needed when dragging main windows)
    {
       bool want_capture = false;
@@ -595,6 +608,8 @@ void LiveUI::NewFrame()
    }
 
    // Late mouse position update to latest (async) global state (needed when dragging main windows)
+   // Not while a VR controller points at the UI: the desktop mouse would replace the pointed position (hover would follow it, not the controller)
+   if (!m_vrPointerVisible)
    {
       SDL_Point windowPos { 0, 0 };
       SDL_FPoint globalMouse;
@@ -1037,7 +1052,11 @@ void LiveUI::RenderOverlayVR(const ModelViewProj &playfieldMVP)
 
 void LiveUI::BuildMainUI(const int width, const int height)
 {
-   UpdateTouchUI();
+   // When closing to capture the table image, the capture waits for the in-game menu to have slid out (see Player::CaptureTableImageBeforeClosing):
+   // keep rendering it until then, but nothing else, so that it does not end up in the image
+   const bool closingForCapture = m_player->GetCloseState() == Player::CS_CLOSE_CAPTURE_SCREENSHOT;
+   if (!closingForCapture && !IsLoadingScreenShown())
+      UpdateTouchUI();
 
    ImGui::PushFont(m_baseFont, m_baseFont->LegacySize);
 
@@ -1045,21 +1064,30 @@ void LiveUI::BuildMainUI(const int width, const int height)
    if (m_player->m_playMode == Player::PlayMode::Frontend)
       m_frontendUI.Update();
 
-   // Tweak UI (aligned to playfield view, using custom flipper controls)
-   m_inGameUI.Update();
+   if (IsLoadingScreenShown())
+      RenderLoadingScreen();
+   else
+      m_inGameUI.Update(); // Tweak UI (aligned to playfield view, using custom flipper controls)
 
    // Debugger tool window (may be opened along other UIs)
    m_debuggerUI.Update();
 
-   if (m_editorUI.IsOpened())
-   { // Editor UI (aligned to desktop, using traditional mouse interaction)
-      SetupImGuiStyle(true);
-      m_editorUI.RenderUI();
-      SetupImGuiStyle(false);
-   }
-   else if (!m_inGameUI.IsOpened() && m_player->m_playMode != Player::PlayMode::Frontend)
-   { // No UI displayed: process ball control & throw balls
-      m_ballControl.Update(width, height);
+   if (!closingForCapture && !IsLoadingScreenShown())
+   {
+      #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+      RenderVRPointerDot(); // Steam Frame Edition: where the VR controller points (src/steamframe/vrui/Pointer.cpp)
+      #endif
+
+      if (m_editorUI.IsOpened())
+      { // Editor UI (aligned to desktop, using traditional mouse interaction)
+         SetupImGuiStyle(true);
+         m_editorUI.RenderUI();
+         SetupImGuiStyle(false);
+      }
+      else if (!m_inGameUI.IsOpened() && m_player->m_playMode != Player::PlayMode::Frontend)
+      { // No UI displayed: process ball control & throw balls
+         m_ballControl.Update(width, height);
+      }
    }
 
    ImGui::PopFont();
@@ -1069,25 +1097,43 @@ void LiveUI::BuildOverlayUI()
 {
    ImGui::PushFont(m_baseFont, m_baseFont->LegacySize);
 
-   if (!m_player->IsPlaying() && !m_player->m_isLoading && !m_editorUI.IsOpened())
+   // Nothing but the in-game menu while closing for the table image capture, nor while the loading screen shows (see BuildMainUI)
+   const bool closingForCapture = m_player->GetCloseState() == Player::CS_CLOSE_CAPTURE_SCREENSHOT;
+   if (!closingForCapture && !IsLoadingScreenShown())
    {
-      ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 24 * m_uiScale, 4 * m_uiScale));
-      ImGui::Begin("PauseOverlay", nullptr,
-         ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus // Prevent focus issues
-            | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
-      ImGui::Text(ICON_LC_PAUSE);
-      ImGui::End();
+      const ImGuiIO &io = ImGui::GetIO();
+      if (!m_player->IsPlaying() && !m_player->m_isLoading && !m_editorUI.IsOpened())
+      {
+         ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 24 * m_uiScale, 4 * m_uiScale));
+         ImGui::Begin("PauseOverlay", nullptr,
+            ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus // Prevent focus issues
+               | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+         ImGui::Text(ICON_LC_PAUSE);
+         ImGui::End();
+      }
+
+      // Display plumb state overlay
+      m_plumbOverlay.Update();
+
+      // Display notification overlays except when script has an unaligned rotation. In VR, the UI display area is a large panel of which the player
+      // looks at the in-game menu window: notifications (like the confirmation of a menu action) are stacked just above that window, not to be missed
+      float notificationsAboveY = -1.f;
+      if (m_player->m_vrDevice && m_inGameUI.IsOpened() && m_inGameUI.GetActivePage())
+         if (const float menuTop = m_inGameUI.GetActivePage()->GetWindowPos().y; menuTop > 0.1f * io.DisplaySize.y)
+            notificationsAboveY = menuTop - 10.f * m_uiScale;
+      #if defined(VPX_STEAM_FRAME)
+      // Steam Frame Edition: in VR, sized like the menu text and in the middle of the view (src/steamframe/vrui/VRUI.cpp)
+      if (m_player->m_vrDevice && m_rd->m_nEyes == 2)
+         VPX::VRUI::UpdateNotifications(m_player, m_notificationOverlay, m_overlayFont, notificationsAboveY);
+      else
+         m_notificationOverlay.Update(true, m_overlayFont, notificationsAboveY);
+      #else
+      m_notificationOverlay.Update(true, m_overlayFont, notificationsAboveY);
+      #endif
+
+      // Display performance overlays
+      m_perfUI.Update();
    }
-
-   // Display plumb state overlay
-   m_plumbOverlay.Update();
-
-   // Display notification overlays except when script has an unaligned rotation
-   m_notificationOverlay.Update(true, m_overlayFont);
-
-   // Display performance overlays
-   m_perfUI.Update();
-
    ImGui::PopFont();
 }
 
@@ -1208,12 +1254,31 @@ float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhi
    const float bottom = (m_rotate == 1 || m_rotate == 3) ? io.DisplaySize.x : io.DisplaySize.y;
    // Orthographic mapping of the UI pixel space onto the rasterization target
    Matrix3D matView[2];
-   matView[0] = matRotate * matTranslate * Matrix3D::MatrixOrthoOffCenterRH(0.f, right, bottom, 0.f, 0.f, 1.f);
-   if (m_rd->m_nEyes == 2)
-      matView[1] = matView[0];
+   bool onVRPanel = false;
+   #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+   // In VR, the UI is drawn on a panel standing in the room, placed in front of the player each time the in-game UI opens (see src/steamframe/vrui/Panel.cpp)
+   if (m_player->m_vrDevice && m_rd->m_nEyes == 2)
+   {
+      if (m_inGameUI.IsOpened() && !m_vrInGameUIWasOpened)
+         m_player->m_vrDevice->RecenterUIPanel();
+      m_vrInGameUIWasOpened = m_inGameUI.IsOpened();
+      m_player->m_vrDevice->SetUIPanelFollowsHead(!m_inGameUI.IsOpened());
+      onVRPanel = m_player->m_vrDevice->GetUIPanelTransforms(right, bottom, matView);
+   }
+   m_drawnOnVRPanel = onVRPanel;
+   #endif
+   if (!onVRPanel)
+   {
+      matView[0] = matRotate * matTranslate * Matrix3D::MatrixOrthoOffCenterRH(0.f, right, bottom, 0.f, 0.f, 1.f);
+      if (m_rd->m_nEyes == 2)
+         matView[1] = matView[0];
+   }
    m_rd->m_uiShader->SetMatrix(ShaderUniform::matWorldView, &matView[0], m_rd->m_nEyes);
    // UI shader parameters: y = texture is sRGB decoded (set per draw, unused on DX9), w = HDR white level (BGFX)
    vec4 uiParams(0.f, 0.f, 0.f, sdrWhitePQ);
+   #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+   const bool controllerMask = onVRPanel && draw_data->TotalIdxCount > 0 && m_renderer->RenderVRControllerMask();
+   #endif
    m_rd->ResetRenderState();
    m_rd->SetRenderState(RenderState::COLORWRITEENABLE, RenderState::RGBMASK_RGBA);
    m_rd->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_TRUE);
@@ -1223,7 +1288,15 @@ float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhi
    m_rd->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
    m_rd->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
    m_rd->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
-#ifdef ENABLE_BGFX
+   #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+   // The UI panel is not drawn over the VR controllers: their depth was written at the depth of the UI, which fails the test there
+   if (controllerMask)
+   {
+      m_rd->SetRenderState(RenderState::ZENABLE, RenderState::RS_TRUE);
+      m_rd->SetRenderState(RenderState::ZFUNC, RenderState::Z_LESS);
+   }
+   #endif
+   #ifdef ENABLE_BGFX
    if (m_rd->GetCurrentPass()->m_rt->m_nLayers == 1)
       m_rd->m_uiShader->SetTechnique(ShaderTechnique::LiveUI_mono);
    else
@@ -1234,7 +1307,11 @@ float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhi
 
 void LiveUI::RenderUIInternal(const float sdrWhitePQ, const bool withOverlay)
 {
-   if (m_player == nullptr || m_player->GetCloseState() != Player::CS_PLAYING || m_rd->GetCurrentPass() == nullptr || m_player->m_playMode == Player::PlayMode::CaptureAttract)
+   if (m_player == nullptr || m_rd->GetCurrentPass() == nullptr || m_player->m_playMode == Player::PlayMode::CaptureAttract)
+      return;
+   // When closing to capture the table image, the capture waits for the in-game menu to have slid out (see Player::CaptureTableImageBeforeClosing):
+   // keep rendering it until then (BuildMainUI and BuildOverlayUI draw nothing else)
+   if (m_player->GetCloseState() != Player::CS_PLAYING && m_player->GetCloseState() != Player::CS_CLOSE_CAPTURE_SCREENSHOT)
       return;
 
    // Main (interactive) layer
@@ -1260,6 +1337,10 @@ void LiveUI::RenderUIInternal(const float sdrWhitePQ, const bool withOverlay)
          // Pointer interaction with the InGame UI, and in frontend mode where the wheel is the interactive UI
          m_player->m_vrDevice->SetShowUILayer(hasContent, m_inGameUI.IsOpened() || m_player->m_playMode == Player::PlayMode::Frontend);
 
+      #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+      RenderVRPointerRay(m_drawnOnVRPanel, static_cast<int>(depthSort)); // Steam Frame Edition: ray from the pointing VR controller to the dot (src/steamframe/vrui/Pointer.cpp)
+      #endif
+
       NewFrame();
    }
 
@@ -1279,6 +1360,47 @@ void LiveUI::RenderUIInternal(const float sdrWhitePQ, const bool withOverlay)
 
       NewOverlayFrame();
    }
+}
+
+// A message with a spinner in the middle of the display. Outside VR, what is behind is darkened (when the previous table closes); in VR the UI covers
+// a large panel standing in the room, so only the message window is drawn on it.
+void LiveUI::RenderLoadingScreen()
+{
+   const ImGuiIO& io = ImGui::GetIO();
+   if (m_player->m_vrDevice == nullptr)
+      ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.f, 0.f), io.DisplaySize, IM_COL32(0, 0, 0, 160));
+
+   ImGui::PushFont(m_baseFont, m_baseFont->LegacySize * 1.5f);
+   // The size is given, as an auto resized window only gets its size on its second frame, which may be the only one displayed before closing a table
+   const float radius = ImGui::GetFontSize() * 0.75f;
+   const ImVec2 padding(ImGui::GetFontSize() * 1.2f, ImGui::GetFontSize() * 0.9f);
+   const ImVec2 textSize = ImGui::CalcTextSize(m_loadingText.c_str());
+   const ImVec2 size(padding.x * 2.f + radius * 3.f + textSize.x, padding.y * 2.f + max(radius * 2.f, textSize.y));
+   ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+   ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+   ImGui::SetNextWindowBgAlpha(0.85f);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padding);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ImGui::GetFontSize() * 0.5f);
+   ImGui::Begin("LoadingScreen", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing
+         | ImGuiWindowFlags_NoSavedSettings);
+
+   // Spinner: three quarters of a circle turning once per second, on a dim full circle
+   const float thickness = radius * 0.25f;
+   const ImVec2 pos = ImGui::GetCursorScreenPos();
+   const ImVec2 center(pos.x + radius, pos.y + 0.5f * (size.y - padding.y * 2.f));
+   ImDrawList* const drawList = ImGui::GetWindowDrawList();
+   drawList->AddCircle(center, radius - thickness * 0.5f, IM_COL32(255, 255, 255, 50), 32, thickness);
+   const float start = static_cast<float>(ImGui::GetTime() * (2. * M_PI));
+   drawList->PathArcTo(center, radius - thickness * 0.5f, start, start + static_cast<float>(M_PI * 1.5), 32);
+   drawList->PathStroke(IM_COL32(255, 255, 255, 255), ImDrawFlags_None, thickness);
+
+   // Message, vertically centered on the spinner
+   ImGui::SetCursorScreenPos(ImVec2(pos.x + radius * 3.f, center.y - textSize.y * 0.5f));
+   ImGui::TextUnformatted(m_loadingText.c_str());
+
+   ImGui::End();
+   ImGui::PopStyleVar(2);
+   ImGui::PopFont();
 }
 
 void LiveUI::UpdateTouchUI()
@@ -1363,6 +1485,30 @@ void LiveUI::OpenInGameUI(const string& page)
    // The frontend's table actions are its table pane, like the table section of a play session
    if (frontendHome)
       m_inGameUI.NavigateTo("frontend/table"s);
+}
+
+void LiveUI::ShowMessage(const string& title, const string& text)
+{
+   std::lock_guard lock(m_messageMutex);
+   m_pendingMessages.emplace_back(title, text);
+}
+
+void LiveUI::ShowPendingMessage()
+{
+   if (m_editorUI.IsOpened() || m_inGameUI.IsOpened("misc/message"s))
+      return;
+   {
+      std::lock_guard lock(m_messageMutex);
+      if (m_pendingMessages.empty())
+         return;
+      std::tie(m_messageTitle, m_messageText) = m_pendingMessages.front();
+      m_pendingMessages.pop_front();
+   }
+   // Over the opened page if any, so that 'Continue' gets back to it
+   if (m_inGameUI.IsOpened())
+      m_inGameUI.Navigate("misc/message"s);
+   else
+      OpenInGameUI("misc/message"s);
 }
 
 void LiveUI::HideUI()
