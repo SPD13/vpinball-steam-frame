@@ -12,6 +12,7 @@
 #include <vector>
 
 struct AVFormatContext;
+struct AVCodec;
 struct AVCodecContext;
 struct AVPacket;
 struct AVFrame;
@@ -43,9 +44,9 @@ class MediaPlayer
 public:
    // Open a session, returning nullptr on failure (also when the FFmpeg runtime
    // libraries are not available, lazily loaded on Windows)
-   static MediaPlayer* TryOpen(const char* path);
+   static MediaPlayer* TryOpen(const char* path, unsigned int flags = 0);
 
-   explicit MediaPlayer(const char* path);
+   explicit MediaPlayer(const char* path, unsigned int flags = 0); // flags: MEDIA_OPEN_xxx
    ~MediaPlayer();
 
    bool IsOpen() const { return m_formatContext != nullptr; }
@@ -62,7 +63,23 @@ public:
    int GetFramePixels(MediaFrame frame, const uint8_t** data, unsigned int* width, unsigned int* height);
 
 private:
-   AVCodecContext* OpenStream(int streamIndex);
+   AVCodecContext* OpenStream(int streamIndex, bool allowHardware = true);
+
+public:
+   // Hardware decoding (MEDIA_OPEN_HARDWARE_DECODING): see MediaAPI::UnblockHardwareDecoder. Thread safe.
+   bool UnblockHardwareDecoder(unsigned int minDurationMs);
+
+private:
+   AVCodecContext* OpenCodec(int streamIndex, const AVCodec* codec);
+   static bool IsHardwareDecoder(const AVCodecContext* context);
+   int SendPacket(AVCodecContext* codecContext, const AVPacket* packet); // Times the calls into a hardware video decoder (see UnblockHardwareDecoder)
+   int ReceiveFrame(AVCodecContext* codecContext, AVFrame* frame);
+   int AfterHardwareCall(int ret);
+   bool SwitchToSoftwareDecoding();
+   bool m_hardwareDecoding = false;
+   std::atomic<uint64_t> m_hardwareCallStart { 0 }; // SDL ticks at the start of the current call into the hardware video decoder, 0 outside
+   std::atomic<bool> m_hardwareUnblocked { false }; // Its device was stopped: the decoder is replaced by a software one after the call
+   std::mutex m_videoContextMutex; // m_videoContext is replaced under it, and UnblockHardwareDecoder reads it under it
    void ReceiveFrames(AVCodecContext* codecContext);
    void EmitAudioFrame(AVFrame* frame);
    double FramePtsSeconds(const AVFrame* frame, int streamIndex);
