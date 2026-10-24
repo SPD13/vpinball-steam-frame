@@ -131,6 +131,9 @@ inline static void XrPosef_ToMatrix3D(Matrix3D* result, const XrPosef* pose)
 #include "XRMetalBackend.h"
 #endif
 
+#ifdef VPX_XR_SIM
+#include "steamframe/xrsim/XRSimBackend.h" // Steam Frame Edition: simulated runtime of the macOS build
+#endif
 static XrApplicationInfo GetOpenXRApplicationInfo()
 {
    XrApplicationInfo applicationInfo;
@@ -801,8 +804,12 @@ void VRDevice::SetupHMD()
    #if BX_PLATFORM_OSX
    if (m_rendererType == bgfx::RendererType::Metal)
    {
+      #ifdef VPX_XR_SIM
+      m_backend = std::make_unique<XRSimBackend>(); // Steam Frame Edition: simulated runtime of the macOS build
+      #else
       PLOGI << "Creating Metal backend for OpenXR (before BGFX initialization)";
       m_backend = std::make_unique<XRMetalBackend>(m_xrInstance, m_systemID);
+      #endif
    }
    #endif
    #if BX_PLATFORM_WINDOWS && (!defined(__STANDALONE__) || defined(_MSC_VER))
