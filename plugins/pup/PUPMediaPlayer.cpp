@@ -16,6 +16,13 @@
 namespace PUP {
 
 std::atomic<uint32_t> PUPMediaPlayer::m_nextAudioStreamId = 0;
+std::atomic<bool> PUPMediaPlayer::s_hardwareDecoding = false;
+std::atomic<int> PUPMediaPlayer::s_hardwareStalls = 0;
+
+// A call into a hardware decoder lasting this long is taken as blocked (see CheckHardwareStall)
+constexpr unsigned int kHardwareStallMs = 2000;
+// Stalls after which the hardware decoders are no longer used, until the next table (SetHardwareDecoding)
+constexpr int kMaxHardwareStalls = 2;
 
 PUPMediaPlayer::PUPMediaPlayer(const string& name)
    : m_name(name)
@@ -94,7 +101,7 @@ void PUPMediaPlayer::Play(const std::filesystem::path& filename, float volume, d
       StopBlocking();
       m_onEndCallback = savedCallback;
 
-      Media media = mediaApi->Open(PluginStrings::PathToUTF8(filename).c_str(), MEDIA_OPEN_DEFAULT);
+      Media media = mediaApi->Open(PluginStrings::PathToUTF8(filename).c_str(), s_hardwareDecoding ? MEDIA_OPEN_HARDWARE_DECODING : MEDIA_OPEN_DEFAULT);
       if (media == nullptr)
       {
          LOGE("Unable to open: filename=" + PluginStrings::PathToUTF8(filename));
@@ -147,6 +154,7 @@ void PUPMediaPlayer::Play(const std::filesystem::path& filename, float volume, d
          m_lastRenderTicks = 0;
          m_playTicks = SDL_GetTicks();
          m_running = true;
+         m_runDone = false;
          m_thread = std::thread(&PUPMediaPlayer::Run, this);
       }
       m_pendingPlay--;
@@ -199,7 +207,17 @@ void PUPMediaPlayer::StopBlocking()
 
    lock.unlock();
    if (m_thread.joinable())
+   {
+      // The thread leaves at its next check of m_running, unless a hardware decoder blocks it: then its device is stopped, which returns
+      // the call and makes the following ones fail at once (this runs on the command queue, which owns m_media)
+      while (!m_runDone)
+      {
+         if (m_media && mediaApi->UnblockHardwareDecoder)
+            mediaApi->UnblockHardwareDecoder(m_media, 100);
+         SDL_Delay(5);
+      }
       m_thread.join();
+   }
    lock.lock();
 
    int holdSlot = -1;
@@ -231,17 +249,20 @@ void PUPMediaPlayer::StopBlocking()
       m_holdTexture = nullptr;
    }
 
-   if (m_media)
-   {
-      mediaApi->Close(m_media);
-      m_media = nullptr;
-   }
+   // Closing a hardware decoder takes several milliseconds, and Render waits for this lock in the middle of a frame: the session is only
+   // swapped out here, and closed at the end, without the lock
+   Media media = m_media;
+   m_media = nullptr;
    m_hasVideo = false;
    m_hasAudio = false;
    m_streamStartTime = 0.0;
    m_videoDuration = 0.0;
 
    StopAudioStream(m_audioStreamId);
+
+   lock.unlock();
+   if (media)
+      mediaApi->Close(media);
 }
 
 void PUPMediaPlayer::SetLoop(bool loop, double minLoopDuration)
@@ -329,6 +350,8 @@ void PUPMediaPlayer::RenderLastFrame(VPXRenderContext2D* const ctx, const SDL_Re
 
 void PUPMediaPlayer::Render(VPXRenderContext2D* const ctx, const SDL_Rect& destRect, float alpha)
 {
+   CheckHardwareStall();
+
    if (!m_running && m_holdTexture == nullptr && !IsPlaying() && (SDL_GetTicks() - m_endTicks) >= 100)
       return;
 
@@ -562,6 +585,24 @@ void PUPMediaPlayer::Run()
       StopAudioStream(m_audioStreamId);
       m_onEndCallback();
    }
+   m_runDone = true;
+}
+
+// Called for each render of the player: a hardware decoder blocked in a call is woken up from the command queue (stopping the device may
+// take a moment, which the render thread should not wait for). After a few stalls, the next videos of the table are decoded in software.
+void PUPMediaPlayer::CheckHardwareStall()
+{
+   if (!s_hardwareDecoding || !m_running || mediaApi->UnblockHardwareDecoder == nullptr || m_hardwareCheckQueued.exchange(true))
+      return;
+   m_commandQueue.enqueue([this]()
+   {
+      if (m_media && m_running && mediaApi->UnblockHardwareDecoder(m_media, kHardwareStallMs))
+      {
+         if (++s_hardwareStalls >= kMaxHardwareStalls && s_hardwareDecoding.exchange(false))
+            LOGE(std::format("Hardware decoders stopped decoding {} times: the next videos are decoded in software", kMaxHardwareStalls));
+      }
+      m_hardwareCheckQueued = false;
+   });
 }
 
 void PUPMediaPlayer::HandleVideoFrame(MediaFrame mediaFrame, double framePts)

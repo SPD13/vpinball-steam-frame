@@ -15,6 +15,10 @@ public:
 
    void SetGameTime(double gameTime);
 
+   // Decode videos with the hardware decoders of the system when there are (FFmpeg's V4L2 memory to memory decoders, on Linux)
+   // (MEDIA_OPEN_HARDWARE_DECODING of the media service). Called for each table: the stalls of the previous one are forgotten.
+   static void SetHardwareDecoding(bool enable) { s_hardwareDecoding = enable; s_hardwareStalls = 0; }
+
    void Play(const std::filesystem::path& filename, float volume, double startPosition = 0.0, double stillDuration = 0.0);
    double GetPosition() const { return m_position.load(); }
    const std::filesystem::path& GetFilename() const { return m_filename; }
@@ -41,6 +45,11 @@ private:
    void Run();
    void HandleAudioOutput(const MediaOutput& output, bool sync);
    void HandleVideoFrame(MediaFrame frame, double framePts);
+   static std::atomic<bool> s_hardwareDecoding; // Passed to the media service when a video is opened (MEDIA_OPEN_HARDWARE_DECODING)
+   static std::atomic<int> s_hardwareStalls; // Hardware decoders stopped because they blocked, in this table
+   void CheckHardwareStall();
+   std::atomic<bool> m_hardwareCheckQueued = false;
+   std::atomic<bool> m_runDone = true; // The decoding thread left Run (StopBlocking waits for it, unblocking a hardware decoder that blocks it)
 
    string m_name;
 
