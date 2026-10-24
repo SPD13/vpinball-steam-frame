@@ -23,6 +23,7 @@
 #include "renderer/Shader.h"
 #include "ui/live/LiveUI.h"
 #ifdef VPX_STEAM_FRAME
+#include "steamframe/CabinetDisplays.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/ScoreTracker.h"
 #include "steamframe/TableLibrary.h"
@@ -295,6 +296,10 @@ void GameSession::CreateImplicitParts(Player &host)
          m_implicitVRBackglass->Release();
       }
    }
+#ifdef VPX_STEAM_FRAME
+   // The displays of PinUP Player that the VR room of the table lacks (DMD, topper), before the parts are set up for rendering
+   host.m_cabinetDisplays = CabinetDisplays::Create(&host);
+#endif
 
    // Adjust the implicit playfield reflection probe
    RenderProbe *pf_reflection_probe = host.m_ptable->GetRenderProbe(RenderProbe::PLAYFIELD_REFLECTION_RENDERPROBE_NAME);

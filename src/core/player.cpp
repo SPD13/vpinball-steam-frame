@@ -19,6 +19,7 @@
 #include "core/editablereg.h"
 #include "core/VPApp.h"
 #ifdef VPX_STEAM_FRAME
+#include "steamframe/CabinetDisplays.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/ScoreTracker.h"
 #include "steamframe/TableLibrary.h"
@@ -2148,6 +2149,8 @@ void Player::PrepareFrame()
 #ifdef VPX_STEAM_FRAME
    if (m_scoreTracker)
       m_scoreTracker->Update();
+   if (m_cabinetDisplays)
+      m_cabinetDisplays->Update();
 #endif
 
    m_overall_frames++; // This causes the next VPinMAME <-> VPX sync to update light status which can be heavy since it needs to perform PWM integration of all lights
