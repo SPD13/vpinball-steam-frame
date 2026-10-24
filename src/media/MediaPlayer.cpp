@@ -3,6 +3,13 @@
 #include "core/stdafx.h"
 #include "MediaPlayer.h"
 
+#ifdef __linux__
+#include <climits>
+#include <linux/videodev2.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+#endif
+
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -27,7 +34,7 @@ namespace VPX
  */
 #define MEDIA_PLAYER_SWS_DST_PADDING 64
 
-MediaPlayer* MediaPlayer::TryOpen(const char* path)
+MediaPlayer* MediaPlayer::TryOpen(const char* path, unsigned int flags)
 {
    // The FFmpeg runtime is lazily loaded on Windows: report its absence as a
    // simple open failure
@@ -36,10 +43,11 @@ MediaPlayer* MediaPlayer::TryOpen(const char* path)
       PLOGE << "MediaPlayer: FFmpeg runtime is not available";
       return nullptr;
    }
-   return new MediaPlayer(path);
+   return new MediaPlayer(path, flags);
 }
 
-MediaPlayer::MediaPlayer(const char* path)
+MediaPlayer::MediaPlayer(const char* path, unsigned int flags)
+   : m_hardwareDecoding((flags & MEDIA_OPEN_HARDWARE_DECODING) != 0)
 {
    m_libAV._av_log_set_level(AV_LOG_ERROR);
 
@@ -96,7 +104,7 @@ MediaPlayer::MediaPlayer(const char* path)
 
    if (m_audioStream >= 0)
    {
-      m_audioContext = OpenStream(m_audioStream);
+      m_audioContext = OpenStream(m_audioStream, false);
       if (m_audioContext == nullptr)
       {
          PLOGE << "MediaPlayer: unable to open audio stream: " << path;
@@ -160,8 +168,36 @@ MediaPlayer::~MediaPlayer()
       m_libAV._av_free(pooled.data);
 }
 
-AVCodecContext* MediaPlayer::OpenStream(int streamIndex)
+AVCodecContext* MediaPlayer::OpenCodec(int streamIndex, const AVCodec* codec)
 {
+   AVCodecContext* context = m_libAV._avcodec_alloc_context3(nullptr);
+   if (context && m_libAV._avcodec_parameters_to_context(context, m_formatContext->streams[streamIndex]->codecpar) >= 0)
+   {
+      context->pkt_timebase = m_formatContext->streams[streamIndex]->time_base;
+      if (m_libAV._avcodec_open2(context, codec, nullptr) == 0)
+         return context;
+   }
+   m_libAV._avcodec_free_context(&context);
+   return nullptr;
+}
+
+AVCodecContext* MediaPlayer::OpenStream(int streamIndex, bool allowHardware)
+{
+   // Hardware decoders, for the videos large enough to be worth it (opening one takes longer than a software decoder), falling back to
+   // software decoders when there is none (FFmpeg names its V4L2 memory to memory decoders after the codec, like h264_v4l2m2m)
+   const AVCodecParameters* codecParameters = m_formatContext->streams[streamIndex]->codecpar;
+   if (allowHardware && m_hardwareDecoding && m_libAV._avcodec_find_decoder_by_name && codecParameters->codec_type == AVMEDIA_TYPE_VIDEO
+      && codecParameters->width * codecParameters->height >= 640 * 360)
+   {
+      const string name = m_libAV._avcodec_get_name(codecParameters->codec_id) + "_v4l2m2m"s;
+      if (const AVCodec* hardwareCodec = m_libAV._avcodec_find_decoder_by_name(name.c_str()))
+      {
+         if (AVCodecContext* context = OpenCodec(streamIndex, hardwareCodec))
+            return context;
+         PLOGD << "MediaPlayer: unable to open hardware decoder " << name << ", using software decoding";
+      }
+   }
+
    AVCodecContext* context = m_libAV._avcodec_alloc_context3(nullptr);
    if (!context)
       return nullptr;
@@ -259,7 +295,7 @@ int MediaPlayer::Read(MediaOutput* output)
          m_inputEof = true;
          // Flush the decoders so the last buffered frames are not dropped
          if (m_videoContext)
-            m_libAV._avcodec_send_packet(m_videoContext, nullptr);
+            SendPacket(m_videoContext, nullptr);
          if (m_audioContext)
             m_libAV._avcodec_send_packet(m_audioContext, nullptr);
          if (m_alphaContext)
@@ -312,9 +348,16 @@ int MediaPlayer::Read(MediaOutput* output)
             codecContext = m_videoContext;
          else if (m_packet->stream_index == m_audioStream)
             codecContext = m_audioContext;
-         if (codecContext && m_libAV._avcodec_send_packet(codecContext, m_packet) != 0)
+         if (const int ret = codecContext ? SendPacket(codecContext, m_packet) : 0; ret != 0)
          {
             PLOGE << "MediaPlayer: unable to send packet";
+            if (codecContext == m_videoContext && IsHardwareDecoder(m_videoContext) && ret != AVERROR(EAGAIN))
+            {
+               // The hardware decoder does not support this video: continue with a software decoder (from the next key frame)
+               PLOGE << "MediaPlayer: hardware decoder " << m_videoContext->codec->name << " failed, using software decoding";
+               if (SwitchToSoftwareDecoding())
+                  m_libAV._avcodec_send_packet(m_videoContext, m_packet);
+            }
          }
          m_libAV._av_packet_unref(m_packet);
          ReceiveFrames(m_audioContext);
@@ -337,7 +380,17 @@ int MediaPlayer::Seek(double position)
    int ret = m_libAV._av_seek_frame(m_formatContext, -1, timestamp, AVSEEK_FLAG_BACKWARD);
    if (ret < 0) // No keyframe at or before the position (e.g. streams starting after 0): take the first one after it
       ret = m_libAV._av_seek_frame(m_formatContext, -1, timestamp, 0);
-   if (m_videoContext)
+   if (IsHardwareDecoder(m_videoContext))
+   {
+      // FFmpeg's V4L2 decoders do not resume after a flush (decoding then blocks): open a new one
+      AVCodecContext* videoContext = OpenStream(m_videoStream);
+      {
+         const std::lock_guard lock(m_videoContextMutex);
+         std::swap(m_videoContext, videoContext);
+      }
+      m_libAV._avcodec_free_context(&videoContext);
+   }
+   else if (m_videoContext)
       m_libAV._avcodec_flush_buffers(m_videoContext);
    if (m_audioContext)
       m_libAV._avcodec_flush_buffers(m_audioContext);
@@ -352,6 +405,107 @@ int MediaPlayer::Seek(double position)
    return ret;
 }
 
+bool MediaPlayer::IsHardwareDecoder(const AVCodecContext* context)
+{
+   return context && context->codec && std::string_view(context->codec->name).ends_with("_v4l2m2m");
+}
+
+int MediaPlayer::SendPacket(AVCodecContext* codecContext, const AVPacket* packet)
+{
+   if (codecContext != m_videoContext || !IsHardwareDecoder(codecContext))
+      return m_libAV._avcodec_send_packet(codecContext, packet);
+   m_hardwareCallStart = std::max<uint64_t>(SDL_GetTicks(), 1);
+   const int ret = m_libAV._avcodec_send_packet(codecContext, packet);
+   m_hardwareCallStart = 0;
+   return AfterHardwareCall(ret);
+}
+
+int MediaPlayer::ReceiveFrame(AVCodecContext* codecContext, AVFrame* frame)
+{
+   if (codecContext != m_videoContext || !IsHardwareDecoder(codecContext))
+      return m_libAV._avcodec_receive_frame(codecContext, frame);
+   m_hardwareCallStart = std::max<uint64_t>(SDL_GetTicks(), 1);
+   const int ret = m_libAV._avcodec_receive_frame(codecContext, frame);
+   m_hardwareCallStart = 0;
+   return AfterHardwareCall(ret);
+}
+
+// After a call into the hardware decoder: when its device was stopped because the call blocked, the video goes on with a software decoder
+// (from the next key frame)
+int MediaPlayer::AfterHardwareCall(int ret)
+{
+   if (!m_hardwareUnblocked)
+      return ret;
+   m_hardwareUnblocked = false;
+   PLOGE << "MediaPlayer: hardware decoder " << m_videoContext->codec->name << " stopped decoding, using software decoding";
+   SwitchToSoftwareDecoding();
+   return AVERROR(EAGAIN);
+}
+
+bool MediaPlayer::SwitchToSoftwareDecoding()
+{
+   AVCodecContext* videoContext = OpenStream(m_videoStream, false);
+   {
+      const std::lock_guard lock(m_videoContextMutex);
+      std::swap(m_videoContext, videoContext);
+   }
+   m_libAV._avcodec_free_context(&videoContext); // Closing the device may take a moment: not under the lock
+   return m_videoContext != nullptr;
+}
+
+#ifdef __linux__
+// The device of an FFmpeg V4L2 memory to memory decoder. FFmpeg does not expose it: the private data of these decoders starts with
+// { const AVClass*, V4L2m2mContext* }, and V4L2m2mContext with { char devname[PATH_MAX]; int fd; } (libavcodec/v4l2_m2m.h, the same since
+// FFmpeg 4.0). The descriptor is only returned when the system says it is open on that device, so another layout is never acted upon.
+static int GetV4L2Device(const AVCodecContext* context)
+{
+   if (context == nullptr || context->priv_data == nullptr)
+      return -1;
+   struct Priv
+   {
+      const void* avClass;
+      const char* context;
+   };
+   const char* m2m = static_cast<const Priv*>(context->priv_data)->context;
+   if (m2m == nullptr || strnlen(m2m, PATH_MAX) == PATH_MAX || strncmp(m2m, "/dev/", 5) != 0)
+      return -1;
+   int fd;
+   memcpy(&fd, m2m + PATH_MAX, sizeof(fd));
+   char device[PATH_MAX], opened[PATH_MAX];
+   const ssize_t length = fd >= 0 ? readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), opened, sizeof(opened) - 1) : -1;
+   if (length <= 0 || realpath(m2m, device) == nullptr)
+      return -1;
+   opened[length] = '\0';
+   return strcmp(opened, device) == 0 ? fd : -1;
+}
+#endif
+
+// Wakes up the decoding thread blocked in a V4L2 decoder: FFmpeg waits for the device with poll() and no timeout, retrying when a signal
+// interrupts it. Stopping both queues of the device wakes the waiting thread with an error, and the decoder fails its next calls at once,
+// instead of waiting. The decoder can not be used afterwards: AfterHardwareCall replaces it.
+bool MediaPlayer::UnblockHardwareDecoder(unsigned int minDurationMs)
+{
+   const std::lock_guard lock(m_videoContextMutex);
+   const uint64_t start = m_hardwareCallStart;
+   if (start == 0 || SDL_GetTicks() - start < minDurationMs || m_hardwareUnblocked || !IsHardwareDecoder(m_videoContext))
+      return false;
+   m_hardwareUnblocked = true;
+#ifdef __linux__
+   const int fd = GetV4L2Device(m_videoContext);
+   if (fd < 0)
+   {
+      PLOGE << "MediaPlayer: hardware decoder blocked, its device was not found";
+      return false;
+   }
+   PLOGE << "MediaPlayer: hardware decoder " << m_videoContext->codec->name << " blocked for " << (SDL_GetTicks() - start) << " ms, stopping its device";
+   for (int type : { V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE, V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE, V4L2_BUF_TYPE_VIDEO_OUTPUT, V4L2_BUF_TYPE_VIDEO_CAPTURE })
+      ioctl(fd, VIDIOC_STREAMOFF, &type);
+   return true;
+#else
+   return false;
+#endif
+}
+
 void MediaPlayer::ReceiveFrames(AVCodecContext* codecContext)
 {
    if (!codecContext)
@@ -359,7 +513,7 @@ void MediaPlayer::ReceiveFrames(AVCodecContext* codecContext)
    AVFrame* frame = m_libAV._av_frame_alloc();
    if (!frame)
       return;
-   while (m_libAV._avcodec_receive_frame(codecContext, frame) >= 0)
+   while (ReceiveFrame(codecContext, frame) >= 0)
    {
       if (codecContext == m_videoContext)
       {

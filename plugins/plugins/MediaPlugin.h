@@ -36,6 +36,9 @@ typedef void* MediaFrame; // Opaque decoded video frame, owned by the session.
 // Backing is implementation-defined; always ReleaseFrame when done.
 
 #define MEDIA_OPEN_DEFAULT 0 // Reserved Open flags (e.g. GPU decoding preference), must be 0
+// Steam Frame Edition: decode the videos of 640 x 360 and more with the hardware decoders of the system when there are (FFmpeg's V4L2
+// memory to memory decoders, on Linux), with a software decoder otherwise or when the hardware one fails (see UnblockHardwareDecoder)
+#define MEDIA_OPEN_HARDWARE_DECODING 1
 
 typedef struct MediaInfo
 {
@@ -97,4 +100,9 @@ typedef struct MediaAPI
    int(MSGPIAPI* GetFramePixels)(Media media, MediaFrame frame, const uint8_t** data, unsigned int* width, unsigned int* height);
    // Close the session. Outstanding frames and audio pointers become invalid.
    void(MSGPIAPI* Close)(Media media);
+   // Steam Frame Edition (added after version 1, check that it is defined before calling it): FFmpeg's V4L2 decoders wait for their device
+   // without a timeout, so a device that stops answering blocks Read forever. When a call of the session into its hardware decoder has lasted
+   // minDurationMs or more, stops the device: the call returns, and the video goes on with a software decoder from the next key frame. May be
+   // called from any thread while another one reads the session. Returns 1 when a decoder was stopped.
+   int(MSGPIAPI* UnblockHardwareDecoder)(Media media, unsigned int minDurationMs);
 } MediaAPI;
