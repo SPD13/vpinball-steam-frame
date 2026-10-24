@@ -33,6 +33,9 @@
 #include "steamframe/ThreadPlacement.h"
 #include "steamframe/TableLibrary.h"
 #endif
+#ifdef VPX_XR_SIM
+#include "steamframe/xrsim/XRSim.h"
+#endif
 #include "core/VPXPluginAPIImpl.h"
 #include "media/H264F4VEncoder.h"
 #include "parts/ball.h"
@@ -2230,6 +2233,9 @@ void Player::PrepareFrame()
       m_slowMotion->UpdateFrame(IsPlaying());
    if (m_aimAssist)
       m_aimAssist->Update();
+#endif
+#ifdef VPX_XR_SIM
+   XRSim::UpdateScript(this); // Scripted session of the simulated OpenXR runtime of the macOS build (src/steamframe/xrsim)
 #endif
 
    m_overall_frames++; // This causes the next VPinMAME <-> VPX sync to update light status which can be heavy since it needs to perform PWM integration of all lights
