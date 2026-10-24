@@ -119,6 +119,12 @@ public:
       CONNECTION_POINT_ENTRY(DIID_IFlasherEvents)
    END_CONNECTION_POINT_MAP()
 
+#ifdef VPX_STEAM_FRAME // Implemented in steamframe/CabinetDisplays.cpp
+   bool m_cabinetSuppressed = false; // Not rendered: a display of PinUP Player shows in its place on the cabinet
+   bool RenderCabinetDisplay(const Vertex3Ds& pos); // Renders the external renderer mode of the cabinet displays, false for the other flashers
+   void SetCabinetDisplayRect(const Vertex2D& center, float width, float height);
+#endif
+
 
    // ISupportsErrorInfo
    STDMETHOD(InterfaceSupportsErrorInfo)(REFIID riid);
