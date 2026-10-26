@@ -13,6 +13,7 @@
 #include "media/MediaPlayer.h"
 #ifdef VPX_STEAM_FRAME
 #include "steamframe/Launcher.h"
+#include "steamframe/TableFixes.h"
 #include "steamframe/TableLibrary.h"
 #endif
 
@@ -95,6 +96,36 @@ void MSGPIAPI VPXPluginAPIImpl::ReportMissingFile(const char* package, const cha
    const PinTable* const table = g_pplayer ? g_pplayer->m_ptable : nullptr;
    const string tableName = table == nullptr ? string() : !table->m_tableName.empty() ? table->m_tableName : table->m_filename.stem().string();
    g_launcher->GetTableLibrary().AddMissingRom(package, std::filesystem::path(reinterpret_cast<const char8_t*>(folder)), fileList, tableName);
+#endif
+}
+
+const char* MSGPIAPI VPXPluginAPIImpl::GetRomFix(const char* rom, int hasNvram)
+{
+   if (rom == nullptr)
+   {
+      PLOGE << "Invalid VPX API call 'GetRomFix'";
+      return nullptr;
+   }
+#ifdef VPX_STEAM_FRAME
+   // The fixes of the table library (see steamframe/TableFixes.h), for the table being played
+   static string fix; // Valid until the next call
+   const std::filesystem::path tablePath = g_pplayer && g_pplayer->m_ptable ? g_pplayer->m_ptable->m_filename : std::filesystem::path();
+   fix = g_launcher->GetTableFixes().GetRomFix(rom, hasNvram != 0, tablePath);
+   return fix.empty() ? nullptr : fix.c_str();
+#else
+   return nullptr;
+#endif
+}
+
+void MSGPIAPI VPXPluginAPIImpl::ReportRomFix(const char* rom, const char* id, int version, int completed)
+{
+   if (rom == nullptr || id == nullptr)
+   {
+      PLOGE << "Invalid VPX API call 'ReportRomFix'";
+      return;
+   }
+#ifdef VPX_STEAM_FRAME
+   g_launcher->GetTableFixes().ReportRomFix(rom, id, version, completed != 0);
 #endif
 }
 
@@ -768,8 +799,11 @@ VPXPluginAPIImpl::VPXPluginAPIImpl(MsgPI::MsgPluginManager& pluginManager, Setti
    m_mediaApi.ReleaseFrame = MediaReleaseFrame;
    m_mediaApi.GetFramePixels = MediaGetFramePixels;
    m_mediaApi.Close = MediaClose;
+   m_mediaApi.UnblockHardwareDecoder = MediaUnblockHardwareDecoder;
    m_api.ShowMessage = ShowMessage;
    m_api.ReportMissingFile = ReportMissingFile;
+   m_api.GetRomFix = GetRomFix;
+   m_api.ReportRomFix = ReportRomFix;
 
    m_vpxPlugin = pluginManager.RegisterPlugin(
       "vpx"s, "VPX"s, "Visual Pinball X"s, ""s, ""s, "https://github.com/vpinball/vpinball"s, //
@@ -881,10 +915,10 @@ void VPXPluginAPIImpl::OnGetMediaAPI(const unsigned int msgId, void* userData, v
 
 Media MSGPIAPI VPXPluginAPIImpl::MediaOpen(const char* path, unsigned int flags)
 {
-   assert(flags == MEDIA_OPEN_DEFAULT);
+   assert((flags & ~MEDIA_OPEN_HARDWARE_DECODING) == MEDIA_OPEN_DEFAULT);
    if (path == nullptr)
       return nullptr;
-   VPX::MediaPlayer* media = VPX::MediaPlayer::TryOpen(path);
+   VPX::MediaPlayer* media = VPX::MediaPlayer::TryOpen(path, flags);
    if (media == nullptr) // FFmpeg runtime not available
       return nullptr;
    if (!media->IsOpen())
@@ -893,6 +927,11 @@ Media MSGPIAPI VPXPluginAPIImpl::MediaOpen(const char* path, unsigned int flags)
       return nullptr;
    }
    return media;
+}
+
+int MSGPIAPI VPXPluginAPIImpl::MediaUnblockHardwareDecoder(Media media, unsigned int minDurationMs)
+{
+   return (media != nullptr && static_cast<VPX::MediaPlayer*>(media)->UnblockHardwareDecoder(minDurationMs)) ? 1 : 0;
 }
 
 void MSGPIAPI VPXPluginAPIImpl::MediaGetInfo(Media media, MediaInfo* info)
