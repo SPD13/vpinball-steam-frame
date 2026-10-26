@@ -78,6 +78,8 @@ private:
    static unsigned int MSGPIAPI UpdateNotification(const unsigned int handle, const char* msg, const int lengthMs);
    static void MSGPIAPI ShowMessage(const char* title, const char* message);
    static void MSGPIAPI ReportMissingFile(const char* package, const char* folder, const char* files);
+   static const char* MSGPIAPI GetRomFix(const char* rom, int hasNvram);
+   static void MSGPIAPI ReportRomFix(const char* rom, const char* id, int version, int completed);
 
    static void MSGPIAPI DisableStaticPrerendering(const BOOL disable);
    static void MSGPIAPI GetActiveViewSetup(VPXViewSetupDef* view);
@@ -107,6 +109,7 @@ private:
    static void MSGPIAPI MediaUpdateTextureFromFrame(Media media, MediaFrame frame, VPXTexture* texture);
    static int MSGPIAPI MediaGetFramePixels(Media media, MediaFrame frame, const uint8_t** data, unsigned int* width, unsigned int* height);
    static void MSGPIAPI MediaClose(Media media);
+   static int MSGPIAPI MediaUnblockHardwareDecoder(Media media, unsigned int minDurationMs);
    MediaAPI m_mediaApi;
    const unsigned int m_getMediaAPIMsgId;
 
