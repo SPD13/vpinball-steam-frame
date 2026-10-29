@@ -390,46 +390,13 @@ public:
    bgfx::RendererType::Enum GetGraphicContextType() const;
    void PollEvents();
    void RenderFrame(class RenderDevice* rd, const std::function<void(RenderTarget* vrRenderTarget)>& submitFrame);
-   unsigned int GetUISurfaceWidth() const { return m_uiSurfaceWidth; }
-   unsigned int GetUISurfaceHeight() const { return m_uiSurfaceHeight; }
-   // Copies the UI quad corners (scene VPU coordinates) published by the render thread; false when the UI is not shown
-   bool GetUIQuadScene(Vertex3Ds corners[4]) const
-   {
-      const std::lock_guard lock(m_uiPointerMutex);
-      if (!m_uiQuadSceneValid)
-         return false;
-      for (int i = 0; i < 4; i++)
-         corners[i] = m_uiQuadScene[i];
-      return true;
-   }
-   // Geometry of the UI quad (meters, in XR tracking space): shared between the
-   // in-scene draw list placement and the controller pointer raycast
-   static constexpr float kUILayerBottomDistance = 0.8f; // Bottom edge distance in front of the viewer
-   static constexpr float kUILayerWidth = 0.90f;
-   static constexpr float kUILayerHeight = kUILayerWidth * 9.f / 16.f; // 16:9, matching the desktop UI layout
-   static constexpr float kUILayerBottomDrop = kUILayerHeight - 0.15f; // Bottom edge below eye level, with the top edge slightly above eye level
-   static constexpr float kUILayerExtraTiltDeg = 0.f; // Optional backward tilt around the bottom edge (zero keeps the quad upright)
-   // Pose of the UI panel for a head pose in the same reference space. Only head yaw is used so that the
-   // panel stays upright, with its horizontal edges parallel to the gravity-aligned ground plane of the OpenXR tracking space.
-   static XrPosef ComputeUILayerPose(const XrPosef& headPose);
-   // Controller pointer raycast against the UI quad: computed per frame on
-   // the render thread, read on the logic thread (same write/read split as
-   // m_uiQuadScene - a frame of staleness is fine for a pointer)
-   struct UIPointer
-   {
-      float origin[3] { 0.f, 0.f, 0.f }; // Ray origin in XR tracking reference space (meters)
-      float hit[3] { 0.f, 0.f, 0.f }; // Ray/quad-plane intersection in XR tracking reference space (meters)
-      float sceneOrigin[3] { 0.f, 0.f, 0.f }; // Same endpoints in scene coordinates (VPU) for world-space rendering
-      float sceneHit[3] { 0.f, 0.f, 0.f };
-      float headScene[3] { 0.f, 0.f, 0.f }; // Head position in scene coordinates (the pointer ribbon billboards toward it)
-      float u = 0.f; // Hit position on the UI surface [0..1] (u: left to right, v: top to bottom)
-      float v = 0.f;
-      bool valid = false; // A controller aim pose is tracked and its ray meets the quad plane
-      bool onQuad = false; // The intersection lies inside the quad rect
-      bool click = false; // Front trigger state of the pointing hand
-      int hand = -1; // Pointing hand (0: right, 1: left), or -1 when invalid
-   };
-   UIPointer GetUIPointer() const { const std::lock_guard lock(m_uiPointerMutex); return m_uiPointer; } // Copy: written on the render thread
+   #if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: the performance panel (src/steamframe/PerfPanel.h), drawn in a quad layer standing left of the cabinet (see PerfPanelLayer.cpp).
+   // Acquired swapchain target of the panel for the frame being prepared, only when the panel has new content (nullptr otherwise): the logic thread
+   // draws the panel into it, then says so, else the image released is not shown
+   RenderTarget* GetPerfPanelRenderTarget() const { return m_perfPanelRenderTarget; }
+   void SetPerfPanelDrawn() { m_perfPanelDrawn = true; }
+   #endif
    void UpdateVisibilityMask(class RenderDevice* rd);
    bool UseDepthBuffer() const { return m_depthExtensionSupported; }
    bgfx::TextureFormat::Enum GetDepthFormat() const { return m_depthSwapchainInfo.format; }
@@ -681,6 +648,23 @@ private:
    void UpdateDynamicResolution(const XrDuration predictedDisplayPeriod, const XrTime predictedDisplayTime); // Render thread, once per frame before the frame is prepared
    double m_nextStatusLogTime = 0.;
    void LogRuntimeStatus();
+
+   #if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: the performance panel (src/steamframe/PerfPanelLayer.cpp). A small swapchain of its own, of which an image is acquired only
+   // for the frames that draw new content (every 0.5 s): between them, the quad layer shows the image released last
+   SwapchainInfo m_perfPanelSwapchainInfo = {};
+   std::vector<std::unique_ptr<RenderTarget>> m_perfPanelRenderTargets;
+   RenderTarget* m_perfPanelRenderTarget = nullptr; // As m_uiRenderTarget: written by the render thread before the frame is prepared
+   bool m_perfPanelImageAcquired = false;
+   std::atomic<bool> m_perfPanelDrawn = false; // The logic thread drew into the acquired image
+   bool m_perfPanelHasImage = false; // An image drawn by the logic thread was released: the layer can be shown
+   XrCompositionLayerQuad m_perfPanelLayer = { XR_TYPE_COMPOSITION_LAYER_QUAD };
+   void ReportPerfPanelFrame(int periods, float gpuMs); // From UpdateDynamicResolution
+   void AcquirePerfPanelImage(class RenderDevice* rd); // Before the frame is prepared
+   void ReleasePerfPanelImage(); // After the frame is submitted
+   void AddPerfPanelLayer(std::vector<XrCompositionLayerBaseHeader*>& layers);
+   void DestroyPerfPanel(); // With the session
+   #endif
 
    Matrix3D m_nextProj[2];
 

@@ -190,6 +190,12 @@ private:
    std::unique_ptr<RenderTarget> m_uiPanelTarget; // VR: offscreen, mipmapped rasterization of the UI draw list (RenderUI world-space path)
    std::shared_ptr<UIListGeometry> m_uiPanelQuad; // VR: quad drawing m_uiPanelTarget in world space
 #endif
+   #if defined(VPX_STEAM_FRAME)
+   std::shared_ptr<MeshBuffer> m_perfPanelMeshBuffer; // Steam Frame Edition: the performance panel's (src/steamframe/PerfPanel.cpp), released with the player as the others
+#if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+   ImDrawList* m_perfPanelDrawList = nullptr; // Steam Frame Edition: the performance panel's window of the current frame (main context), drawn into its own layer
+#endif
+   #endif
    std::shared_ptr<MeshBuffer> m_vrPointerRayMesh; // Ray from the VR controller to the pointed position on the UI panel
 
    // Touch UI overlay
