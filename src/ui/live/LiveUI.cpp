@@ -20,6 +20,7 @@
 #include "renderer/VRDevice.h"
 #include "ui/CaptureProgressScreen.h"
 #if defined(VPX_STEAM_FRAME)
+#include "steamframe/PerfPanel.h"
 #include "steamframe/vrui/VRUI.h"
 #endif
 
@@ -1090,6 +1091,13 @@ void LiveUI::BuildMainUI(const int width, const int height)
       if (m_player->m_playMode == Player::PlayMode::Frontend)
          m_frontendUI.Update();
 
+      #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+      // Steam Frame Edition: the performance panel, drawn in a layer of its own when it has new content (src/steamframe/PerfPanel.cpp)
+      m_perfPanelDrawList = nullptr;
+      if (m_player->m_vrDevice)
+         VPX::PerfPanel::Get().OnLogicFrame(m_player);
+      #endif
+
       if (IsLoadingScreenShown())
          RenderLoadingScreen();
       else
@@ -1115,6 +1123,14 @@ void LiveUI::BuildMainUI(const int width, const int height)
             m_ballControl.Update(width, height);
          }
       }
+
+      #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+      // Steam Frame Edition: the performance panel window, in the main context (its draw list is left out of the UI, see EmitDrawListCommands).
+      // Built every frame, though drawn into its layer only when it has new content: ImGui discards the glyphs of the font sizes unused for a
+      // couple of frames when its font texture is full, and rebuilding them for the panel every 0.5 s repacked the texture the menu uses (flicker)
+      if (m_player->m_vrDevice)
+         m_perfPanelDrawList = VPX::PerfPanel::Get().BuildWindow();
+      #endif
    }
 
    ImGui::PopFont();
@@ -1200,6 +1216,10 @@ float LiveUI::EmitDrawListCommands(ImDrawData *const draw_data, vec4 uiParams, c
    for (int n = 0; n < draw_data->CmdListsCount; n++)
    {
       const ImDrawList *const cmd_list = draw_data->CmdLists[n];
+      #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+      if (cmd_list == m_perfPanelDrawList) // Steam Frame Edition: the performance panel is drawn into its own layer (see RenderUIInternal)
+         continue;
+      #endif
       const unsigned int numVertices = cmd_list->VtxBuffer.size();
       const unsigned int numIndices = cmd_list->IdxBuffer.size();
       hasContent |= numIndices > 0;
@@ -1366,6 +1386,9 @@ void LiveUI::RenderUIInternal(const float sdrWhite, const bool withOverlay)
 
       #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
       RenderVRPointerRay(m_drawnOnVRPanel, static_cast<int>(depthSort)); // Steam Frame Edition: ray from the pointing VR controller to the dot (src/steamframe/vrui/Pointer.cpp)
+      if (m_perfPanelDrawList && m_player->m_vrDevice && m_player->m_vrDevice->GetPerfPanelRenderTarget()
+         && VPX::PerfPanel::Get().Render(m_rd, m_player->m_vrDevice->GetPerfPanelRenderTarget(), m_perfPanelDrawList, m_perfPanelMeshBuffer))
+         m_player->m_vrDevice->SetPerfPanelDrawn();
       #endif
 
       NewFrame();
