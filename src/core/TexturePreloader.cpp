@@ -169,6 +169,10 @@ void TexturePreloader::Run(const vector<Texture *> &preloadImages, const UsedTex
    progschj::ThreadPool pool(g_app->GetLogicalNumberOfProcessors());
    for (auto image : preloadImages)
       pool.enqueue_block(loadImage, image, false);
+#if defined(VPX_STEAM_FRAME)
+   if (m_extraLoadWork)
+      m_extraLoadWork(pool);
+#endif
 
    while (pool.has_work_in_flight())
       pumpWait();

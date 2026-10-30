@@ -25,6 +25,7 @@
 #ifdef VPX_STEAM_FRAME
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/Launcher.h"
+#include "steamframe/MeshSimplifier.h"
 #include "steamframe/ScoreTracker.h"
 #include "steamframe/TableLibrary.h"
 #endif
@@ -454,10 +455,16 @@ void GameSession::PreloadTextures(Player &host)
    host.m_renderer->m_renderDevice->m_frameMutex.unlock();
 #endif
 
+#if defined(VPX_STEAM_FRAME)
+   preloader.m_extraLoadWork = [&host](progschj::ThreadPool &pool) { VPX::MeshSimplifier::Get().Enqueue(pool, host.m_ptable); }; // Simplified render meshes, made while the textures load
+#endif
    host.m_loadingUI.BeginTextureLoadPump();
    auto pumpLoadingFrame = [this, &host]() { host.m_loadingUI.PumpTextureLoadFrame(host, m_texLoadStats); };
    preloader.Run(preloadImages, m_usedTextures, static_cast<unsigned int>(host.m_ptable->GetSettings().GetPlayer_MaxTexDimension()),
       host.m_loadProgress->GetProgress() + progressPhysicLength, progressTextureLength, pumpLoadingFrame);
+#if defined(VPX_STEAM_FRAME)
+   VPX::MeshSimplifier::Get().LogStats();
+#endif
 
    host.m_loadingUI.EndTextureLoadPump(host);
 
