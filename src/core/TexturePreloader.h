@@ -11,6 +11,10 @@
 
 #include "unordered_dense.h"
 
+#if defined(VPX_STEAM_FRAME)
+namespace progschj { class ThreadPool; }
+#endif
+
 class Texture;
 class RenderDevice;
 class LoadProgress;
@@ -67,6 +71,11 @@ public:
    // Must be called with the render frame mutex released. pumpWait is called while the parallel loads are in flight.
    void Run(const std::vector<Texture *> &preloadImages, const UsedTextureMap &usedTextures, unsigned int maxTexDimension, float progressBase, float progressLength,
       const std::function<void()> &pumpWait);
+
+#if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: more work for the loading threads, done while the textures load (simplified render meshes, see GameSession::PreloadTextures)
+   std::function<void(progschj::ThreadPool &)> m_extraLoadWork;
+#endif
 
 private:
    RenderDevice &m_renderDevice;

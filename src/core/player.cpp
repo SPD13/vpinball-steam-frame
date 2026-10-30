@@ -22,6 +22,7 @@
 #ifdef VPX_STEAM_FRAME
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/Launcher.h"
+#include "steamframe/MeshSimplifier.h"
 #include "steamframe/ScoreTracker.h"
 #include "steamframe/TableLibrary.h"
 #endif
