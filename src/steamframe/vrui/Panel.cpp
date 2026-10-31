@@ -181,21 +181,6 @@ bool VRDevice::GetUIPanelTransforms(float width, float height, Matrix3D (&pixelT
    return true;
 }
 
-bool VRDevice::GetUIPanelGazePoint(float& x, float& y, float margin) const
-{
-   if (!m_uiPanelPlaced)
-      return false;
-   // The forward ray of the head intersected with the panel plane. Looking away from it (along it or behind it), the point goes to the edge
-   // of the panel on the side the head is turned to
-   const vec3 normal = CrossProduct(m_uiPanelRight, m_uiPanelDown);
-   const float denom = m_uiHeadForward.Dot(normal);
-   const float t = fabsf(denom) > 1e-6f ? (m_uiPanelOrigin - m_uiHeadPos).Dot(normal) / denom : -1.f;
-   const vec3 onPanel = (t > 0.f ? m_uiHeadPos + m_uiHeadForward * t : m_uiHeadPos + m_uiHeadForward * 100.f) - m_uiPanelOrigin;
-   x = clamp(onPanel.Dot(m_uiPanelRight) / m_uiPanelRight.LengthSquared(), margin, 1.f - margin);
-   y = clamp(onPanel.Dot(m_uiPanelDown) / m_uiPanelDown.LengthSquared(), margin, 1.f - margin);
-   return true;
-}
-
 // LiveUI member, called by LiveUI::EmitDrawListsOrtho: in VR, the UI is drawn on the panel, placed in front of the player each time the in-game
 // UI opens. Sets the transforms of the panel when the UI is drawn on it.
 bool LiveUI::PlaceOnVRPanel(Matrix3D (&matView)[2])
@@ -209,7 +194,11 @@ bool LiveUI::PlaceOnVRPanel(Matrix3D (&matView)[2])
       if (m_inGameUI.IsOpened() && !m_vrInGameUIWasOpened)
          m_player->m_vrDevice->RecenterUIPanel();
       m_vrInGameUIWasOpened = m_inGameUI.IsOpened();
-      m_player->m_vrDevice->SetUIPanelFollowsHead(!m_inGameUI.IsOpened());
+      // With the in-game UI closed, the panel stays in front of the head, so that a new notification appears in the middle of the view; it then
+      // stays there in the room until it disappears, the panel following the head again for the next one
+      const unsigned int notification = m_notificationOverlay.GetNewestId();
+      m_player->m_vrDevice->SetUIPanelFollowsHead(!m_inGameUI.IsOpened() && (notification == 0 || notification != m_vrNotificationPlaced));
+      m_vrNotificationPlaced = notification;
       onVRPanel = m_player->m_vrDevice->GetUIPanelTransforms(right, bottom, matView);
    }
    m_drawnOnVRPanel = onVRPanel;
