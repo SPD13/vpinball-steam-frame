@@ -140,6 +140,11 @@ private:
    unsigned int m_pressureNotifId = 0;
    unsigned int m_downsizeNotifId = 0;
    uint64_t m_pressureNotifCooldown = 0;
+#if defined(VPX_STEAM_FRAME_HEADSET)
+   int64_t m_systemAvailable = -1; // MemAvailable of /proc/meminfo, sampled once per second
+   uint32_t m_systemAvailableTick = 0;
+   uint32_t m_budgetLogTick = 0;
+#endif
 
 #pragma endregion
 #endif
