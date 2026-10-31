@@ -9,6 +9,9 @@
 #if defined(ENABLE_BGFX)
 #include "TextureCompressor.h"
 #endif
+#if defined(VPX_STEAM_FRAME_HEADSET)
+#include <fstream>
+#endif
 
 namespace
 {
@@ -319,6 +322,35 @@ void TextureManager::RefreshBudget()
    // on some drivers, e.g. NvAPI reports adapter-wide usage on D3D11).
    m_gpuMemBudget = bgfx::getRendererType() == bgfx::RendererType::Vulkan ? m_statsGpuMemMax.load(std::memory_order_relaxed) : -1;
    m_gpuMemUsed = m_statsGpuMemUsed.load(std::memory_order_relaxed);
+#if defined(VPX_STEAM_FRAME_HEADSET)
+   // The memory of the Frame is shared with the CPU, and the budget its driver gives VPX is far below what is free (2650 MB with 120 MB used and 7941 MB
+   // available; under 2 GB with a large table loaded, less than VPX uses; vulkaninfo, outside VPX, gets 90 % of what is free), so textures were evicted and
+   // replaced by the fallback for nothing. What VPX may use is what it holds plus most of what is still free.
+   if (m_gpuMemBudget > 0)
+   {
+      if (const uint32_t now = msec(); m_systemAvailable < 0 || now - m_systemAvailableTick >= 1000)
+      {
+         m_systemAvailableTick = now;
+         m_systemAvailable = -1;
+         std::ifstream meminfo("/proc/meminfo");
+         string key;
+         int64_t kb;
+         while (m_systemAvailable < 0 && meminfo >> key >> kb)
+         {
+            if (key == "MemAvailable:")
+               m_systemAvailable = kb << 10;
+            meminfo.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+         }
+         if (now - m_budgetLogTick >= 30 * 1000 || m_budgetLogTick == 0)
+         {
+            m_budgetLogTick = now;
+            PLOGI << "GPU memory: " << (m_gpuMemUsed >> 20) << " MB used, driver budget " << (m_gpuMemBudget >> 20) << " MB, system available " << (m_systemAvailable >> 20) << " MB";
+         }
+      }
+      if (m_systemAvailable >= 0)
+         m_gpuMemBudget = m_gpuMemUsed + (m_systemAvailable * 9) / 10;
+   }
+#endif
    // Destroyed samplers take a few frames before their memory is actually freed by the driver
    while (!m_pendingFree.empty() && m_statsFrame - m_pendingFree.front().first >= kFreeLatencyFrames)
       m_pendingFree.pop_front();
