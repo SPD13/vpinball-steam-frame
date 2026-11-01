@@ -304,6 +304,9 @@ public:
    void setInPlayState(const bool newVal);
 
    Mesh m_mesh;
+#if defined(VPX_STEAM_FRAME)
+   bool HasMeshLoadFailed() const { return m_meshLoadFailed; } // Its mesh could not be loaded from the table, and was dropped
+#endif
 
    PrimitiveData m_d;
 
