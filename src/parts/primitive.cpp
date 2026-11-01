@@ -1633,6 +1633,7 @@ void Primitive::Load(IObjectReader& reader)
 
 // A mesh which is refused or partly read leaves vertices and indices that do not match, which crashes the physics and the renderer as soon
 // as they use them. Without its mesh, the part is skipped by both.
+// Steam Frame Edition: a table missing a part may not play as it should, so the launcher does not start it (HasMeshLoadFailed, Launcher::RefuseTable)
 void Primitive::DropInvalidMesh()
 {
    if (!m_d.m_use3DMesh)
@@ -1650,7 +1651,9 @@ void Primitive::DropInvalidMesh()
    {
       PLOGE << "Primitive '" << GetName() << "': its mesh could not be loaded, the part is not drawn and has no collision";
       m_mesh.Clear();
+#if !defined(VPX_STEAM_FRAME) // Steam Frame Edition: kept for HasMeshLoadFailed (Launcher::RefuseTable)
       m_meshLoadFailed = false;
+#endif
    }
 }
 
