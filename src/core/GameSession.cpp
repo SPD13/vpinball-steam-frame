@@ -28,6 +28,7 @@
 #include "steamframe/MeshSimplifier.h"
 #include "steamframe/ScoreTracker.h"
 #include "steamframe/TableLibrary.h"
+#include "steamframe/ThreadPlacement.h"
 #endif
 
 #ifdef __EMSCRIPTEN__
@@ -593,6 +594,10 @@ void GameSession::CompleteSession(Player &host)
          host.m_scoreTracker->Start();
       }
    }
+#ifdef VPX_STEAM_FRAME_HEADSET
+   if (host.m_playMode == Player::PlayMode::Play && !host.m_isLobby)
+      VPX::ThreadPlacement::Start(host.m_ptable->GetSettings());
+#endif
 #endif
 
    // Update the play statistics of the frontend info file along the table (see docs/FileLayout.md)
@@ -626,6 +631,9 @@ void GameSession::ShutdownTableSession(Player& host)
    }
 
 #ifdef VPX_STEAM_FRAME
+#ifdef VPX_STEAM_FRAME_HEADSET
+   VPX::ThreadPlacement::Stop();
+#endif
    // Last look at the scores while PinMAME and the script still run
    if (host.m_scoreTracker)
       host.m_scoreTracker->Finish();
