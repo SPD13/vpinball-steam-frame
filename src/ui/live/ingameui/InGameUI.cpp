@@ -412,8 +412,8 @@ void InGameUI::OnUINavigateBack()
 #if defined(VPX_STEAM_FRAME)
    if (VRUI::Keyboard::HandleButton(VRUI::Keyboard::Button::Back))
       return;
-   UseButtonNav();
-   if (GetActivePage() && GetActivePage()->HandleBack())
+   const bool wasButtonNav = UseButtonNav();
+   if (GetActivePage() && GetActivePage()->HandleBack(wasButtonNav))
       return;
 #endif
    // Back is a plain navigation request: it must not engage flipper navigation by
