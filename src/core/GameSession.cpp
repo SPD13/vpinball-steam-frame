@@ -26,6 +26,7 @@
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/MeshSimplifier.h"
+#include "steamframe/LightMapPruning.h"
 #include "steamframe/ScoreTracker.h"
 #include "steamframe/TableLibrary.h"
 #include "steamframe/ThreadPlacement.h"
@@ -465,6 +466,7 @@ void GameSession::PreloadTextures(Player &host)
       host.m_loadProgress->GetProgress() + progressPhysicLength, progressTextureLength, pumpLoadingFrame);
 #if defined(VPX_STEAM_FRAME)
    VPX::MeshSimplifier::Get().LogStats();
+   VPX::LightMapPruning::Get().Prepare(host.m_ptable); // Light maps sorted by light, before their index buffers are made
 #endif
 
    host.m_loadingUI.EndTextureLoadPump(host);

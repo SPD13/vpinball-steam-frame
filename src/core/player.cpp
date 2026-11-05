@@ -22,6 +22,7 @@
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/MeshSimplifier.h"
+#include "steamframe/LightMapPruning.h"
 #include "steamframe/ScoreTracker.h"
 #include "steamframe/ThreadPlacement.h"
 #include "steamframe/TableLibrary.h"
