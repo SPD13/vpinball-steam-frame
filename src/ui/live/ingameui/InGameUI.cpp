@@ -413,6 +413,8 @@ void InGameUI::OnUINavigateBack()
    if (VRUI::Keyboard::HandleButton(VRUI::Keyboard::Button::Back))
       return;
    UseButtonNav();
+   if (GetActivePage() && GetActivePage()->HandleBack())
+      return;
 #endif
    // Back is a plain navigation request: it must not engage flipper navigation by
    // itself. Renderers with multi-level focus navigation only consume it when
