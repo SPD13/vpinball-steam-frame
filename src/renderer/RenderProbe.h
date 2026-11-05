@@ -93,6 +93,7 @@ private:
    float GetBlurKernelSize(const int roughness) const;
    void ApplyRoughness(RenderTarget* probe, const int roughness);
    void ReleaseAllRenderTargets();
+   void LimitCopyToAreaOfInterest(RenderPass* copyPass, const vec4& clipBounds) const;
 
    void RenderScreenSpaceTransparency();
 
