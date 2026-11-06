@@ -682,6 +682,11 @@ void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_
    uint32_t id = deviceId << 16 | buttonId;
    if (!IsXRMappingInputSuspended(deviceId))
    {
+#if defined(VPX_STEAM_FRAME)
+      // Steam Frame Edition: while a mapping is captured, any key or button can be chosen: their presses only go to the capture (Escape would
+      // otherwise leave the page, the UI buttons move in it). Releases still reach the actions, for the ones pressed before the capture.
+      if (m_buttonCaptureState != 1 || !isPressed)
+#endif
       if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
       {
          // A press completing a chord wins over shorter bindings it also completes (longest binding wins)
@@ -837,6 +842,10 @@ void InputManager::PushAxisEvent(uint16_t deviceId, uint16_t axisId, uint64_t ti
          for (auto mapping : it->second)
             mapping->SetAxisPosition(timestampNs, position);
 
+#if defined(VPX_STEAM_FRAME)
+      // Steam Frame Edition: as the buttons, the axes used as buttons (sticks, triggers) only go to the capture while a mapping is captured
+      if (m_buttonCaptureState != 1)
+#endif
       if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end())
       {
          // Same longest-binding-wins priority as PushButtonEvent, with the per-mapping threshold state
@@ -967,23 +976,32 @@ void InputManager::CreateInputActions()
                if (isPressed)
                {
                   const unsigned int actionId = action.GetActionId();
+#if defined(VPX_STEAM_FRAME)
+                  // Steam Frame Edition: the magna-saves do what their mapping says (Cancel with the PinOne mapping), not Previous/Next
+                  if (actionId == m_uiUpActionId)
+                     m_player->m_liveUI->m_inGameUI.OnUIUpAction();
+                  else if (actionId == m_uiDownActionId)
+                     m_player->m_liveUI->m_inGameUI.OnUIDownAction();
+#else
                   if (actionId == m_uiUpActionId || actionId == m_leftMagnaActionId)
                      m_player->m_liveUI->m_inGameUI.OnUIUpAction();
                   else if (actionId == m_uiDownActionId || actionId == m_rightMagnaActionId)
                      m_player->m_liveUI->m_inGameUI.OnUIDownAction();
+#endif
                   else if (actionId == m_uiLeftActionId)
                      m_player->m_liveUI->m_inGameUI.OnUILeftAction();
                   else if (actionId == m_uiRightActionId)
                      m_player->m_liveUI->m_inGameUI.OnUIRightAction();
+#if defined(VPX_STEAM_FRAME)
+                  else if (actionId == m_uiRowUpActionId)
+                     m_player->m_liveUI->m_inGameUI.OnUIRow(-1);
+                  else if (actionId == m_uiRowDownActionId)
+                     m_player->m_liveUI->m_inGameUI.OnUIRow(1);
+                  // Steam Frame Edition: the menus only use the four UI actions (Next Item, Previous Item, Confirm, Cancel), the other buttons
+                  // (Start, Credit, Launch Ball, Exit Game, Toggle InGame UI) doing nothing in them
+#else
                   else if (actionId == m_launchBallActionId)
                      m_player->m_liveUI->m_inGameUI.OnUIResetToDefaults();
-#if defined(VPX_STEAM_FRAME)
-                  // Steam Frame Edition: OK and Back, as on a gamepad (A and B of a VR controller), Save and Undo being buttons of the page
-                  else if (std::ranges::find(m_addCreditActionId, actionId) != std::end(m_addCreditActionId))
-                     m_player->m_liveUI->m_inGameUI.OnUINavigateBack();
-                  else if (actionId == m_startActionId)
-                     m_player->m_liveUI->m_inGameUI.OnUIConfirm();
-#else
                   else if (std::ranges::find(m_addCreditActionId, actionId) != std::end(m_addCreditActionId))
                      m_player->m_liveUI->m_inGameUI.OnUICancelChanges();
                   else if (actionId == m_startActionId)
@@ -1069,10 +1087,21 @@ void InputManager::CreateInputActions()
    m_stagedRightFlipperActionId = addFlipperKeyAction("RightStagedFlipper"s, "Right Staged Flipper"s, SDL_SCANCODE_RSHIFT); // SDL_SCANCODE_RALT
    m_leftMagnaActionId = addKeyAction("LeftMagna"s, "Left Magna"s, SDL_SCANCODE_LCTRL);
    m_rightMagnaActionId = addKeyAction("RightMagna"s, "Right Magna"s, SDL_SCANCODE_RCTRL);
+#if defined(VPX_STEAM_FRAME)
+   m_uiUpActionId = addKeyAction("UIUp"s, "UI: Next Item"s, SDL_SCANCODE_LCTRL);
+   m_uiDownActionId = addKeyAction("UIDown"s, "UI: Previous Item"s, SDL_SCANCODE_RCTRL);
+   // Steam Frame Edition: values are edited once confirmed, Next and Previous changing them (see InGameUI::OnUIConfirm)
+   m_uiLeftActionId = addKeyAction("UILeft"s, "UI: Cancel"s, SDL_SCANCODE_LSHIFT);
+   m_uiRightActionId = addKeyAction("UIRight"s, "UI: Confirm"s, SDL_SCANCODE_RSHIFT);
+   // For a full D-pad: the row above/below in a grid (tiles, keyboard), otherwise the previous/next item (see InGameUI::OnUIRow)
+   m_uiRowUpActionId = addKeyAction("UIRowUp"s, "UI: Up"s, SDL_SCANCODE_UP);
+   m_uiRowDownActionId = addKeyAction("UIRowDown"s, "UI: Down"s, SDL_SCANCODE_DOWN);
+#else
    m_uiUpActionId = addKeyAction("UIPrev"s, "UI: Navigate Previous"s, SDL_SCANCODE_UNKNOWN); // Additional UI input (cabinet input through flipper/magna/... is always mapped)
    m_uiDownActionId = addKeyAction("UINext"s, "UI: Navigate Next"s, SDL_SCANCODE_UNKNOWN);
    m_uiLeftActionId = addKeyAction("UIDecrease"s, "UI: Adjust Decrease"s, SDL_SCANCODE_UNKNOWN);
    m_uiRightActionId = addKeyAction("UIIncrease"s, "UI: Adjust Increase"s, SDL_SCANCODE_UNKNOWN);
+#endif
    m_launchBallActionId = addKeyAction("LaunchBall"s, "Launch Ball"s, SDL_SCANCODE_RETURN);
    m_leftNudgeActionId = addNudgeKeyAction("LeftNudge"s, "Left Nudge"s, SDL_SCANCODE_Z);
    m_rightNudgeActionId = addNudgeKeyAction("RightNudge"s, "Right Nudge"s, SDL_SCANCODE_SLASH);
@@ -1148,10 +1177,12 @@ void InputManager::CreateInputActions()
             {
                m_player->m_liveUI->OpenInGameUI();
             }
+#if !defined(VPX_STEAM_FRAME) // Steam Frame Edition: opens the menu, in which only UI: Cancel goes back
             else if (isPressed && m_player->m_liveUI->IsInGameUIOpened())
             {
                m_player->m_liveUI->m_inGameUI.OnUINavigateBack();
             }
+#endif
          }))->GetActionId();
 
    auto volumeDown = AddAction(std::make_unique<InputAction>(this, "VolumeDown"s, "Volume Down"s, keyMapping(SDL_SCANCODE_MINUS),
