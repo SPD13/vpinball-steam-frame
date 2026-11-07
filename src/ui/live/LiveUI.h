@@ -193,8 +193,10 @@ private:
 #endif
    #if defined(VPX_STEAM_FRAME)
    std::shared_ptr<MeshBuffer> m_perfPanelMeshBuffer; // Steam Frame Edition: the performance panel's (src/steamframe/PerfPanel.cpp), released with the player as the others
+#if defined(VPX_STEAM_FRAME)
+   ImDrawList* m_perfPanelDrawList = nullptr; // Steam Frame Edition: the performance panel's window of the current frame (main context), drawn on its own
+#endif
 #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
-   ImDrawList* m_perfPanelDrawList = nullptr; // Steam Frame Edition: the performance panel's window of the current frame (main context), drawn into its own layer
    ImDrawList* m_loadingDrawList = nullptr; // Steam Frame Edition: the loading message's window of the current frame (main context), drawn into the loading layer
 #endif
    std::shared_ptr<MeshBuffer> m_loadingLayerMeshBuffer; // Steam Frame Edition: the loading message's in VR (src/steamframe/XRBridge.cpp)
