@@ -1065,11 +1065,11 @@ void LiveUI::BuildMainUI(const int width, const int height)
    if (m_player->m_playMode == Player::PlayMode::Frontend)
       m_frontendUI.Update();
 
-   #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
-   // Steam Frame Edition: the performance panel, drawn in a layer of its own when it has new content (src/steamframe/PerfPanel.cpp)
+   #if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: the performance panel (src/steamframe/PerfPanel.cpp), drawn in a layer of its own in VR when it has new content, and
+   // outside VR over the backglass window, or over the playfield when there is none
    m_perfPanelDrawList = nullptr;
-   if (m_player->m_vrDevice)
-      VPX::PerfPanel::Get().OnLogicFrame(m_player);
+   VPX::PerfPanel::Get().OnLogicFrame(m_player);
    #endif
 
    ImDrawList* loadingDrawList = nullptr;
@@ -1107,12 +1107,11 @@ void LiveUI::BuildMainUI(const int width, const int height)
          m_ballControl.Update(width, height);
       }
 
-      #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+      #if defined(VPX_STEAM_FRAME)
       // Steam Frame Edition: the performance panel window, in the main context (its draw list is left out of the UI, see EmitDrawListCommands).
-      // Built every frame, though drawn into its layer only when it has new content: ImGui discards the glyphs of the font sizes unused for a
+      // Built every frame, though drawn into its layer only when it has new content in VR: ImGui discards the glyphs of the font sizes unused for a
       // couple of frames when its font texture is full, and rebuilding them for the panel every 0.5 s repacked the texture the menu uses (flicker)
-      if (m_player->m_vrDevice)
-         m_perfPanelDrawList = VPX::PerfPanel::Get().BuildWindow();
+      m_perfPanelDrawList = VPX::PerfPanel::Get().BuildWindow(m_player->m_vrDevice == nullptr);
       #endif
    }
 
@@ -1199,8 +1198,12 @@ float LiveUI::EmitDrawListCommands(ImDrawData *const draw_data, vec4 uiParams, c
    for (int n = 0; n < draw_data->CmdListsCount; n++)
    {
       const ImDrawList *const cmd_list = draw_data->CmdLists[n];
+      #if defined(VPX_STEAM_FRAME)
+      if (cmd_list == m_perfPanelDrawList) // Steam Frame Edition: drawn into its own layer in VR (see RenderUIInternal), on its own outside VR (see EmitDrawListsOrtho)
+         continue;
+      #endif
       #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
-      if (cmd_list == m_perfPanelDrawList || cmd_list == m_loadingDrawList) // Steam Frame Edition: the performance panel and the loading message are drawn into their own layers (see RenderUIInternal)
+      if (cmd_list == m_loadingDrawList) // Steam Frame Edition: drawn into the loading layer (see RenderUIInternal)
          continue;
       #endif
       const unsigned int numVertices = cmd_list->VtxBuffer.size();
@@ -1307,6 +1310,14 @@ float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhi
       if (m_rd->m_nEyes == 2)
          matView[1] = matView[0];
    }
+   #if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: outside VR, the performance panel over the backglass window, or over the playfield under the UI (drawn from the highest depth)
+   if (m_player->m_vrDevice == nullptr && ImGui::GetCurrentContext() == m_mainContext // Its window is in the main context
+      && !VPX::PerfPanel::Get().RenderOverBackglass(m_rd, m_player, m_perfPanelDrawList, m_perfPanelMeshBuffer) && m_perfPanelDrawList
+      && m_rd->GetCurrentPass()->m_rt->m_nLayers == 1)
+      VPX::PerfPanel::SubmitDrawList(m_rd, m_perfPanelDrawList, m_perfPanelMeshBuffer, "PerfPanel"s, VPX::PerfPanel::Get().GetOverlayPlacement(io.DisplaySize.x, io.DisplaySize.y) * matView[0],
+         -5000, m_player->m_playfieldWnd->IsWCGBackBuffer() ? m_player->m_playfieldWnd->GetSDRWhitePoint() * (float)(80. / 10000.) : 0.f);
+   #endif
    m_rd->m_uiShader->SetMatrix(ShaderUniform::matWorldView, &matView[0], m_rd->m_nEyes);
    // UI shader parameters: y = texture is sRGB decoded (set per draw, unused on DX9), w = HDR white level (BGFX)
    vec4 uiParams(0.f, 0.f, 0.f, sdrWhitePQ);
