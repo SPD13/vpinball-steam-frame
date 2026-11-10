@@ -7,6 +7,9 @@
 #include "core/VPXPluginAPIImpl.h"
 #include "IconsLucide.h"
 #include "LucideFont.h"
+#if defined(VPX_STEAM_FRAME)
+#include "steamframe/fonts/ForkAwesomeIcons.h"
+#endif
 #include "fonts/DroidSans.h"
 #include "fonts/DroidSansBold.h"
 #include "fonts/JetBrainsMono.h"
@@ -96,6 +99,10 @@ LiveUI::LiveUI(RenderDevice *const rd)
    lucide_config.GlyphOffset = ImVec2(0.f, 1.5f * m_uiScale);
    static constexpr ImWchar lucide_ranges[] = { ICON_MIN_LC, ICON_MAX_LC, 0 };
    io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(lucide_subset_ttf), static_cast<int>(sizeof(lucide_subset_ttf)), 15.0f * m_uiScale, &lucide_config, lucide_ranges);
+#if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: the Fork Awesome icons of its menus and table picker (src/steamframe/fonts, kept when upstream moved to Lucide)
+   VPX::AddForkAwesomeIcons(m_uiScale);
+#endif
    // Monospace font for the script editor; merge the icons into it as well since the
    // editor's own popup UI (context menu, ...) renders under it
    const float monoSize = static_cast<float>(g_settingsService.GetAppSettings().GetEditor_ScriptEditorFontSize()) * m_uiScale;
@@ -683,7 +690,7 @@ void LiveUI::NewOverlayFrame()
    io.DisplayFramebufferScale = mainIO.DisplayFramebufferScale;
    // No input of its own: the main context's mouse position (same UI space) drives the hover tooltips (PerfUI)
    ImVec2 mousePos = mainIO.MousePos;
-#ifdef ENABLE_XR
+#if defined(ENABLE_XR) && !defined(VPX_STEAM_FRAME) // Steam Frame Edition: the overlays are drawn on the UI panel, in the same space as the main context
    // In VR, outside of loading, the overlay is laid out on its own portrait surface matching the
    // aspect ratio of the inset glass footprint it is rendered onto (so text is not stretched)
    if (m_player->m_vrDevice != nullptr && m_renderer->m_stereo3D == STEREO_VR && !m_player->m_isLoading && m_player->m_ptable != nullptr)
@@ -1094,6 +1101,7 @@ void LiveUI::BuildMainUI(const int width, const int height)
    {
       #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
       RenderVRPointerDot(); // Steam Frame Edition: where the VR controller points (src/steamframe/vrui/Pointer.cpp)
+      RenderCabinetPlacementMessage(); // and the message of the cabinet positioning mode (src/steamframe/CabinetPlacement.cpp)
       #endif
 
       if (m_editorUI.IsOpened())
@@ -1293,12 +1301,20 @@ float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhi
    if (m_player->m_vrDevice && m_rd->m_nEyes == 2)
    {
       if (m_inGameUI.IsOpened() && !m_vrInGameUIWasOpened)
+      {
          m_player->m_vrDevice->RecenterUIPanel();
+         m_player->m_vrDevice->CancelCabinetPlacement(); // Opening the menu cancels the cabinet positioning mode (src/steamframe/CabinetPlacement.cpp)
+      }
       m_vrInGameUIWasOpened = m_inGameUI.IsOpened();
       // With the in-game UI closed, the panel stays in front of the head, so that a new notification appears in the middle of the view; it then
       // stays there in the room until it disappears, the panel following the head again for the next one
       const unsigned int notification = m_notificationOverlay.GetNewestId();
-      m_player->m_vrDevice->SetUIPanelFollowsHead(!m_inGameUI.IsOpened() && (notification == 0 || notification != m_vrNotificationPlaced));
+      // While the cabinet is placed, the panel stands in the room as the loading message, in the table's forward direction, placed when it starts
+      const bool placingCabinet = m_player->m_vrDevice->IsPlacingCabinet();
+      if (placingCabinet && !m_vrPlacingCabinet)
+         m_player->m_vrDevice->ReplaceUIPanel();
+      m_vrPlacingCabinet = placingCabinet;
+      m_player->m_vrDevice->SetUIPanelFollowsHead(!m_inGameUI.IsOpened() && !placingCabinet && (notification == 0 || notification != m_vrNotificationPlaced));
       m_vrNotificationPlaced = notification;
       onVRPanel = m_player->m_vrDevice->GetUIPanelTransforms(right, bottom, matView);
    }
@@ -1384,6 +1400,7 @@ void LiveUI::RenderUIInternal(const float sdrWhitePQ, const bool withOverlay)
 
       #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
       RenderVRPointerRay(m_drawnOnVRPanel, static_cast<int>(depthSort)); // Steam Frame Edition: ray from the pointing VR controller to the dot (src/steamframe/vrui/Pointer.cpp)
+      RenderCabinetPlacementBar(static_cast<int>(depthSort)); // and the bar between the controllers of the cabinet positioning mode (src/steamframe/CabinetPlacement.cpp)
       if (m_perfPanelDrawList && m_player->m_vrDevice && m_player->m_vrDevice->GetPerfPanelRenderTarget()
          && VPX::PerfPanel::Get().Render(m_rd, m_player->m_vrDevice->GetPerfPanelRenderTarget(), m_perfPanelDrawList, m_perfPanelMeshBuffer))
          m_player->m_vrDevice->SetPerfPanelDrawn();
