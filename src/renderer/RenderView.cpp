@@ -17,11 +17,12 @@
 #include "renderer/Renderer.h"
 #include "renderer/Shader.h"
 #include "renderer/VRDevice.h"
-#if defined(VPX_STEAM_FRAME)
-#include "steamframe/DesktopDynamicResolution.h"
-#endif
 #if defined(ENABLE_XR)
 #include "renderer/VRControllerModels.h"
+#endif
+#if defined(VPX_STEAM_FRAME)
+#include "steamframe/DesktopDynamicResolution.h"
+#include "steamframe/Passthrough.h"
 #endif
 #include "renderer/Window.h"
 #include "renderer/trace.h"
@@ -1089,7 +1090,7 @@ void RenderView::RenderDynamics()
    {
       if (r->m_vrControllerModels == nullptr)
          r->m_vrControllerModels = std::make_unique<VRControllerModels>(rd);
-      SetSpaceReference(PartGroupData::SpaceReference::SR_ROOM, false);
+      SetSpaceReference(PartGroupData::SpaceReference::Room, false);
       r->m_vrControllerModels->Render(r, *g_pplayer->m_vrDevice);
    }
 #endif
@@ -2042,7 +2043,7 @@ RenderTarget* RenderView::ApplyStereo(RenderTarget* renderedRT, RenderTarget* ou
          }
       }
 
-      if (r->m_vrApplyColorKey)
+      if (r->IsVRAlphaOutput())
       {
          // Apply a color mask for color keying. For the time being, this is the only way we have to support mixed reality
          // as HMD does not expose passthrough layers to PCVR (at least Meta Quest 3, used for development).
@@ -2208,7 +2209,13 @@ void RenderView::Render()
       m_noBackdrop = !m_editorBackdropEdit // Force backdrop rendering if its being edited
          && ((g_pplayer->m_vrDevice != nullptr) || ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FULLSCREEN) || m_editorView);
       if (g_pplayer->m_vrDevice)
-         m_visibilityMask = r->m_vrApplyColorKey ? PartGroupData::PlayerModeVisibilityMask::PMVM_MIXED_REALITY : PartGroupData::PlayerModeVisibilityMask::PMVM_VIRTUAL_REALITY;
+      {
+#if defined(VPX_STEAM_FRAME)
+         // Passthrough, switched live (src/steamframe/Passthrough.h): frames blended over the passthrough by the runtime, room left out
+         r->m_vrPassthrough = r->m_stereo3D == STEREO_VR && VPX::Passthrough::IsActive();
+#endif
+         m_visibilityMask = r->IsVRAlphaOutput() ? PartGroupData::PlayerModeVisibilityMask::PMVM_MIXED_REALITY : PartGroupData::PlayerModeVisibilityMask::PMVM_VIRTUAL_REALITY;
+      }
       else if ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FULLSCREEN)
          m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_CABINET;
       else if ((m_viewModeOverride != BG_INVALID ? m_viewModeOverride : r->m_table->GetViewMode()) == BG_FSS)
@@ -2281,7 +2288,9 @@ void RenderView::Render()
          // The non interactive overlay layer is world space geometry resting on the table glass:
          // it is emitted inside the scene pass so it is physically depth tested against the scene
          // (not in the VR desktop mirror view: it is part of the player's headset experience)
+         #if !defined(VPX_STEAM_FRAME) // Steam Frame Edition: the overlays are drawn on the UI panel (LiveUI::RenderUI)
          g_pplayer->m_liveUI->RenderOverlayVR(playfieldMvp);
+         #endif
       }
 #endif
    }
@@ -2355,7 +2364,7 @@ void RenderView::Render()
 // Stereo depends on the render device capabilities and if all the needed buffers and shaders are available
 #ifdef ENABLE_XR
    const bool hasStereoPass
-      = m_applyPostFX && ((r->m_stereo3Denabled && (r->m_stereo3D != STEREO_OFF) && (r->m_stereo3D != STEREO_VR)) || ((r->m_stereo3D == STEREO_VR) && r->m_vrApplyColorKey));
+      = m_applyPostFX && ((r->m_stereo3Denabled && (r->m_stereo3D != STEREO_OFF) && (r->m_stereo3D != STEREO_VR)) || ((r->m_stereo3D == STEREO_VR) && r->IsVRAlphaOutput()));
 #else
    const bool hasStereoPass = m_applyPostFX && r->m_stereo3Denabled && (r->m_stereo3D != STEREO_OFF);
 #endif
@@ -2400,7 +2409,7 @@ void RenderView::Render()
    // scene for color keying (which does not apply to composited layers) and reuses the scene's anchoring
    // instead of a separate composition layer.
    bool vrUIDrawn = false;
-#ifdef ENABLE_XR
+#if defined(ENABLE_XR) && !defined(VPX_STEAM_FRAME) // Steam Frame Edition: the UI is drawn by RenderUI below, on the panel standing in the room (src/steamframe/vrui/Panel.cpp)
    if (m_renderLiveUI && r->m_stereo3D == STEREO_VR)
    {
       constexpr int space = static_cast<int>(VPX::SpaceReference::Playfield);
