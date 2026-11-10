@@ -77,8 +77,9 @@ void VRDevice::UpdateUIPanel(const std::vector<XrView>& views, XrTime time)
       const float height = width * static_cast<float>(m_eyeHeight) / static_cast<float>(m_eyeWidth);
       // Upright panel in the forward direction of the table (the way the player faces it at the lockbar), wherever the head looks, so that
       // the player turns to the table, or moves, to read the menu. The scene orientation is the yaw of that direction (see the table
-      // centering in RenderFrame: looking along -Z gives 0, turned left towards -X gives +90 degrees).
-      const float orientation = ANGTORAD(m_orientation);
+      // centering in RenderFrame: looking along -Z gives 0, turned left towards -X gives +90 degrees). While the cabinet is placed, the table
+      // turns with the controllers: the message of the cabinet positioning mode stands in the direction the table had when it started.
+      const float orientation = ANGTORAD(m_placing ? m_placementBefore.orientation : m_roomYaw);
       const vec3 forward(-sinf(orientation), 0.f, -cosf(orientation));
       const vec3 up(0.f, 1.f, 0.f);
       const vec3 right = CrossProduct(forward, up);
@@ -192,12 +193,20 @@ bool LiveUI::PlaceOnVRPanel(Matrix3D (&matView)[2])
    if (m_player->m_vrDevice && m_rd->m_nEyes == 2)
    {
       if (m_inGameUI.IsOpened() && !m_vrInGameUIWasOpened)
+      {
          m_player->m_vrDevice->RecenterUIPanel();
+         m_player->m_vrDevice->CancelCabinetPlacement(); // Opening the menu cancels the cabinet positioning mode (src/steamframe/CabinetPlacement.cpp)
+      }
       m_vrInGameUIWasOpened = m_inGameUI.IsOpened();
       // With the in-game UI closed, the panel stays in front of the head, so that a new notification appears in the middle of the view; it then
       // stays there in the room until it disappears, the panel following the head again for the next one
       const unsigned int notification = m_notificationOverlay.GetNewestId();
-      m_player->m_vrDevice->SetUIPanelFollowsHead(!m_inGameUI.IsOpened() && (notification == 0 || notification != m_vrNotificationPlaced));
+      // While the cabinet is placed, the panel stands in the room as the loading message, in the table's forward direction, placed when it starts
+      const bool placingCabinet = m_player->m_vrDevice->IsPlacingCabinet();
+      if (placingCabinet && !m_vrPlacingCabinet)
+         m_player->m_vrDevice->ReplaceUIPanel();
+      m_vrPlacingCabinet = placingCabinet;
+      m_player->m_vrDevice->SetUIPanelFollowsHead(!m_inGameUI.IsOpened() && !placingCabinet && (notification == 0 || notification != m_vrNotificationPlaced));
       m_vrNotificationPlaced = notification;
       onVRPanel = m_player->m_vrDevice->GetUIPanelTransforms(right, bottom, matView);
    }
