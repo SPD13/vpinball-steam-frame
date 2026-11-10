@@ -36,6 +36,7 @@
 #include "steamframe/SceneBufferFormat.h"
 #include "steamframe/Reflections.h"
 #include "steamframe/DesktopDynamicResolution.h"
+#include "steamframe/Passthrough.h"
 #endif
 
 // MSVC Concurrency Viewer support
@@ -299,6 +300,10 @@ void Renderer::ApplyTableSettings()
       m_decalImage = BaseTexture::CreateFromFile(m_decalImagePath, m_table->GetSettings().GetPlayer_MaxTexDimension());
    }
    m_vrApplyColorKey = m_stereo3D == STEREO_VR && m_table->GetSettings().GetPlayerVR_UsePassthroughColor();
+#if defined(VPX_STEAM_FRAME)
+   // Passthrough: the parts of the room of the table, left out while it is on (src/steamframe/Passthrough.h)
+   VPX::Passthrough::ClassifyTable(m_table);
+#endif
    m_visualNudgeStrength = m_table->GetSettings().GetPlayer_NudgeStrength();
 
    // HDR2020 output disables bloom and boosts exposure
@@ -440,6 +445,9 @@ RenderTarget* Renderer::EnableCapturePlayfieldOutput(int width, int height)
 Renderer::~Renderer()
 {
    m_gpu_profiler.Shutdown();
+   #if defined(VPX_STEAM_FRAME)
+   VPX::Passthrough::Clear(); // The parts of the table are freed after the renderer
+   #endif
    #if defined(ENABLE_XR)
    m_vrControllerModels = nullptr; // Releases its textures from the render device
    #endif
@@ -571,7 +579,7 @@ bool Renderer::IsTonemapLastPostProcess() const
    const bool hasSharpenPass = m_sharpen != 0;
    const bool hasUpscalerPass = view->GetBackBufferTexture()->GetWidth() < view->m_renderWidth;
    #ifdef ENABLE_XR
-   const bool hasStereoPass = (m_stereo3Denabled && (m_stereo3D != STEREO_OFF) && (m_stereo3D != STEREO_VR)) || ((m_stereo3D == STEREO_VR) && m_vrApplyColorKey);
+   const bool hasStereoPass = (m_stereo3Denabled && (m_stereo3D != STEREO_OFF) && (m_stereo3D != STEREO_VR)) || ((m_stereo3D == STEREO_VR) && IsVRAlphaOutput());
    #else
    const bool hasStereoPass = m_stereo3Denabled && (m_stereo3D != STEREO_OFF);
    #endif
@@ -1467,7 +1475,11 @@ void Renderer::RenderItem(IEditable* const editable, bool isNoBackdrop)
    if (editable->GetIRenderable() == nullptr // Not renderable
       || (editable->m_desktopBackdrop && isNoBackdrop) // Don't render backdrop items in reflections or VR & cabinet modes
       || (!m_activeView->IsEditorView() // Apply player mode visibility mask (superseded by the editor's UI visibility in editor views)
-         && editable->GetPartGroup() != nullptr && (editable->GetPartGroup()->GetPlayerModeVisibilityMask() & m_activeView->GetVisibilityMask()) == 0))
+         && editable->GetPartGroup() != nullptr && (editable->GetPartGroup()->GetPlayerModeVisibilityMask() & m_activeView->GetVisibilityMask()) == 0)
+#if defined(VPX_STEAM_FRAME)
+      || ((m_vrPassthrough || (m_stereo3D != STEREO_VR && VPX::Passthrough::IsPreview())) && VPX::Passthrough::IsRoom(editable)) // Passthrough: the room is left out
+#endif
+      )
       return;
 
    const PartGroupData::SpaceReference spaceReference = editable->GetPartGroup() ? editable->GetPartGroup()->GetReferenceSpace() : PartGroupData::SpaceReference::Playfield;
@@ -1548,8 +1560,14 @@ void Renderer::RenderUIScene()
       && (m_stereo3D == STEREO_SBS || m_stereo3D == STEREO_TB || m_stereo3D == STEREO_INT || m_stereo3D == STEREO_FLIPPED_INT);
    RenderTarget* const uiRT = uiBeforeStero ? GetBackBufferTexture() : backBuffer;
    m_renderDevice->SetRenderTarget("Loading"s, uiRT, false, true);
+#if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: the loading frames go straight to the headset image, transparent over the passthrough when it is on (src/steamframe/Passthrough.h),
+   // the loading message being in a layer of its own (src/steamframe/XRBridge.cpp)
+   m_renderDevice->Clear(clearType::TARGET, (m_stereo3D == STEREO_VR && VPX::Passthrough::IsActive()) ? 0x00000000 : 0xFF000000);
+#else
    m_renderDevice->Clear(clearType::TARGET, 0xFF000000);
-#ifdef ENABLE_XR
+#endif
+#if defined(ENABLE_XR) && !defined(VPX_STEAM_FRAME) // Steam Frame Edition: the UI is drawn by RenderUI on the panel standing in the room (src/steamframe/vrui/Panel.cpp)
    // For OpenXR, the UI draw list is rasterized to an offscreen surface, then drawn inside the
    // stereo projection as a world-space quad (same path as RenderView::Render)
    if (m_stereo3Denabled && m_stereo3D == STEREO_VR)
