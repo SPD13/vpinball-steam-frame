@@ -13,6 +13,7 @@ outside of the repository use it.
 | XR simulator: scripts run every frame and in time order, waitfile, ... | The script runner called from `Player::PrepareFrame`, `waitfile`, `autoflip`, the controller models, the bgfx Metal patch (`steamframe/patches/bgfx-macos/`). |
 | XR simulator: a new player is recognized ... | Fix of the scenes when a table is played after another. |
 | XR simulator: frame recorder and balls script command | The **frame recorder** (below) and the `balls` command. |
+| XR simulator: passthrough, play area, alpha and eye poses for the recorder | The alpha blend mode offered (passthrough), a play area (`VPX_XRSIM_PLAY_AREA`), and the recorder's alpha mode (`VPX_REC_ALPHA`, below). |
 
 Everything is compiled only with `-DVPX_XR_SIM=ON` (macOS, BGFX), except the frame recorder, which is not guarded (`TEMP-TRAILER` in
 `src/renderer/RenderDevice.cpp`): another reason to keep this branch apart from master.
@@ -33,6 +34,15 @@ waiting.
 
 Every 300 frames the log gets `TRAILER-REC frame N dropped D WxH epoch <ms>`: the epoch of frame 1 is time 0 of the video, and the script
 marks (`XRSIM-MARK <epoch ms> <label>`) are placed on the video with it.
+
+**Passthrough (`VPX_REC_ALPHA=1`).** The simulator offers the alpha blend mode, so the passthrough and the cabinet positioning mode work,
+but it has no cameras: the desktop window shows black where the room would be. With `VPX_REC_ALPHA` the mirror keeps the alpha of the
+eye (`fs_pp_mirror.sc`, `w_h_height.w == 2`), the recorder writes raw BGRA frames (bottom-up: ffmpeg's BMP decoder drops the alpha of
+frames whose alpha is 0 everywhere, which breaks its filters) and logs `XRSIM-POSE <epoch ms> x y z qx qy qz qw`, the left eye of each
+frame written (stage space). `tutorials/12-placement/tools/rec.sh` splits the alpha into a second video (`-f rawvideo -pix_fmt bgra`,
+`vflip`, `alphaextract`), and `tools/room/` renders a room in Blender from those poses and puts it behind the frames as a headset does
+(premultiplied: image + (1 - alpha) x room). The passthrough switching on and off is logged as the marks `passthrough-on` and
+`passthrough-off`.
 
 ## Keeping the branch current
 
@@ -112,3 +122,8 @@ The finished pages are on master in `docs/tutorials/` (one page and one index ro
   (top layer) and nudged so that the screencast shows it; the screencast only sends frames when the page changes (append a last frame);
   `Browser.setDownloadBehavior` needs an absolute path; a headless Chrome left by a failed take keeps its DevTools port (use another).
 - **First start of a ROM** may show a notice or initialize (Lost World: "First launch"): run it once in the setup, or pick another table.
+- **`-Play` takes one table**: a second file name on the command line makes VPX exit at once (code 1, nothing logged); the old `rec.sh`
+  of the tutorials passed the table twice (`${PLAY:+-Play "$PLAY"} ${PLAY:--Launcher}`).
+- **The menu panel follows the cabinet**: it opens 1.5 m from the head in the direction of the table, so after the cabinet was turned
+  (cabinet positioning mode) the head must face that direction for `vr.py`'s pixel positions to hold.
+- **The VERSION file is read from `Contents/Resources`** for the update check: a stale one there shows "Update Available" in the menu.

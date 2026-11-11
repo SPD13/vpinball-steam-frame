@@ -126,6 +126,9 @@ struct State
    std::vector<Action*> actions;
    ControllerModel models[2];
    bool modelsLoaded = false;
+   XrPosef lastLeftEye { { 0.f, 0.f, 0.f, 1.f }, { 0.f, 1.65f, 0.f } }; // Left eye of the last located views (the frame being rendered)
+   XrEnvironmentBlendMode blendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE; // Of the last frame submitted
+   float playArea[2] = { 0.f, 0.f }; // Stage bounds (VPX_XRSIM_PLAY_AREA), none when 0
 
    XrTime ToXrTime(double t) const { return static_cast<XrTime>((t - epoch) * 1e9) + 1000000000LL; }
    double FromXrTime(XrTime t) const { return static_cast<double>(t - 1000000000LL) * 1e-9 + epoch; }
@@ -348,6 +351,13 @@ void AimAt(Hand hand, float x, float y, float z, float duration)
 void SetInput(const std::string& path, float value) { std::lock_guard lock(S().mutex); S().inputs[path] = value; }
 float GetInput(const std::string& path) { std::lock_guard lock(S().mutex); const auto it = S().inputs.find(path); return it == S().inputs.end() ? 0.f : it->second; }
 bool IsActive() { return S().instance; }
+void GetLastLeftEye(float pose[7])
+{
+   std::lock_guard lock(S().mutex);
+   const XrPosef& p = S().lastLeftEye;
+   const float v[7] = { p.position.x, p.position.y, p.position.z, p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w };
+   memcpy(pose, v, sizeof(v));
+}
 }
 
 // ---------------------------------------------------------------------------------------------------------------- OpenXR
@@ -394,6 +404,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrCreateInstance(const XrInstanceCreateInfo*, XrI
       s.fovH = static_cast<float>(atof(fov));
    if (const char* fps = getenv("VPX_XRSIM_FPS"); fps)
       s.fps = atof(fps);
+   if (const char* area = getenv("VPX_XRSIM_PLAY_AREA"); area)
+      sscanf(area, "%fx%f", &s.playArea[0], &s.playArea[1]);
    if (const char* pose = getenv("VPX_XRSIM_POSE"); pose)
    {
       XRSim::Pose p;
@@ -493,7 +505,8 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateViewConfigurationViews(XrInstance, XrS
 
 XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateEnvironmentBlendModes(XrInstance, XrSystemId, XrViewConfigurationType, uint32_t capacity, uint32_t* count, XrEnvironmentBlendMode* modes)
 {
-   return CopyArray(std::vector<XrEnvironmentBlendMode> { XR_ENVIRONMENT_BLEND_MODE_OPAQUE }, capacity, count, modes);
+   // Passthrough: the frames blended on their alpha are shown over black in the desktop display, the recorder keeps their alpha (VPX_REC_ALPHA)
+   return CopyArray(std::vector<XrEnvironmentBlendMode> { XR_ENVIRONMENT_BLEND_MODE_OPAQUE, XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND }, capacity, count, modes);
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(XrInstance, const XrSessionCreateInfo*, XrSession* session)
@@ -545,6 +558,19 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndSession(XrSession session)
 XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateReferenceSpaces(XrSession, uint32_t capacity, uint32_t* count, XrReferenceSpaceType* spaces)
 {
    return CopyArray(std::vector<XrReferenceSpaceType> { XR_REFERENCE_SPACE_TYPE_VIEW, XR_REFERENCE_SPACE_TYPE_LOCAL, XR_REFERENCE_SPACE_TYPE_STAGE }, capacity, count, spaces);
+}
+
+// The play area (VPX_XRSIM_PLAY_AREA=<width>x<depth> in meters), a rectangle centered on the origin of the stage
+XRAPI_ATTR XrResult XRAPI_CALL xrGetReferenceSpaceBoundsRect(XrSession, XrReferenceSpaceType referenceSpaceType, XrExtent2Df* bounds)
+{
+   const State& s = S();
+   if (referenceSpaceType != XR_REFERENCE_SPACE_TYPE_STAGE || s.playArea[0] <= 0.f || s.playArea[1] <= 0.f)
+   {
+      *bounds = { 0.f, 0.f };
+      return XR_SPACE_BOUNDS_UNAVAILABLE;
+   }
+   *bounds = { s.playArea[0], s.playArea[1] };
+   return XR_SUCCESS;
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateReferenceSpace(XrSession, const XrReferenceSpaceCreateInfo* createInfo, XrSpace* space)
@@ -649,7 +675,17 @@ XRAPI_ATTR XrResult XRAPI_CALL xrWaitFrame(XrSession, const XrFrameWaitInfo*, Xr
 
 XRAPI_ATTR XrResult XRAPI_CALL xrBeginFrame(XrSession, const XrFrameBeginInfo*) { return XR_SUCCESS; }
 
-XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession, const XrFrameEndInfo*) { return XR_SUCCESS; }
+XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession, const XrFrameEndInfo* frameEndInfo)
+{
+   State& s = S();
+   if (frameEndInfo->environmentBlendMode != s.blendMode)
+   {
+      s.blendMode = frameEndInfo->environmentBlendMode;
+      PLOGI << "XRSIM-MARK " << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()
+            << (s.blendMode == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND ? " passthrough-on" : " passthrough-off");
+   }
+   return XR_SUCCESS;
+}
 
 XRAPI_ATTR XrResult XRAPI_CALL xrLocateViews(XrSession, const XrViewLocateInfo* viewLocateInfo, XrViewState* viewState, uint32_t capacity, uint32_t* count, XrView* views)
 {
@@ -672,6 +708,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrLocateViews(XrSession, const XrViewLocateInfo* 
       views[eye].pose.position = { head.position.x + dx, head.position.y + dy, head.position.z + dz };
       views[eye].fov = { -atanf(tanH), atanf(tanH), atanf(tanV), -atanf(tanV) };
    }
+   s.lastLeftEye = views[0].pose;
    return XR_SUCCESS;
 }
 
