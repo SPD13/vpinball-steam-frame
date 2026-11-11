@@ -23,6 +23,11 @@ void main()
 {
 	if (w_h_height.w == 0.f)
 		gl_FragColor = vec4(texStereo(tex_fb_unfiltered, v_texcoord0).rgb * (1. / w_h_height.z), 1.0);
+	else if (w_h_height.w == 2.f) // XR simulator (xr-sim branch): as 1, with the alpha of the eye kept for the recorder (passthrough)
+	{
+		vec4 eye = texStereo(tex_fb_unfiltered, v_texcoord0);
+		gl_FragColor = vec4(FBGamma(eye.rgb), eye.a);
+	}
 	else /* if (w_h_height.w == 1.f) */
 		gl_FragColor = vec4(FBGamma(texStereo(tex_fb_unfiltered, v_texcoord0).rgb), 1.0);
 }

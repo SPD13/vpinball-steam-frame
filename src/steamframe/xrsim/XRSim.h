@@ -16,6 +16,10 @@
 // - VPX_XRSIM_CONTROLLERS=<folder> controller models: left.glb, right.glb (glTF binaries as a runtime gives them, see
 //   VPX_DUMP_CONTROLLER_MODELS) served through XR_EXT_render_model
 // - VPX_XRSIM_POSE=<x,y,z,yaw,pitch> initial head pose (meters, degrees; yaw positive to the left, pitch positive up)
+// - VPX_XRSIM_PLAY_AREA=<width>x<depth> play area (stage bounds, meters, centered on the origin), none by default
+// Passthrough: the alpha blend mode is offered; the desktop display shows black where the passthrough would be. With VPX_REC_ALPHA the
+// recorder keeps the alpha of the eye and logs the pose of the left eye of each frame (XRSIM-POSE), so that a room rendered elsewhere can be
+// put behind the frames.
 
 #include <string>
 
@@ -47,6 +51,8 @@ namespace XRSim
    float GetInput(const std::string& path);
 
    bool IsActive(); // A simulated instance exists
+   // Left eye of the last located views (position xyz, orientation quaternion xyzw), for the recorder
+   void GetLastLeftEye(float pose[7]);
 
    // Scripted session (XRSimScript.cpp): called each frame by the in-game UI, and by the VR device when it places the UI panel
    void UpdateScript(Player* player);

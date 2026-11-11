@@ -44,6 +44,15 @@
 #include <fstream>
 #if defined(VPX_STEAM_FRAME)
 #include "steamframe/PerfPanel.h"
+// TEMP-TRAILER begin
+#ifdef VPX_XR_SIM
+#include "steamframe/xrsim/XRSim.h"
+#include <array>
+#include <deque>
+static std::mutex g_recPosesMutex;
+static std::deque<std::array<float, 7>> g_recPoses; // Pose of the left eye of the frames whose screenshot was asked, see the recorder
+#endif
+// TEMP-TRAILER end
 #include "steamframe/DesktopDynamicResolution.h"
 #endif
 
@@ -507,7 +516,9 @@ void RenderDevice::OnScreenshotCaptured(
    // TEMP-TRAILER begin
    if (strcmp(_filePath, "/__trailer_rec__") == 0)
    {
-      struct RecFrame { vector<uint8_t> data; uint32_t w, h, pitch; bool yflip, rgba; };
+      struct RecFrame { vector<uint8_t> data; uint32_t w, h, pitch; bool yflip, rgba; float pose[7]; };
+      // VPX_REC_ALPHA (XR simulator): the alpha of the frame is kept, and the pose of the left eye of each frame written is logged (XRSIM-POSE)
+      static const bool keepAlpha = getenv("VPX_REC_ALPHA") != nullptr;
       static std::mutex qm;
       static std::condition_variable qcv;
       static std::deque<RecFrame> q;
@@ -549,8 +560,9 @@ void RenderDevice::OnScreenshotCaptured(
                      if (!down)
                      {
                         const uint8_t* p = srcRow(y);
-                        if (f.rgba) for (uint32_t x = 0; x < ow; x++) { row[x*4] = p[x*4+2]; row[x*4+1] = p[x*4+1]; row[x*4+2] = p[x*4]; row[x*4+3] = 255; }
+                        if (f.rgba) for (uint32_t x = 0; x < ow; x++) { row[x*4] = p[x*4+2]; row[x*4+1] = p[x*4+1]; row[x*4+2] = p[x*4]; row[x*4+3] = keepAlpha ? p[x*4+3] : 255; }
                         else memcpy(row, p, rowBytes);
+                        if (!keepAlpha && !f.rgba) for (uint32_t x = 0; x < ow; x++) row[x*4+3] = 255;
                         continue;
                      }
                      const uint32_t sy = (y / 2) * 3;
@@ -575,14 +587,35 @@ void RenderDevice::OnScreenshotCaptured(
                   for (uint32_t i = 0; i < n; i++) th.emplace_back(work, oh * i / n, oh * (i + 1) / n);
                   for (auto& t : th) t.join();
                }
-               fwrite(buf.data(), 1, buf.size(), rec);
+               // With the alpha, raw BGRA rows, bottom-up (ffmpeg's BMP decoder drops the alpha of frames whose alpha is 0 everywhere)
+               if (keepAlpha)
+                  fwrite(buf.data() + 54, 1, buf.size() - 54, rec);
+               else
+                  fwrite(buf.data(), 1, buf.size(), rec);
                fflush(rec);
+               if (keepAlpha)
+                  PLOGI << std::format("XRSIM-POSE {} {:.5f} {:.5f} {:.5f} {:.6f} {:.6f} {:.6f} {:.6f}", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(),
+                     f.pose[0], f.pose[1], f.pose[2], f.pose[3], f.pose[4], f.pose[5], f.pose[6]);
             }
          });
       {
          std::lock_guard lk(qm);
+         float pose[7] {};
+#ifdef VPX_XR_SIM
+         {
+            std::lock_guard pl(g_recPosesMutex);
+            if (!g_recPoses.empty())
+            {
+               memcpy(pose, g_recPoses.front().data(), sizeof(pose));
+               g_recPoses.pop_front();
+            }
+         }
+#endif
          if (q.size() < 3)
+         {
             q.push_back(RecFrame { vector<uint8_t>(static_cast<const uint8_t*>(_data), static_cast<const uint8_t*>(_data) + (size_t)_pitch * _height), _width, _height, _pitch, _yflip, _format == bgfx::TextureFormat::RGBA8 });
+            memcpy(q.back().pose, pose, sizeof(pose));
+         }
          else
             dropped++;
       }
@@ -1274,7 +1307,20 @@ void RenderDevice::BGFXOpenXRRenderLoop(const bgfx::Init& init)
             // TEMP-TRAILER begin
             static uint64_t recTick = 0;
             if (getenv("VPX_REC_FIFO") && (recTick++ % (getenv("VPX_REC_EVERY") ? atoi(getenv("VPX_REC_EVERY")) : 1)) == 0 && m_outputWnd.size() >= 2 && m_outputWnd.back()->GetBackBuffer())
+            {
+#ifdef VPX_XR_SIM
+               // The pose of the frame, given back with its screenshot (they come back in the order they were asked)
+               std::array<float, 7> pose;
+               XRSim::GetLastLeftEye(pose.data());
+               {
+                  std::lock_guard pl(g_recPosesMutex);
+                  g_recPoses.push_back(pose);
+                  if (g_recPoses.size() > 16)
+                     g_recPoses.pop_front();
+               }
+#endif
                bgfx::requestScreenShot(m_outputWnd.back()->GetBackBuffer()->GetCoreFrameBuffer(), "/__trailer_rec__");
+            }
             // TEMP-TRAILER end
             // Request BGFX to submit to GPU (calls bgfx::frame())
             BEGIN_SPAN(tagSpan, "BGFX->GPU")

@@ -28,7 +28,8 @@ Without `VPX_XRSIM=1`, the runtime reports no headset and the application runs o
 `PlayerVR.AskToTurnOn = 0` (VR on) and `PlayerVR.DesktopDisplay = 3` (left eye).
 
 Environment: `VPX_XRSIM_EYE=1920x1080` (per eye), `VPX_XRSIM_FOV=90` (horizontal degrees), `VPX_XRSIM_FPS=60`, `VPX_XRSIM_POSE=x,y,z,yaw,pitch`
-(initial head pose), `VPX_XRSIM_CONTROLLERS=<folder>` (`left.glb`, `right.glb`: controller models), `VPX_XRSIM_SCRIPT=<file>`.
+(initial head pose), `VPX_XRSIM_CONTROLLERS=<folder>` (`left.glb`, `right.glb`: controller models), `VPX_XRSIM_SCRIPT=<file>`,
+`VPX_XRSIM_PLAY_AREA=<width>x<depth>` (meters: the stage bounds, a rectangle centered on the origin; none by default).
 
 ## Controller models
 
@@ -59,7 +60,9 @@ script for example).
 
 ## Limits
 
-- No foveated rendering, dynamic resolution, eye gaze, passthrough or visibility mask (the extensions are not offered): the VR settings
-  pages say "not supported by the runtime".
+- No foveated rendering, dynamic resolution, eye gaze or visibility mask (the extensions are not offered): the VR settings pages say "not
+  supported by the runtime".
+- Passthrough: the alpha blend mode is offered, but there are no cameras: black where the room would be (see the frame recorder's alpha
+  mode in `XR Simulator Branch.md`).
 - Metal on macOS: the bgfx Metal backend needs a patch to accept stereo shaders drawing into a single layer target (the desktop window):
   the pipeline must give a primitive topology class when the vertex shader writes the render target array index.
