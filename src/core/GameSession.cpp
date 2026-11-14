@@ -552,7 +552,11 @@ void GameSession::StartScript(Player &host)
    m_scriptInterpreter->SetScriptErrorHandler([this, &host](ScriptInterpreter::ErrorType type, int line, int column, const string &description, const vector<string> &stackDump)
       { host.OnScriptError(type, line, column, description, stackDump); });
    m_scriptInterpreter->Start(host.m_ptable);
+#if defined(VPX_STEAM_FRAME)
+   m_scriptInterpreter->Evaluate(host.m_pluginAPI.ApplyScriptCOMObjectOverrides(Launcher::GetScriptToRun(host.m_ptable->GetScript(), host.m_vrDevice != nullptr)), false);
+#else
    m_scriptInterpreter->Evaluate(host.m_pluginAPI.ApplyScriptCOMObjectOverrides(host.m_ptable->GetScript()), false);
+#endif
 
    // Fire Init event for table object itself and all table parts, also fire Animate event of parts having it, since initial setup is considered as the initial animation event
    host.m_ptable->FireVoidEvent(DISPID_GameEvents_Init);
