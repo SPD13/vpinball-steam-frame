@@ -138,6 +138,8 @@ std::shared_ptr<Sampler> TextureManager::LoadTexture(ITexManCacheable* const mem
    entry.lastUsedFrame = m_statsFrame;
 #endif
 
+   const uint64_t loadStart = (entry.pendingUpload || sampler == nullptr) ? (SDL_GetTicksNS() / 1000) : 0; // First draw of a preloaded image, or of one not preloaded
+   const bool wasPreloaded = entry.pendingUpload != nullptr;
    if (entry.pendingUpload)
    {
       // Consumed by whichever variant asks first, dropping the strong reference that kept the bitmap alive. A second variant
@@ -181,6 +183,11 @@ std::shared_ptr<Sampler> TextureManager::LoadTexture(ITexManCacheable* const mem
       }
 #endif
    }
+   // An image loaded when drawn holds the frame up: the decode of an image that was not preloaded (or the read of its cache file after an
+   // eviction) can take hundreds of milliseconds while a table is played
+   if (loadStart != 0)
+      if (const uint64_t ms = ((SDL_GetTicksNS() / 1000) - loadStart) / 1000; ms >= 10)
+         PLOGI << "Image '" << memtex->GetName() << "' loaded when drawn in " << ms << " ms" << (wasPreloaded ? " (preloaded: upload only)" : " (not preloaded, or evicted)");
    return sampler;
 }
 
@@ -328,7 +335,7 @@ void TextureManager::RefreshBudget()
    // replaced by the fallback for nothing. What VPX may use is what it holds plus most of what is still free.
    if (m_gpuMemBudget > 0)
    {
-      if (const uint32_t now = msec(); m_systemAvailable < 0 || now - m_systemAvailableTick >= 1000)
+      if (const uint32_t now = static_cast<uint32_t>(SDL_GetTicks()); m_systemAvailable < 0 || now - m_systemAvailableTick >= 1000)
       {
          m_systemAvailableTick = now;
          m_systemAvailable = -1;
