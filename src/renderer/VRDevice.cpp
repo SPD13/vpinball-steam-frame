@@ -1593,6 +1593,8 @@ void VRDevice::LogRuntimeStatus()
    PLOGI << status;
 }
 
+// The far plane covers the whole table: again when parts are added to it after it was attached (the default VR cabinet's room, see
+// src/steamframe/DefaultCabinet.cpp), whose far walls would otherwise be cut off
 void VRDevice::UpdateSceneSize()
 {
    // Evaluate scene size to be able to define a good far plane
@@ -1627,6 +1629,7 @@ void VRDevice::UpdateSceneSize()
       bounds.clear();
    }
    m_sceneSize = hasBounds ? (sceneMax - sceneMin).Length() : 0.f;
+   PLOGI << "VR scene size: " << m_sceneSize << " VPU (far plane)";
 }
 
 void VRDevice::SetTable(const Settings& settings)
