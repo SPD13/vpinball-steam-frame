@@ -24,6 +24,7 @@
 #include "ui/live/LiveUI.h"
 #ifdef VPX_STEAM_FRAME
 #include "steamframe/CabinetDisplays.h"
+#include "steamframe/DefaultCabinet.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/MeshSimplifier.h"
 #include "steamframe/LightMapPruning.h"
@@ -300,6 +301,8 @@ void GameSession::CreateImplicitParts(Player &host)
       }
    }
 #ifdef VPX_STEAM_FRAME
+   // A cabinet for the tables without a VR room, before the parts are set up for rendering
+   host.m_defaultCabinet = DefaultCabinet::Create(&host);
    // The displays of PinUP Player that the VR room of the table lacks (DMD, topper), before the parts are set up for rendering
    host.m_cabinetDisplays = CabinetDisplays::Create(&host);
 #endif
@@ -707,6 +710,14 @@ void GameSession::ShutdownTableSession(Player& host)
       if (ball->m_runtimeBall && FindIndexOf(host.m_ptable->GetParts(), static_cast<IEditable *>(ball)) != -1)
          host.m_ptable->RemovePart(ball);
    m_vball.clear();
+
+#ifdef VPX_STEAM_FRAME
+   if (host.m_defaultCabinet)
+   {
+      host.m_defaultCabinet->Remove();
+      host.m_defaultCabinet.reset();
+   }
+#endif
 
    if (m_implicitPlayfieldMesh)
    {
