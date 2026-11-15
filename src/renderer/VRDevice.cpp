@@ -1594,9 +1594,11 @@ void VRDevice::LogRuntimeStatus()
 }
 
 // The far plane covers the whole table: again when parts are added to it after it was attached (the default VR cabinet's room, see
-// src/steamframe/DefaultCabinet.cpp), whose far walls would otherwise be cut off
+// src/steamframe/DefaultCabinet.cpp), whose far walls would otherwise be cut off. The spaces are placed again too: the default cabinet
+// sets the depth of the playfield under the lockbar (PinTable::GetCabinetGlassBottomHeight).
 void VRDevice::UpdateSceneSize()
 {
+   m_worldDirty = true;
    // Evaluate scene size to be able to define a good far plane
    // Adjust near/far plane for each projected bounding box
    vector<Vertex3Ds> bounds;
@@ -3238,7 +3240,11 @@ void VRDevice::RenderFrame(RenderDevice* rd, const std::function<void(RenderTarg
             geometry.playfieldWidth = table->m_right - table->m_left;
             geometry.playfieldDepth = table->m_bottom - table->m_top;
             geometry.groundToLockbarHeight = table->m_groundToLockbarHeight;
+#if defined(VPX_STEAM_FRAME)
+            geometry.glassBottomHeight = table->GetCabinetGlassBottomHeight();
+#else
             geometry.glassBottomHeight = table->m_glassBottomHeight;
+#endif
 
             SceneLayout::Setup setup;
             setup.roomOffset = m_roomOffset;
