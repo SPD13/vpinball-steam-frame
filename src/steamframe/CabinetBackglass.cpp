@@ -90,6 +90,31 @@ std::filesystem::path FindDirectB2S(const std::filesystem::path& tablePath)
    return found[0].empty() ? found[1] : found[0];
 }
 
+void MatchDirectB2SName(const std::filesystem::path& folder)
+{
+   std::vector<std::filesystem::path> tables, backglasses;
+   std::error_code ec;
+   for (const auto& entry : std::filesystem::directory_iterator(folder, ec))
+   {
+      if (!entry.is_regular_file(ec))
+         continue;
+      const string ext = lowerCase(PathToUTF8(entry.path().extension()));
+      if (ext == ".vpx")
+         tables.push_back(entry.path());
+      else if (ext == ".directb2s")
+         backglasses.push_back(entry.path());
+   }
+   if (tables.size() != 1 || backglasses.size() != 1 || !FindDirectB2S(tables[0]).empty())
+      return;
+   std::filesystem::path target = tables[0];
+   target.replace_extension(".directb2s");
+   std::filesystem::rename(backglasses[0], target, ec);
+   if (ec)
+      PLOGE << "Failed to rename " << backglasses[0].filename() << " after its table: " << ec.message();
+   else
+      PLOGI << "Backglass " << backglasses[0].filename() << " renamed " << target.filename() << " after its table";
+}
+
 static vector<uint8_t> DecodeBase64(const char* src, size_t length)
 {
    static const auto decodeTable = []()
@@ -302,7 +327,7 @@ int MSGPIAPI BackglassRenderer::Render(VPXRenderContext2D* ctx, void* context)
    BackglassRenderer* const me = static_cast<BackglassRenderer*>(context);
    if (me->m_player == nullptr || (me->m_texture == nullptr && me->m_previousTexture == nullptr))
       return false;
-   const uint32_t now = msec();
+   const uint32_t now = static_cast<uint32_t>(SDL_GetTicks());
    const float elapsed = me->m_lastRenderMs == 0 ? 0.f : min(static_cast<float>(now - me->m_lastRenderMs) / 1000.f, 0.1f);
    me->m_lastRenderMs = now;
    me->m_fade = min(1.f, me->m_fade + elapsed / 0.25f);
