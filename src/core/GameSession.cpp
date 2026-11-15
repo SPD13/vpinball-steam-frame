@@ -464,7 +464,8 @@ void GameSession::PreloadTextures(Player &host)
 #endif
 
 #if defined(VPX_STEAM_FRAME)
-   preloader.m_extraLoadWork = [&host](progschj::ThreadPool &pool) { VPX::MeshSimplifier::Get().Enqueue(pool, host.m_ptable); }; // Simplified render meshes, made while the textures load
+   // Simplified render meshes, made while the textures load (or from their cache)
+   preloader.m_extraLoadWork = [&host](progschj::ThreadPool &pool) { VPX::MeshSimplifier::Get().Enqueue(pool, host.m_ptable, host.m_vrDevice != nullptr); };
 #endif
    host.m_loadingUI.BeginTextureLoadPump();
    auto pumpLoadingFrame = [this, &host]() { host.m_loadingUI.PumpTextureLoadFrame(host, m_texLoadStats); };
