@@ -33,7 +33,7 @@ constexpr uint64_t kShownHoldMs = 1000;
 
 constexpr const char* kPageId = "vrui/cabinet-displays";
 
-uint64_t NowMs() { return usec() / 1000; }
+uint64_t NowMs() { return (SDL_GetTicksNS() / 1000) / 1000; }
 
 bool ContainsNoCase(const string& text, const string& lowerNeedle) { return lowerCase(text).find(lowerNeedle) != string::npos; }
 
@@ -150,6 +150,14 @@ void CabinetDisplays::LoadPlacements()
 
 ///////////////////////////////////////////////////////////////////////////////
 // Creation
+
+bool CabinetDisplays::DrawsFullDMD(const PinTable* table)
+{
+   const PupPacks::TableUse use = PupPacks::GetTableUse(table->m_script_text);
+   const std::filesystem::path packFolder
+      = PupPacks::FindPackFolder(use.names, table->m_filename.parent_path(), g_launcher ? g_launcher->GetSharedPupVideosPath() : std::filesystem::path());
+   return !packFolder.empty() && HasFullDMDScreen(packFolder, lowerCase(table->m_script_text));
+}
 
 std::unique_ptr<CabinetDisplays> CabinetDisplays::Create(Player* player)
 {
@@ -461,7 +469,7 @@ void CabinetDisplays::CreateSurfaces(const std::filesystem::path& packFolder, bo
       m_surfaces[Topper].flasher = CreateFlasher(Topper);
    }
 
-   // On the default cabinet, the surfaces are placed on its windows, in the coordinates of the VR cabinet space: they join its part group
+   // On the default cabinet, the surfaces are placed on its windows, in the coordinates of the cabinet: they join its part group
    PartGroup* const cabinetGroup = m_player->m_defaultCabinet ? m_player->m_defaultCabinet->GetCabinetGroup() : nullptr;
    for (int i = 0; i < SurfaceCount; i++)
       if (m_surfaces[i].flasher)
