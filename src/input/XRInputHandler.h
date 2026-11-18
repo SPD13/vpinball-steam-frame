@@ -16,6 +16,7 @@
 
 #if defined(VPX_STEAM_FRAME)
 #include "steamframe/XRInputLabels.h"
+#include "steamframe/Vibrations.h"
 #endif
 
 
@@ -76,7 +77,9 @@ public:
 
          // Poses
          { "/user/hand/left/input/grip/pose"s, XR_ACTION_TYPE_POSE_INPUT }, { "/user/hand/right/input/grip/pose"s, XR_ACTION_TYPE_POSE_INPUT },
+#ifndef VPX_STEAM_FRAME // Steam Frame Edition: the aim poses are at the end of the list, after the inputs the fork adds, whose ids the saved mappings use
          { "/user/hand/left/input/aim/pose"s, XR_ACTION_TYPE_POSE_INPUT }, { "/user/hand/right/input/aim/pose"s, XR_ACTION_TYPE_POSE_INPUT },
+#endif
 
          { "/user/hand/left/output/haptic"s, XR_ACTION_TYPE_VIBRATION_OUTPUT }, { "/user/hand/right/output/haptic"s, XR_ACTION_TYPE_VIBRATION_OUTPUT },
 
@@ -313,6 +316,10 @@ public:
          }
          return;
       }
+#if defined(VPX_STEAM_FRAME)
+      if (!VPX::Vibrations::ShouldVibrate(m_joyId))
+         return; // Only the controller that started the game vibrates (stopping is always sent, above)
+#endif
       XrHapticVibration vibration { XR_TYPE_HAPTIC_VIBRATION };
       vibration.amplitude = amplitude;
       vibration.duration = static_cast<XrDuration>(ms_duration) * 1000000LL;
