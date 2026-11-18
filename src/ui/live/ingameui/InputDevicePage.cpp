@@ -12,6 +12,9 @@
 #include "renderer/RenderDevice.h"
 #include "ui/live/LiveUI.h"
 #include "ui/live/ingameui/DeviceLayouts.h"
+#if defined(VPX_STEAM_FRAME)
+#include "steamframe/ControllerLayouts.h"
+#endif
 
 
 namespace VPX::InGameUI
@@ -79,6 +82,26 @@ void InputDevicePage::BuildPage()
       AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "No mapping defined for this device"s));
 
    const auto noAutoLayoutId = Settings::GetRegistry().GetPropertyId("Input"s, std::format("Device.{}.NoAutoLayout", m_deviceSettingId));
+#if defined(VPX_STEAM_FRAME)
+   // No pop-up proposes a layout in the fork: they are offered here (src/steamframe/ControllerLayouts.h)
+   if (m_player->m_pininput.HasDeviceDefaultMapping(m_deviceId))
+      AddItem(std::make_unique<InGameUIItem>("Set default mapping"s, "Replace the mappings of this controller with its default layout."s,
+         [this]()
+         {
+            m_player->m_pininput.ApplyDefaultDeviceMapping(m_deviceId);
+            m_player->m_liveUI->m_inGameUI.NavigateBack();
+            RequestRebuild();
+         }));
+   if (VPX::ControllerLayouts::HasPinOneLayout(m_player->m_pininput, m_deviceId))
+      AddItem(std::make_unique<InGameUIItem>("Set PinOne mapping"s,
+         "Replace the mappings of this controller with the PinOne layout: flippers, magna-saves, fire button (launch ball), plunger and nudge."s,
+         [this]()
+         {
+            VPX::ControllerLayouts::ApplyPinOneLayout(m_player->m_pininput, m_deviceId);
+            m_player->m_liveUI->m_inGameUI.NavigateBack();
+            RequestRebuild();
+         }));
+#else
    if (m_player->m_pininput.HasDeviceDefaultMapping(m_deviceId))
    {
       AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Header, "Device control"s));
@@ -96,6 +119,7 @@ void InputDevicePage::BuildPage()
             RequestRebuild();
          }));
    }
+#endif
 
    // The erase also resets the NoAutoLayout flag, so the zone stays visible
    // while it is set even when the device has no mapping
