@@ -31,6 +31,7 @@
 #include "steamframe/ScoreTracker.h"
 #include "steamframe/TableLibrary.h"
 #include "steamframe/ThreadPlacement.h"
+#include "steamframe/Vibrations.h"
 #endif
 
 // The table session lifecycle is owned by the session object, with the host services
@@ -588,6 +589,7 @@ void GameSession::CompleteSession(Player &host)
    host.m_pluginAPI.OnGameStart();
 
 #ifdef VPX_STEAM_FRAME
+   VPX::Vibrations::OnGameStarted(&host); // Whether DOF has an entry for the table (src/steamframe/Vibrations.h)
    // Scores are recorded for the tables of the library (leaderboards), not for the lobby. The result of a previous table that was not
    // shown (tables played one after the other without going back to the lobby) is dropped.
    if (!host.m_isLobby)
@@ -636,6 +638,7 @@ void GameSession::ShutdownTableSession(Player& host)
    // Last look at the scores while PinMAME and the script still run
    if (host.m_scoreTracker)
       host.m_scoreTracker->Finish();
+   VPX::Vibrations::OnGameEnding();
 #endif
 
    // Signal plugins that the game session is ended
