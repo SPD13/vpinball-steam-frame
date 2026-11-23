@@ -650,7 +650,12 @@ void InputManager::ProcessInput()
             m_hasPendingLayoutApply = true;
       }
    }
+#if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: the lobby opens on the table picker, over which a PinOne's pop-up opens (upstream's pop-up still waits for the menu to close)
+   if (m_hasPendingLayoutApply && m_player->m_liveUI && (!m_player->m_liveUI->IsOpened() || VPX::PinOneLayoutPopup::CanOpenOverMenu(m_player)))
+#else
    if (m_hasPendingLayoutApply && m_player->m_liveUI && !m_player->m_liveUI->IsOpened())
+#endif
    {
       for (auto& device : m_inputDevices)
       {
@@ -676,6 +681,8 @@ void InputManager::ProcessInput()
                   m_hasPendingLayoutApply = false;
                break;
             }
+            if (m_player->m_liveUI->IsOpened()) // Over the lobby's picker: only a PinOne's pop-up, the others wait for the menu to close
+               continue;
 #endif
             const auto noAutoLayoutId = Settings::GetRegistry().GetPropertyId("Input"s, "Device." + device.m_settingsId + ".NoAutoLayout").value();
             if (m_player->m_liveUI->m_inGameUI.ProposeInputLayout(device.m_name,
@@ -1092,6 +1099,7 @@ void InputManager::CreateInputActions()
          {
             if (m_player->m_liveUI->IsInGameUIOpened())
             {
+#if !defined(VPX_STEAM_FRAME) // Steam Frame Edition: the menus only use the UI actions; the flippers are the VR triggers, which click with the pointer
                if (m_buttonCaptureState != 0)
                   return;
                if (isPressed)
@@ -1101,6 +1109,7 @@ void InputManager::CreateInputActions()
                   else if (action.GetActionId() == m_rightFlipperActionId)
                      m_player->m_liveUI->m_inGameUI.OnUIRightAction();
                }
+#endif
                return;
             }
             if (isPressed && m_player->IsPlaying() && m_player->ShouldHideDesktopCursor())
@@ -1230,10 +1239,16 @@ void InputManager::CreateInputActions()
          {
             if (isPressed && m_buttonCaptureState != 0)
                return;
+#if defined(VPX_STEAM_FRAME) // Steam Frame Edition: in the menus, only UI: Cancel goes back (Escape does when mapped to it)
+            if (isPressed && m_player->m_liveUI->IsInGameUIOpened())
+            {
+            }
+#else
             if (isPressed && m_player->m_liveUI->IsInGameUIOpened())
             {
                m_player->m_liveUI->m_inGameUI.OnUINavigateBack();
             }
+#endif
             else if (isPressed && m_player->m_playMode == Player::PlayMode::Frontend)
             {
                // The frontend gets its back requests first (to close its modals); when it does
