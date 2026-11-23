@@ -226,7 +226,9 @@ if(PLATFORM STREQUAL "macos" AND RENDERER STREQUAL "BGFX")
          src/steamframe/xrsim/XRSim.h
          src/steamframe/xrsim/XRSim.cpp
          src/steamframe/xrsim/XRSimBackend.h
+         src/steamframe/xrsim/XRSimMirror.cpp
          src/steamframe/xrsim/XRSimScript.cpp
+         src/steamframe/xrsim/XRSimPinOne.cpp
       )
       target_compile_definitions(vpinball PRIVATE ENABLE_XR VPX_XR_SIM)
       target_link_libraries(vpinball PUBLIC "-framework Metal") # MTLCreateSystemDefaultDevice, see XRSimBackend.h

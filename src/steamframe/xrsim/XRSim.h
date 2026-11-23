@@ -57,4 +57,11 @@ namespace XRSim
    // Scripted session (XRSimScript.cpp): called each frame by the in-game UI, and by the VR device when it places the UI panel
    void UpdateScript(Player* player);
    void SetUIPanel(const float origin[3], const float right[3], const float down[3]);
+
+   // Simulated PinOne (XRSimPinOne.cpp): an SDL virtual pad identified as a PinOne in its Bluetooth Xbox mode, with a DOF channel
+   void PinOneConnect(bool connect);
+   bool IsVirtualPinOne(unsigned int joystickId); // SDL_JoystickID
+   bool PinOneButton(const std::string& name, bool down); // a b x y view start lb rb lt rt up down left right
+   bool PinOneAxis(const std::string& name, float value, float duration); // lx ly rx ry lt rt, -1..1 (triggers 0..1), ramped over duration seconds
+   void UpdatePinOne();
 }
