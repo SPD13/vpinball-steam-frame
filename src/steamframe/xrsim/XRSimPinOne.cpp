@@ -52,7 +52,9 @@ void SetAxisValue(SDL_GamepadAxis axis, float v)
       return;
    const bool trigger = axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
    v = trigger ? std::clamp(v, 0.f, 1.f) : std::clamp(v, -1.f, 1.f);
-   SDL_SetJoystickVirtualAxis(p.joystick, axis, static_cast<Sint16>(trigger ? v * 32767.f : (v < 0.f ? v * 32768.f : v * 32767.f)));
+   // The raw axis of a trigger runs over the whole range, resting at -32768, as on a PinOne paired in Xbox mode (VPX reads the raw axes, and
+   // takes a trigger as pressed past -0.3: a trigger resting at 0 was held all the time)
+   SDL_SetJoystickVirtualAxis(p.joystick, axis, static_cast<Sint16>(trigger ? v * 65535.f - 32768.f : (v < 0.f ? v * 32768.f : v * 32767.f)));
 }
 
 }
@@ -100,6 +102,8 @@ static void Attach()
       if (p.id == 0)
          PLOGE << "XR simulator: virtual PinOne not attached: " << SDL_GetError();
    }
+   for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; a++) // The triggers at rest (see SetAxisValue), the sticks where the script left them
+      SetAxisValue(static_cast<SDL_GamepadAxis>(a), p.axes[a]);
 }
 
 static bool Present(SDL_JoystickID id)
@@ -170,8 +174,6 @@ void UpdatePinOne()
       p.id = 0; // The handle went with the subsystem
       p.joystick = nullptr;
       Attach();
-      for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; a++)
-         SetAxisValue(static_cast<SDL_GamepadAxis>(a), p.axes[a]);
    }
    const double now = Now();
    for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; a++)
