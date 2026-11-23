@@ -162,6 +162,9 @@ void GameSession::ConfigureTableSession(Player &host, const bool isInitial)
    // Setup the audio listener: fixed pose in front of the table for desktop/cabinet play,
    // head tracked pose with per-output spatial/binaural rendering for VR play
    host.m_audioPlayer->SetTableDimensions(host.m_ptable->m_right - host.m_ptable->m_left, host.m_ptable->m_bottom - host.m_ptable->m_top);
+#ifdef VPX_STEAM_FRAME
+   VPX::SpatialAudioMixer::SetLowCpuBinaural(host.m_ptable->GetSettings().GetPlayerVR_SpatialAudioLowCpu());
+#endif
    if (host.m_renderer->m_stereo3D == STEREO_VR)
       host.m_audioPlayer->SetSpatialMode(host.m_ptable->GetSettings().GetPlayerVR_SpatialAudioBackglass(), host.m_ptable->GetSettings().GetPlayerVR_SpatialAudioPlayfield());
 
