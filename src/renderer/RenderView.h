@@ -225,6 +225,9 @@ public:
    // Pipeline steps driven by the Renderer mid-record (on its active view)
    void DrawBulbLightBuffer();
    RenderTarget* ApplyStereo(RenderTarget* renderedRT, RenderTarget* outputBackBuffer);
+#ifdef VPX_XR_SIM
+   void RenderXRSimMirror(RenderTarget* eyes); // Steam Frame Edition: src/steamframe/xrsim/XRSimMirror.cpp
+#endif
 
 private:
 #if defined(VPX_STEAM_FRAME)

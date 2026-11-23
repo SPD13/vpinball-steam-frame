@@ -260,6 +260,15 @@ public:
 
    void PostEvent(const B2SPluginEvent& ev)
    {
+      // XR simulator (xr-sim branch): the events DOF receives, for the PinOne tutorial's video
+      static const bool logEvents = getenv("VPX_XRSIM_DOFLOG") != nullptr;
+      if (logEvents && ev.type != 'L' && ev.type != 'G') // Lamps and GI are many: solenoids, switches and named events only
+      {
+         char line[96];
+         snprintf(line, sizeof(line), "XRSIM-DOF %lld %c %d %d", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()),
+            static_cast<char>(ev.type), ev.index, ev.value);
+         LOGI(line);
+      }
       {
          std::lock_guard<std::mutex> lock(m_mutex);
          m_queue.push(ev);

@@ -2,6 +2,9 @@
 
 #include "core/stdafx.h"
 #include "PinOneDevices.h"
+#ifdef VPX_XR_SIM
+#include "steamframe/xrsim/XRSim.h"
+#endif
 
 #include "input/HIDEnumeration.h"
 
@@ -59,6 +62,17 @@ static bool ReadIdentity(const char* path, std::string& firmware, bool& dof)
 Identity Identify(SDL_Joystick* joystick)
 {
    Identity identity;
+   #ifdef VPX_XR_SIM
+   // XR simulator of the macOS build (xr-sim branch): its virtual PinOne answers as a PinOne in Bluetooth Xbox mode with a DOF channel
+   if (XRSim::IsVirtualPinOne(SDL_GetJoystickID(joystick)))
+   {
+      identity.xbox = true;
+      identity.dofChannel = true;
+      identity.firmware = "3.3.0";
+      PLOGI << "PinOne: the Xbox controller (simulated) is a PinOne, firmware " << identity.firmware << ", with a DOF channel";
+      return identity;
+   }
+   #endif
    const uint16_t vendor = SDL_GetJoystickVendor(joystick);
    const uint16_t product = SDL_GetJoystickProduct(joystick);
    if (vendor == 0x39F5 && product == 0x9208 && SDL_GetJoystickConnectionState(joystick) == SDL_JOYSTICK_CONNECTION_WIRED)

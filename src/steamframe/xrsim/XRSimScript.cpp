@@ -15,7 +15,10 @@
 //   input <path> <value>                any input of the Steam Frame controller profile
 //   key <scancode> [ms], keydown <scancode>, keyup <scancode>   keyboard
 //   waitfile <path>                     the scene time stops until the file exists
-//   menu [page], table <name>, exit, autoflip 0|1 [keyboard] (flips with the triggers), lobbyonscore, code, mark <label>
+//   menu [page], table <name>, exit, autoflip 0|1 [keyboard|pinone] (flips with the triggers), lobbyonscore, code, mark <label>
+//   pinone connect|disconnect           simulated PinOne (Bluetooth Xbox mode, see XRSimPinOne.cpp)
+//   pad <button> [ms], paddown <button>, padup <button>   its buttons: a b x y view start lb rb lt rt up down left right
+//   padaxis lx|ly|rx|ry|lt|rt <value> [dur]   its sticks (left = nudge, right y = plunger) and triggers, ramped over dur seconds
 // Marks are logged as "XRSIM-MARK <epoch ms> <label>" to align the recorded video with the script.
 
 #include "core/stdafx.h"
@@ -53,11 +56,12 @@ struct Runner
    int scene = -1;
    uint32_t start = 0;
    size_t next = 0;
-   bool autoflip = false, autoflipKeyboard = false, lobbyOnScore = false;
+   bool autoflip = false, autoflipKeyboard = false, autoflipPinOne = false, lobbyOnScore = false;
    uint32_t scoredAt = 0;
    uint32_t flipRelease[2] = { 0, 0 }, flipCooldown[2] = { 0, 0 };
    vector<std::pair<uint32_t, uint16_t>> keyReleases;
    vector<std::pair<uint32_t, string>> inputReleases;
+   vector<std::pair<uint32_t, string>> padReleases;
    // UI panel, in the reference space (see VRDevice::UpdateUIPanel)
    bool panelPlaced = false;
    float panel[9] {};
@@ -125,7 +129,9 @@ void AutoFlip(Runner& r, Player* player, uint32_t now)
    // The controller triggers flip, like a player does (the controller models show them pulled), or the keyboard
    const auto press = [&](int side, bool down)
    {
-      if (r.autoflipKeyboard)
+      if (r.autoflipPinOne) // The simulated PinOne's flipper buttons (logged as XRSIM-PAD, for the video)
+         XRSim::PinOneButton(side == 0 ? "lb" : "rb", down);
+      else if (r.autoflipKeyboard)
          im.PushButtonEvent(im.GetKeyboardDeviceId(), side == 0 ? SDL_SCANCODE_LSHIFT : SDL_SCANCODE_RSHIFT, SDL_GetTicksNS(), down);
       else
          XRSim::SetInput(side == 0 ? "/user/hand/left/input/trigger/value" : "/user/hand/right/input/trigger/value", down ? 1.f : 0.f);
@@ -253,6 +259,7 @@ void UpdateScript(Player* player)
          {
             r.autoflip = c.Arg(0) != 0.f;
             r.autoflipKeyboard = c.args.size() > 1 && c.args[1] == "keyboard";
+            r.autoflipPinOne = c.args.size() > 1 && c.args[1] == "pinone";
          }
          else if (c.op == "lobbyonscore")
             r.lobbyOnScore = true;
@@ -265,6 +272,19 @@ void UpdateScript(Player* player)
                ss << ' ' << static_cast<int>(b->GetPosition().x) << ',' << static_cast<int>(b->GetPosition().y) << ',' << static_cast<int>(b->GetPosition().z);
             PLOGI << "XRSIM-BALLS " << Epoch() << ss.str() << " (table " << static_cast<int>(player->m_ptable->m_right) << 'x' << static_cast<int>(player->m_ptable->m_bottom) << ')';
          }
+         else if (c.op == "pinone" && !c.args.empty())
+            PinOneConnect(c.args[0] == "connect");
+         else if (c.op == "pad" && !c.args.empty())
+         {
+            if (PinOneButton(c.args[0], true))
+               r.padReleases.emplace_back(now + static_cast<uint32_t>(c.Arg(1, 150.f)), c.args[0]);
+            else
+               PLOGW << "XR simulator script: pad " << c.args[0] << " not pressed (no PinOne or unknown button)";
+         }
+         else if ((c.op == "paddown" || c.op == "padup") && !c.args.empty())
+            PinOneButton(c.args[0], c.op == "paddown");
+         else if (c.op == "padaxis" && c.args.size() >= 2)
+            PinOneAxis(c.args[0], c.Arg(1), c.Arg(2));
          else if (c.op == "mark")
             PLOGI << "XRSIM-MARK " << Epoch() << ' ' << (c.args.empty() ? ""s : c.args[0]);
          else if (c.op == "code")
@@ -340,6 +360,15 @@ void UpdateScript(Player* player)
       }
       else
          ++it;
+   for (auto it = r.padReleases.begin(); it != r.padReleases.end();)
+      if (now >= it->first)
+      {
+         PinOneButton(it->second, false);
+         it = r.padReleases.erase(it);
+      }
+      else
+         ++it;
+   UpdatePinOne();
    if (r.autoflip && !player->m_liveUI->IsInGameUIOpened())
       AutoFlip(r, player, now);
 }
