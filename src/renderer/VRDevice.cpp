@@ -15,6 +15,7 @@
 #include "renderer/Sampler.h"
 #include "renderer/VertexBuffer.h"
 #ifdef VPX_STEAM_FRAME
+#include "steamframe/CompositorTiming.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/Passthrough.h"
 #include "steamframe/PerfPanel.h"
@@ -266,6 +267,9 @@ void VRDevice::ApplyTableSettings(const Settings& settings)
       m_dynamicResolution = settings.GetPlayerVR_DynamicResolution();
       m_dynamicResolutionTarget = clamp(settings.GetPlayerVR_DynamicResolutionTarget(), 0.5f, 1.f);
       m_dynamicResolutionSensitivity = clamp(settings.GetPlayerVR_DynamicResolutionSensitivity(), 0, 2);
+      #if defined(VPX_STEAM_FRAME)
+      m_dynamicResolutionLateFrames = settings.GetPlayerVR_DynamicResolutionLateFrames();
+      #endif
       m_dynamicResolutionMinScale = clamp(settings.GetPlayerVR_DynamicResolutionMinScale(), 0.5f, 1.f);
       m_dynamicRenderScale = 1.f; // Each table starts at full size
       m_frameBudgetMs = 0.f; // Learned again from the session's frame periods
@@ -278,6 +282,10 @@ void VRDevice::ApplyTableSettings(const Settings& settings)
       m_stallBreaksLeft = 3;
       m_framesSinceDecrease = 0;
       m_smoothedGpuMs = 0.f;
+      #if defined(VPX_STEAM_FRAME)
+      m_lateFramesCut = 0.f;
+      m_msSinceLateFrame = 0.f;
+      #endif
       #if defined(VPX_STEAM_FRAME)
       // Steam Frame Edition: the performance panel, on or off for all tables (Standalone/PerfPanel, saved by the menu as soon as it is changed)
       VPX::PerfPanel::Get().SetEnabled(g_settingsService.GetAppSettings().GetStandalone_PerfPanel());
@@ -1015,7 +1023,7 @@ void VRDevice::LocateGaze(const std::vector<XrView>& views, const XrTime display
    if (locateResult != XR_SUCCESS || (location.locationFlags & valid) != valid)
    {
       static double nextLog = 0.;
-      if (const double now = static_cast<double>(usec()) * 1e-6; now > nextLog)
+      if (const double now = static_cast<double>((SDL_GetTicksNS() / 1000)) * 1e-6; now > nextLog)
       {
          nextLog = now + 5.;
          XrActionStateGetInfo getInfo { XR_TYPE_ACTION_STATE_GET_INFO };
@@ -1073,7 +1081,7 @@ void VRDevice::LocateGaze(const std::vector<XrView>& views, const XrTime display
       if (p.z >= -0.01f) // Behind the eye
       {
          static double nextLog = 0.;
-         if (const double now = static_cast<double>(usec()) * 1e-6; now > nextLog)
+         if (const double now = static_cast<double>((SDL_GetTicksNS() / 1000)) * 1e-6; now > nextLog)
          {
             nextLog = now + 5.;
             PLOGW << "Eye gaze ray behind eye " << eye << ": point " << point.x << ',' << point.y << ',' << point.z << " eye " << eyePose.position.x << ',' << eyePose.position.y << ',' << eyePose.position.z << " view " << p.x << ',' << p.y << ',' << p.z;
@@ -1384,6 +1392,7 @@ void VRDevice::UpdateDynamicResolution(const XrDuration predictedDisplayPeriod, 
    if (perfPanel)
       ReportPerfPanelFrame(periods, gpuMs);
    m_frameEvents.OnTiming(periods, gpuMs, m_frameBudgetMs);
+   UpdateLateFramesCut(gpuMs);
    #endif
    if (!m_dynamicResolution || gpuMs < 1.f) // No reading, or nothing rendered (the headset is not worn): keep the scale
    {
@@ -1396,7 +1405,7 @@ void VRDevice::UpdateDynamicResolution(const XrDuration predictedDisplayPeriod, 
       return;
    }
    const float budgetMs = m_frameBudgetMs;
-   const float targetMs = budgetMs * m_dynamicResolutionTarget;
+   const float targetMs = budgetMs * GetEffectiveDynamicResolutionTarget();
    const float minScale = clamp(m_dynamicResolutionMinScale.load(), 0.5f, 1.f);
    // Frame pacing stall (docs/Performance on the Steam Frame.md, sections 7.5 and 7.6): the render thread waits in submission instead of in
    // xrWaitFrame, and the counter then reads the whole frame period whatever the GPU work (9 ms of it). On the Frame it came from the
@@ -1513,6 +1522,49 @@ void VRDevice::UpdateAutoFoveatedAntialiasing(bool belowFullResolution)
    }
 }
 
+float VRDevice::GetEffectiveDynamicResolutionTarget() const
+{
+   #if defined(VPX_STEAM_FRAME)
+   return max(m_dynamicResolutionTarget.load() - m_lateFramesCut.load(), min(m_dynamicResolutionTarget.load(), kLateFramesMinTarget));
+   #else
+   return m_dynamicResolutionTarget;
+   #endif
+}
+
+#if defined(VPX_STEAM_FRAME)
+// Steam Frame Edition: the target of the dynamic resolution, lowered while the compositor shows frames late (VPX::CompositorTiming). OpenXR does not
+// report them: the predicted display time moves by one period, and the compositor shows the previous frame again, then drops one. With the headset
+// worn, the Frame's compositor needs about 1.9 ms of GPU and starts about 2.6 ms earlier than unworn, so frames become late from about 10 ms of GPU
+// work at 72 Hz, under the 11.8 ms of the 85 % target: close over Medieval Madness, 20 to 50 % of the frames were late, 5 shown twice per second,
+// at a target of 85 % and still at 75 % (docs/Performance on the Steam Frame.md, section 8.19). Each late frame takes the target down by half a
+// percent, down to 60 %; after 2 s without one, it rises back by 1 % per second, up to the setting. Late frames only count when the GPU is busy
+// (smoothed GPU time over half the period): the ones of a table loading, or of a script stalling the CPU, say nothing of the resolution.
+void VRDevice::UpdateLateFramesCut(float gpuMs)
+{
+   VPX::CompositorTiming::Frames frames;
+   if (!m_dynamicResolution || !m_dynamicResolutionLateFrames || m_frameBudgetMs <= 0.f || !VPX::CompositorTiming::Get().Poll(frames))
+   {
+      m_lateFramesCut = 0.f;
+      return;
+   }
+   m_compositorFrames += frames.frames;
+   m_compositorLateFrames += frames.late;
+   const float maxCut = max(0.f, m_dynamicResolutionTarget - kLateFramesMinTarget);
+   if (frames.late > 0 && gpuMs >= 1.f && m_smoothedGpuMs > m_frameBudgetMs * 0.5f)
+   {
+      m_lateFramesCut = min(m_lateFramesCut.load() + 0.005f * static_cast<float>(frames.late), maxCut);
+      m_msSinceLateFrame = 0.f;
+   }
+   else
+   {
+      m_msSinceLateFrame += m_frameBudgetMs;
+      if (m_msSinceLateFrame >= 2000.f)
+         m_lateFramesCut = max(0.f, m_lateFramesCut.load() - 0.01f * m_frameBudgetMs / 1000.f);
+   }
+   m_lateFramesCut = min(m_lateFramesCut.load(), maxCut);
+}
+#endif
+
 string VRDevice::GetDynamicResolutionStatus() const
 {
    if (!m_performanceMetricsExtensionSupported)
@@ -1522,7 +1574,11 @@ string VRDevice::GetDynamicResolutionStatus() const
    const float scale = m_dynamicRenderScale;
    string status = std::format("{}x{} ({:.0f} %)", static_cast<int>(lroundf(static_cast<float>(m_eyeWidth) * scale)), static_cast<int>(lroundf(static_cast<float>(m_eyeHeight) * scale)), scale * 100.f);
    if (m_lastGpuFrameTimeMs > 0.f)
-      status += std::format(", GPU {:.1f} ms of {:.1f} ms (target {:.0f} %)", m_lastGpuFrameTimeMs.load(), m_frameBudgetMs.load(), m_dynamicResolutionTarget.load() * 100.f);
+      status += std::format(", GPU {:.1f} ms of {:.1f} ms (target {:.0f} %)", m_lastGpuFrameTimeMs.load(), m_frameBudgetMs.load(), GetEffectiveDynamicResolutionTarget() * 100.f);
+   #if defined(VPX_STEAM_FRAME)
+   if (m_lateFramesCut > 0.f)
+      status += std::format(", lowered from {:.0f} % for frames the compositor showed late", m_dynamicResolutionTarget.load() * 100.f);
+   #endif
    if (m_dynamicResolutionHeld)
       status += ", held (GPU time at the frame period with every frame on time: frame pacing stall)";
    return status;
@@ -1542,6 +1598,12 @@ void VRDevice::LogRuntimeStatus()
       status += std::format(" (gaze{} L {:.2f},{:.2f} R {:.2f},{:.2f})", m_gazeRayValid ? " ray" : "", m_foveationCenter[0].x, m_foveationCenter[0].y, m_foveationCenter[1].x, m_foveationCenter[1].y);
    status += " | Dynamic resolution: " + GetDynamicResolutionStatus();
    status += std::format(", {} frames missed, {} readings held, {} left out, {} stall breaks", m_missedFrames, m_heldReadings, m_leftOutReadings, m_stallBreaks);
+   #if defined(VPX_STEAM_FRAME)
+   if (VPX::CompositorTiming::Get().IsConnected())
+      status += std::format(", compositor: {} of {} frames late", m_compositorLateFrames, m_compositorFrames);
+   m_compositorFrames = 0;
+   m_compositorLateFrames = 0;
+   #endif
    m_missedFrames = 0;
    m_heldReadings = 0;
    m_leftOutReadings = 0;
@@ -1585,12 +1647,12 @@ void VRDevice::LogRuntimeStatus()
    if (getenv("VPX_GPU_PROFILE") != nullptr)
    {
       const bgfx::Stats* const stats = bgfx::getStats();
-      if (stats->gpuTimerFreq > 0 && stats->numViews > 0)
+      if (stats->gpuTimerFreq > 0 && stats->numViewStats > 0)
       {
          std::map<string, double> perTarget;
          std::map<string, int> viewsPerTarget;
          double total = 0.;
-         for (uint16_t i = 0; i < stats->numViews; i++)
+         for (uint16_t i = 0; i < stats->numViewStats; i++)
          {
             const bgfx::ViewStats& vs = stats->viewStats[i];
             if (vs.gpuTimeEnd <= vs.gpuTimeBegin)
@@ -1609,7 +1671,7 @@ void VRDevice::LogRuntimeStatus()
             viewsPerTarget[key]++;
             total += ms;
          }
-         status += std::format(" | GPU by target ({:.2f} ms, {} views):", total, stats->numViews);
+         status += std::format(" | GPU by target ({:.2f} ms, {} views):", total, stats->numViewStats);
          vector<std::pair<string, double>> sorted(perTarget.begin(), perTarget.end());
          std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
          for (size_t i = 0; i < sorted.size() && i < 8; i++)
@@ -1675,13 +1737,13 @@ static void CloseTableOnRuntimeRequest(bool exitApplication);
 // again for each table, on the same graphics device) and on the table is created by AttachTable and destroyed by DetachTable.
 void VRDevice::CreateSession()
 {
-   const uint64_t start = usec();
+   const uint64_t start = (SDL_GetTicksNS() / 1000);
    if (m_session == XR_NULL_HANDLE)
       OpenSession();
    else
       PLOGI << "OpenXR session kept from the previous table";
    AttachTable();
-   PLOGI << "Table attached to the OpenXR session in " << ((usec() - start) / 1000) << "ms";
+   PLOGI << "Table attached to the OpenXR session in " << (((SDL_GetTicksNS() / 1000) - start) / 1000) << "ms";
    #if defined(VPX_STEAM_FRAME)
    if (m_runtimeExitDuringBridge) // The runtime asked the application to quit while the bridge submitted the frames (src/steamframe/XRBridge.cpp)
       CloseTableOnRuntimeRequest(true);
@@ -2094,7 +2156,7 @@ void VRDevice::UpdateControllerModels()
       return;
    ids.resize(count);
    if (ids.empty()) // Controllers not bound yet: the runtime should signal the change, but ask again later in case it does not
-      m_controllerModelsRetryTime = static_cast<double>(usec()) * 1e-6 + 2.;
+      m_controllerModelsRetryTime = static_cast<double>((SDL_GetTicksNS() / 1000)) * 1e-6 + 2.;
 
    vector<ControllerModel> models;
    vector<RenderModelHandles> handles;
@@ -2170,7 +2232,7 @@ void VRDevice::UpdateControllerModels()
          if (handle.space != XR_NULL_HANDLE)
             xrDestroySpace(handle.space);
          m_xrDestroyRenderModelEXT(handle.renderModel);
-         m_controllerModelsRetryTime = static_cast<double>(usec()) * 1e-6 + 2.;
+         m_controllerModelsRetryTime = static_cast<double>((SDL_GetTicksNS() / 1000)) * 1e-6 + 2.;
          continue;
       }
       if (getenv("VPX_DUMP_CONTROLLER_MODELS") != nullptr)
@@ -2266,9 +2328,9 @@ void VRDevice::EndSession()
       return;
    m_exitRequested = true;
    OPENXR_CHECK(xrRequestExitSession(m_session), "Failed to request the end of the session.");
-   const uint64_t start = usec();
+   const uint64_t start = (SDL_GetTicksNS() / 1000);
    constexpr uint64_t timeout = 2000000; // 2s
-   while (usec() - start < timeout)
+   while ((SDL_GetTicksNS() / 1000) - start < timeout)
    {
       PollEvents(); // Ends the session (xrEndSession) when the runtime reports it as stopping
       if (!m_sessionRunning)
@@ -2293,12 +2355,12 @@ void VRDevice::EndSession()
       return;
    }
    // Let the runtime report the following states of this session (idle, then exiting since we asked for it) while it still exists
-   while (usec() - start < timeout && m_sessionState != XR_SESSION_STATE_IDLE && m_sessionState != XR_SESSION_STATE_EXITING)
+   while ((SDL_GetTicksNS() / 1000) - start < timeout && m_sessionState != XR_SESSION_STATE_IDLE && m_sessionState != XR_SESSION_STATE_EXITING)
    {
       PollEvents();
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
    }
-   PLOGI << "OpenXR session stopped in " << ((usec() - start) / 1000) << "ms";
+   PLOGI << "OpenXR session stopped in " << (((SDL_GetTicksNS() / 1000) - start) / 1000) << "ms";
 }
 
 // Polls the events of the instance which are not related to the current session (between sessions, or before creating one)
@@ -3133,7 +3195,7 @@ void VRDevice::RenderFrame(RenderDevice* rd, const std::function<void(RenderTarg
 #if defined(VPX_STEAM_FRAME)
          UpdateUIPanel(views, renderLayerInfo.predictedDisplayTime); // Steam Frame Edition: UI panel and pointer (src/steamframe/vrui/Panel.cpp)
 #endif
-         if (m_controllerModelsDirty || (m_controllerModelsRetryTime > 0. && static_cast<double>(usec()) * 1e-6 > m_controllerModelsRetryTime))
+         if (m_controllerModelsDirty || (m_controllerModelsRetryTime > 0. && static_cast<double>((SDL_GetTicksNS() / 1000)) * 1e-6 > m_controllerModelsRetryTime))
             UpdateControllerModels();
          LocateControllerModels(renderLayerInfo.predictedDisplayTime);
          LocateGaze(views, renderLayerInfo.predictedDisplayTime);
