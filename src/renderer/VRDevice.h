@@ -384,6 +384,10 @@ public:
    void SetDynamicResolutionTarget(float target) { m_dynamicResolutionTarget = clamp(target, 0.5f, 1.f); }
    int GetDynamicResolutionSensitivity() const { return m_dynamicResolutionSensitivity; }
    void SetDynamicResolutionSensitivity(int level) { m_dynamicResolutionSensitivity = clamp(level, 0, 2); }
+#if defined(VPX_STEAM_FRAME)
+   bool GetDynamicResolutionLateFrames() const { return m_dynamicResolutionLateFrames; }
+   void SetDynamicResolutionLateFrames(bool enabled) { m_dynamicResolutionLateFrames = enabled; }
+#endif
    float GetDynamicResolutionMinScale() const { return m_dynamicResolutionMinScale; }
    void SetDynamicResolutionMinScale(float minScale) { m_dynamicResolutionMinScale = clamp(minScale, 0.5f, 1.f); }
    // Scale the next frame renders at (1 when disabled, and while a table image is captured: the capture reads the whole swapchain image, at full sharpness)
@@ -414,6 +418,43 @@ public:
    bgfx::RendererType::Enum GetGraphicContextType() const;
    void PollEvents();
    void RenderFrame(class RenderDevice* rd, const std::function<void(RenderTarget* vrRenderTarget)>& submitFrame);
+   unsigned int GetUISurfaceWidth() const { return m_uiSurfaceWidth; }
+   unsigned int GetUISurfaceHeight() const { return m_uiSurfaceHeight; }
+   // Copies the UI quad corners (scene VPU coordinates) published by the render thread; false when the UI is not shown
+   bool GetUIQuadScene(Vertex3Ds corners[4]) const
+   {
+      const std::lock_guard lock(m_uiPointerMutex);
+      if (!m_uiQuadSceneValid)
+         return false;
+      for (int i = 0; i < 4; i++)
+         corners[i] = m_uiQuadScene[i];
+      return true;
+   }
+   // Geometry of the UI quad (meters, in XR tracking space): shared between the
+   // in-scene draw list placement and the controller pointer raycast
+   static constexpr float kUILayerBottomDistance = 0.8f; // Bottom edge distance in front of the viewer
+   static constexpr float kUILayerWidth = 0.75f;
+   static constexpr float kUILayerHeight = kUILayerWidth * 9.f / 16.f; // 16:9, matching the desktop UI layout
+   static constexpr float kUILayerBottomDrop = 0.45f; // Bottom edge below eye level
+   static constexpr float kUILayerExtraTiltDeg = 0.f; // Extra backward tilt beyond exactly facing the viewer
+   // Controller pointer raycast against the UI quad: computed per frame on
+   // the render thread, read on the logic thread (same write/read split as
+   // m_uiQuadScene - a frame of staleness is fine for a pointer)
+   struct UIPointer
+   {
+      float origin[3] { 0.f, 0.f, 0.f }; // Ray origin in XR tracking reference space (meters)
+      float hit[3] { 0.f, 0.f, 0.f }; // Ray/quad-plane intersection in XR tracking reference space (meters)
+      float sceneOrigin[3] { 0.f, 0.f, 0.f }; // Same endpoints in scene coordinates (VPU) for world-space rendering
+      float sceneHit[3] { 0.f, 0.f, 0.f };
+      float headScene[3] { 0.f, 0.f, 0.f }; // Head position in scene coordinates (the pointer ribbon billboards toward it)
+      float u = 0.f; // Hit position on the UI surface [0..1] (u: left to right, v: top to bottom)
+      float v = 0.f;
+      bool valid = false; // A controller aim pose is tracked and its ray meets the quad plane
+      bool onQuad = false; // The intersection lies inside the quad rect
+      bool click = false; // Front trigger state of the pointing hand
+      int hand = -1; // Pointing hand (0: right, 1: left), or -1 when invalid
+   };
+   UIPointer GetUIPointer() const { const std::lock_guard lock(m_uiPointerMutex); return m_uiPointer; } // Copy: written on the render thread
    #if defined(VPX_STEAM_FRAME)
    // Steam Frame Edition: the blend mode of the frame submitted, alpha blended over the passthrough of the headset while it is on (src/steamframe/Passthrough.h)
    XrEnvironmentBlendMode GetFrameBlendMode() const { return VPX::Passthrough::IsActive() ? XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND : m_environmentBlendMode; }
@@ -747,6 +788,15 @@ private:
    unsigned int m_stallBreaksLeft = 0; // For the current table (see UpdateDynamicResolution)
    unsigned int m_framesSinceDecrease = 0; // The scale rises again a quarter of a second after it was lowered (see UpdateDynamicResolution)
    float m_smoothedGpuMs = 0.f; // GPU time the scale follows: the readings averaged over a few frames (0 until the first reading of the table)
+   float GetEffectiveDynamicResolutionTarget() const; // The setting, lowered while the compositor shows frames late (Steam Frame Edition)
+#if defined(VPX_STEAM_FRAME)
+   static constexpr float kLateFramesMinTarget = 0.6f;
+   std::atomic<bool> m_dynamicResolutionLateFrames = true; // Settings PlayerVR/DynamicResolutionLateFrames
+   std::atomic<float> m_lateFramesCut = 0.f; // Taken from the target for the frames the compositor showed late (see UpdateLateFramesCut)
+   float m_msSinceLateFrame = 0.f;
+   unsigned int m_compositorFrames = 0, m_compositorLateFrames = 0; // Since the last status log
+   void UpdateLateFramesCut(float gpuMs); // Render thread, once per frame
+#endif
    void UpdateDynamicResolution(const XrDuration predictedDisplayPeriod, const XrTime predictedDisplayTime); // Render thread, once per frame before the frame is prepared
    double m_nextStatusLogTime = 0.;
    void LogRuntimeStatus();
