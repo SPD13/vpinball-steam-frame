@@ -225,16 +225,9 @@ public:
    void SetUIPanelFollowsHead(bool follow) { m_uiPanelFollowsHead = follow; }
    // Transforms from UI pixel coordinates (0..width, 0..height from the top left of the panel) to each eye clip space. Returns false if the panel is not placed yet
    bool GetUIPanelTransforms(float width, float height, Matrix3D (&pixelToClip)[2]) const;
-   // Position pointed by a controller on the UI panel, normalized to 0..1 from its top left, and vertical axis of the thumbstick of that
-   // controller (-1..1, up is positive). Returns false if no controller points at it
-   bool GetUIPointer(float& x, float& y, bool& pressed, float& scroll) const
-   {
-      x = m_uiPointerX;
-      y = m_uiPointerY;
-      pressed = m_uiPointerPressed;
-      scroll = m_uiPointerScroll;
-      return m_uiPointerValid;
-   }
+   // The controller pointing at the panel is upstream's UI pointer (GetUIPointer, see UpdateUIPointer), on the panel placed by UpdateUIPanel.
+   // Vertical axis of the thumbstick of the controller of a hand (0 right, 1 left, as UIPointer::hand), -1..1, up is positive
+   float GetUIPointerThumbstickY(int hand) const;
    // Transforms from a unit quad (x along the ray from the controller to the pointed position, y across it) to each eye clip space.
    // Returns false if no controller points at the UI panel
    bool GetUIPointerRayTransforms(Matrix3D (&quadToClip)[2]) const;
@@ -673,16 +666,12 @@ private:
    bool m_uiPanelFollowsHead = false;
    vec3 m_uiPanelOrigin, m_uiPanelRight, m_uiPanelDown;
    Matrix3D m_uiPanelViewProj[2]; // Reference space to each eye clip space
-   // UI pointer: the aim ray of a controller (m_leftAimSpace, m_rightAimSpace), intersected with the UI panel
-   bool m_uiPointerValid = false;
-   bool m_uiPointerPressed = false;
-   float m_uiPointerX = 0.f;
-   float m_uiPointerY = 0.f;
-   float m_uiPointerScroll = 0.f;
+   // Pose (center, facing the viewer along +Z) and size of the panel, in the reference space, for upstream's pointer (see UpdateUIPointer)
+   bool GetUIPanelPose(XrPosef& pose, float& width, float& height) const;
    std::atomic<TableCaptureView> m_tableCaptureView = TableCaptureView::None;
    vector<std::pair<int, vec3>> m_tableCaptureBounds;
    void SetTableCaptureViewPoses(std::vector<XrView>& views, float vpuToWorldScale, TableCaptureView captureView) const;
-   vec3 m_uiPointerRayStart, m_uiPointerRayEnd, m_uiHeadPos; // Reference space (meters)
+   vec3 m_uiHeadPos; // Reference space (meters)
    vec3 m_uiHeadForward { 0.f, 0.f, -1.f }; // Reference space, unit length
    void UpdateUIPanel(const std::vector<XrView>& views, XrTime time);
 
