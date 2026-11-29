@@ -1486,7 +1486,21 @@ ImDrawList* LiveUI::RenderLoadingScreen()
    const ImVec2 messageSize = ImGui::CalcTextSize(m_loadingText.c_str());
    const ImVec2 warningSize = m_loadingWarning.empty() ? ImVec2(0.f, 0.f) : ImGui::CalcTextSize(m_loadingWarning.c_str());
    const float warningOffset = m_loadingWarning.empty() ? 0.f : messageSize.y + ImGui::GetFontSize() * 0.4f;
+   #if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: while the table starts (see Player::BeginStartupLoadingScreen), upstream's startup progress, as a thin bar under the
+   // message, and its phase below it in a smaller font
+   const bool withProgress = m_player->m_isStartupLoading && !m_player->m_startupLoadingPhase.empty();
+   const float phaseFontSize = ImGui::GetFontSize() * 0.65f;
+   const string phase = withProgress ? m_player->m_startupLoadingPhase + "..."s : string();
+   const ImVec2 phaseSize = withProgress ? ImGui::GetFont()->CalcTextSizeA(phaseFontSize, FLT_MAX, 0.f, phase.c_str()) : ImVec2(0.f, 0.f);
+   const float barOffset = (m_loadingWarning.empty() ? messageSize.y : warningOffset + warningSize.y) + ImGui::GetFontSize() * 0.45f;
+   const float barHeight = max(2.f, ImGui::GetFontSize() * 0.12f);
+   const float phaseOffset = barOffset + barHeight + ImGui::GetFontSize() * 0.3f;
+   const ImVec2 textSize(max(max(messageSize.x, warningSize.x), phaseSize.x),
+      withProgress ? phaseOffset + phaseSize.y : max(messageSize.y, warningOffset + warningSize.y));
+   #else
    const ImVec2 textSize(max(messageSize.x, warningSize.x), max(messageSize.y, warningOffset + warningSize.y));
+   #endif
    #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
    const bool onLayer = m_player->m_vrDevice && m_player->m_vrDevice->GetLoadingLayerRenderTarget() != nullptr;
    const ImVec2 size(min(padding.x * 2.f + radius * 3.f + textSize.x, static_cast<float>(VRDevice::kLoadingLayerWidth)),
@@ -1530,6 +1544,18 @@ ImDrawList* LiveUI::RenderLoadingScreen()
       ImGui::TextUnformatted(m_loadingWarning.c_str());
       ImGui::PopStyleColor();
    }
+   #if defined(VPX_STEAM_FRAME)
+   if (withProgress)
+   {
+      const ImVec2 textPos(pos.x + radius * 3.f, center.y - textSize.y * 0.5f);
+      const float progress = clamp(m_player->GetStartupProgress(), 0.f, 1.f);
+      const ImVec2 barMin(textPos.x, textPos.y + barOffset), barMax(textPos.x + textSize.x, textPos.y + barOffset + barHeight);
+      drawList->AddRectFilled(barMin, barMax, IM_COL32(255, 255, 255, 50), barHeight * 0.5f);
+      if (progress > 0.f)
+         drawList->AddRectFilled(barMin, ImVec2(barMin.x + (barMax.x - barMin.x) * progress, barMax.y), IM_COL32(255, 255, 255, 230), barHeight * 0.5f);
+      drawList->AddText(ImGui::GetFont(), phaseFontSize, ImVec2(textPos.x, textPos.y + phaseOffset), IM_COL32(170, 170, 176, 255), phase.c_str());
+   }
+   #endif
 
    ImGui::End();
    ImGui::PopStyleVar(2);

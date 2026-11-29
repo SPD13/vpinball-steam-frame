@@ -23,6 +23,9 @@ public:
    bool m_isLoading = false; // True while the loading UI is displayed instead of the game (input is locked out)
    bool m_isStartupLoading = false; // True while the loading UI covers the whole session startup, not only the texture compression
    std::string m_startupLoadingPhase; // Startup phase shown by the loading UI (main thread only)
+#if defined(VPX_STEAM_FRAME)
+   bool m_startupLoadingPage = true; // Steam Frame Edition: whether the startup shows upstream's loading page, or our loading message (see BeginStartupLoadingScreen)
+#endif
 
    // Lifecycle of the startup loading screen covering a session preparation
    void BeginStartupLoadingScreen(Player& host);
