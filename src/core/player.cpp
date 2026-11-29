@@ -613,11 +613,20 @@ void Player::BeginStartupLoadingScreen()
    // window Windows shows after 5s. Process wide and permanent, so it also applies to the Win32 editor afterwards
    DisableProcessWindowsGhosting();
 #endif
-   m_isLoading = true;
    m_isStartupLoading = true;
    m_startupLoadingPhase = "Initializing physics"s;
+#if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: when our loading message is shown (tables played one after another), it stays the loading screen: it covers the whole
+   // switch, in a layer of its own in VR (see LiveUI::RenderLoadingScreen), and shows this startup's progress and phase. The frames rendered
+   // meanwhile (UpdateStartupLoadingScreen) keep it updated. No loading page then, and the input stays discarded as before the first frames
+   m_startupLoadingPage = !m_liveUI->IsLoadingScreenShown();
+   if (m_startupLoadingPage)
+#endif
+   {
+   m_isLoading = true;
    if (!m_liveUI->m_inGameUI.IsOpened())
       m_liveUI->m_inGameUI.Open("progress/preparing"s);
+   }
    m_playfieldWnd->Show();
    m_playfieldWnd->RaiseAndFocus();
    UpdateStartupLoadingScreen(m_startupLoadingPhase);
@@ -661,6 +670,9 @@ void Player::EndStartupLoadingScreen()
       return;
    // No final loading frame: the loading page would resume the play that the session start just paused (see InGameUI::Update),
    // before the physics start. The last loading frame stays on screen until the first game frame.
+#if defined(VPX_STEAM_FRAME)
+   if (m_startupLoadingPage)
+#endif
    m_liveUI->m_inGameUI.Close(); // While m_isLoading: no play state change, no option event. The page is erased once its closing animation ends
    m_isStartupLoading = false;
    m_isLoading = false;

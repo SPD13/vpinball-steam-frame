@@ -244,6 +244,9 @@ public:
    bool m_isLoading = false; // True while the initial table content is being loaded (the loading UI is displayed instead of the game)
    bool m_isStartupLoading = false; // True while the loading UI covers the whole startup (see BeginStartupLoadingScreen), not only the texture compression
    string m_startupLoadingPhase; // Startup phase shown by the loading UI (main thread only)
+#if defined(VPX_STEAM_FRAME)
+   bool m_startupLoadingPage = true; // Steam Frame Edition: whether the startup shows upstream's loading page, or our loading message (see BeginStartupLoadingScreen)
+#endif
    float GetStartupProgress() const { return m_loadProgress->GetProgress() / 100.f; } // Overall startup progress, 0..1
 
    uint64_t m_timeUpdateTimeStamp = 0; // Timestamp in computer time that correspond to last update of game time
