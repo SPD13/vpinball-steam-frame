@@ -2279,12 +2279,14 @@ void RenderView::Render()
          // The VR UI draw list writes no depth (it is executed post-process inside the stereo
          // projection): stamp the panel's footprint into the scene depth so the color key
          // passthrough does not punch its pixels through to the environment
+         #if !defined(VPX_STEAM_FRAME) // Steam Frame Edition: our panel covers the whole view, mostly transparent (src/steamframe/vrui/Panel.cpp)
          if (r->m_vrApplyColorKey)
          {
             Vertex3Ds quad[4];
             if (g_pplayer->m_vrDevice->GetUIQuadScene(quad))
                g_pplayer->m_liveUI->RenderVRUIDepthStamp(quad, playfieldMvp);
          }
+         #endif
          // The non interactive overlay layer is world space geometry resting on the table glass:
          // it is emitted inside the scene pass so it is physically depth tested against the scene
          // (not in the VR desktop mirror view: it is part of the player's headset experience)

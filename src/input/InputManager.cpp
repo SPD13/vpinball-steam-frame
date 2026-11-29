@@ -782,7 +782,11 @@ void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_
 // scroll that pane instead of triggering their usual bindings
 bool InputManager::IsUIPointerScrollingActive() const
 {
-#ifdef ENABLE_XR
+#if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: the UI panel covers the view, so the pointer is nearly always over a scrollable pane: the axes keep their UI actions
+   // (button navigation), the thumbstick of the pointing controller scrolls in pointer navigation (LiveUI::UpdateVRPointer)
+   return false;
+#elif defined(ENABLE_XR)
    if (m_player == nullptr || m_player->m_liveUI == nullptr || !m_player->m_liveUI->IsInGameUIOpened() || m_player->m_vrDevice == nullptr || !m_player->m_vrDevice->GetUIPointer().onQuad
       || ImGui::GetCurrentContext() == nullptr)
       return false;

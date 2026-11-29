@@ -630,7 +630,7 @@ void LiveUI::NewFrame()
 // VR controller pointer: the aim pose raycast against the UI quad
 // is computed per frame by the VRDevice; it drives ImGui like a mouse, the
 // front trigger acting as the left button
-#ifdef ENABLE_XR
+#if defined(ENABLE_XR) && !defined(VPX_STEAM_FRAME) // Steam Frame Edition: UpdateVRPointer gives it to ImGui, with our pointer and button navigation (src/steamframe/vrui/Pointer.cpp)
    if (m_player->m_vrDevice != nullptr)
    {
       const VRDevice::UIPointer &pointer = m_player->m_vrDevice->GetUIPointer();
@@ -1300,11 +1300,9 @@ float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhi
    // In VR, the UI is drawn on a panel standing in the room, placed in front of the player each time the in-game UI opens (see src/steamframe/vrui/Panel.cpp)
    if (m_player->m_vrDevice && m_rd->m_nEyes == 2)
    {
+      // The panel is placed again when the menu opens, as upstream anchors its UI quad (VRDevice::SetShowUILayer, see UpdateUIPanel)
       if (m_inGameUI.IsOpened() && !m_vrInGameUIWasOpened)
-      {
-         m_player->m_vrDevice->RecenterUIPanel();
          m_player->m_vrDevice->CancelCabinetPlacement(); // Opening the menu cancels the cabinet positioning mode (src/steamframe/CabinetPlacement.cpp)
-      }
       m_vrInGameUIWasOpened = m_inGameUI.IsOpened();
       // With the in-game UI closed, the panel stays in front of the head, so that a new notification appears in the middle of the view; it then
       // stays there in the room until it disappears, the panel following the head again for the next one

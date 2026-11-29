@@ -1,6 +1,7 @@
 // license:GPLv3+
 
-// Steam Frame Edition: a VR controller is used as a pointer on the in-game UI panel (see Panel.cpp), as a mouse for ImGui.
+// Steam Frame Edition: a VR controller is used as a pointer on the in-game UI panel (see Panel.cpp), as a mouse for ImGui. Where it points
+// and its click are upstream's (VRDevice::UpdateUIPointer); pointer and button navigation, scrolling and the look of the ray are ours.
 // LiveUI members, defined here to keep the upstream file close to upstream's.
 
 #include "core/stdafx.h"
@@ -25,9 +26,13 @@ void LiveUI::UpdateVRPointer()
    ImGuiIO& io = ImGui::GetIO();
    if (m_player->m_vrDevice && m_inGameUI.IsOpened())
    {
-      float x, y, scroll;
-      bool pressed;
-      const bool pointing = m_player->m_vrDevice->GetUIPointer(x, y, pressed, scroll);
+      // Upstream's UI pointer (VRDevice::UpdateUIPointer) on our panel: the trigger of the pointing hand is kept from the game meanwhile
+      // (InputManager::IsUIPointerOwnedInput)
+      const VRDevice::UIPointer pointer = m_player->m_vrDevice->GetUIPointer();
+      const bool pointing = pointer.valid && pointer.onQuad;
+      const float x = pointer.u, y = pointer.v;
+      const bool pressed = pointing && pointer.click;
+      const float scroll = pointing ? m_player->m_vrDevice->GetUIPointerThumbstickY(pointer.hand) : 0.f;
       // ImGui's trickling input queue applies a wheel event and a position event in different frames: as the pointer moves a little every
       // frame (a held controller is never still), the position and wheel events queued each frame while the stick scrolls were applied one
       // per frame, and the queue grew as long as the scroll lasted (3 s of scrolling left the menu and its highlights moving about 1 s after
