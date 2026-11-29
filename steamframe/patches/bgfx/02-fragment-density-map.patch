@@ -465,7 +465,7 @@ index cfa7961..4827d86 100644
 +				m_currentImageLayout = VK_IMAGE_LAYOUT_FRAGMENT_DENSITY_MAP_OPTIMAL_EXT;
 +			}
  
- 			bx::free(g_allocator, bufferCopyInfo);
+ 			bx::freePtr(bufferCopyInfo);
  
 @@ -10769,12 +10894,18 @@ VK_DESTROY
  	{

@@ -1,21 +1,21 @@
 diff --git a/src/cab/out/pinone/PinOne.cpp b/src/cab/out/pinone/PinOne.cpp
-index e92c20b..a0e3351 100644
+index 4fedb04..6bb1b19 100644
 --- a/src/cab/out/pinone/PinOne.cpp
 +++ b/src/cab/out/pinone/PinOne.cpp
-@@ -217,7 +217,10 @@ void PinOne::ConnectToController()
+@@ -224,7 +224,10 @@ void PinOne::ConnectToController()
  
        hid_device* fp = m_hidDevicePath.empty() ? nullptr : hid_open_path(m_hidDevicePath.c_str());
        if (fp)
--         m_hidDevice = new PinOneHidDevice(fp, m_hidDevicePath, PinOneHidCommunication::VendorID, PinOneHidCommunication::ProductID);
+-         m_hidDevice = new PinOneHidDevice(fp, m_hidDevicePath, PinOneHidCommunication::VendorID, m_hidProductID);
 +      {
 +         hid_device_info* info = hid_get_device_info(fp);
-+         m_hidDevice = new PinOneHidDevice(fp, m_hidDevicePath, info ? info->vendor_id : PinOneHidCommunication::VendorID, info ? info->product_id : PinOneHidCommunication::ProductID);
++         m_hidDevice = new PinOneHidDevice(fp, m_hidDevicePath, info ? info->vendor_id : PinOneHidCommunication::VendorID, info ? info->product_id : m_hidProductID);
 +      }
        if (m_hidDevice == nullptr)
        {
           std::string msg = StringExtensions::Build("No PinOne HID device found for {0} {1}.", "PinOne", GetName());
 diff --git a/src/cab/out/pinone/PinOneHidCommunication.cpp b/src/cab/out/pinone/PinOneHidCommunication.cpp
-index 8b451b2..1ccca85 100644
+index c26b815..8c3ebec 100644
 --- a/src/cab/out/pinone/PinOneHidCommunication.cpp
 +++ b/src/cab/out/pinone/PinOneHidCommunication.cpp
 @@ -24,6 +24,11 @@ PinOneHidDevice::PinOneHidDevice(hid_device* fp, const std::string& path, uint16
@@ -39,23 +39,27 @@ index 8b451b2..1ccca85 100644
     buf[0] = PinOneHidCommunication::ReportId;
     std::copy(payload.begin(), payload.begin() + std::min(payload.size(), buf.size() - 1), buf.begin() + 1);
  
-@@ -121,25 +126,29 @@ std::vector<PinOneHidDevice*> PinOneHidCommunication::FindDevices()
+@@ -123,25 +128,33 @@ std::vector<PinOneHidDevice*> PinOneHidCommunication::FindDevices()
  {
     std::vector<PinOneHidDevice*> devices;
  
--   hid_device_info* devs = hid_enumerate(VendorID, ProductID);
+-   hid_device_info* devs = hid_enumerate(VendorID, 0);
 -
 -   for (hid_device_info* cur = devs; cur; cur = cur->next)
-+   const uint16_t ids[2][2] = { { VendorID, ProductID }, { XboxVendorID, XboxProductID } };
++   // The USB PinOne (any product of its 0x92xx family) and the PinOne in its Bluetooth Xbox mode, both found by their vendor collection
++   // (a real Xbox pad has none)
++   const uint16_t ids[2][2] = { { VendorID, 0 }, { XboxVendorID, XboxProductID } };
 +   for (const auto& id : ids)
     {
--      if (cur->vendor_id != VendorID || cur->product_id != ProductID)
+-      if (cur->vendor_id != VendorID || !IsPinOneProduct(cur->product_id))
 -         continue;
 +      hid_device_info* devs = hid_enumerate(id[0], id[1]);
 +
 +      for (hid_device_info* cur = devs; cur; cur = cur->next)
 +      {
-+         if (cur->vendor_id != id[0] || cur->product_id != id[1])
++         const bool isUsb = cur->vendor_id == VendorID && IsPinOneProduct(cur->product_id);
++         const bool isXbox = cur->vendor_id == XboxVendorID && cur->product_id == XboxProductID;
++         if (cur->vendor_id != id[0] || (!isUsb && !isXbox))
 +            continue;
 +
 +         if (cur->usage_page != UsagePage || cur->usage != Usage)
@@ -83,7 +87,7 @@ index 8b451b2..1ccca85 100644
  }
  
 diff --git a/src/cab/out/pinone/PinOneHidCommunication.h b/src/cab/out/pinone/PinOneHidCommunication.h
-index e397f88..2d4231a 100644
+index 74658ab..f944f94 100644
 --- a/src/cab/out/pinone/PinOneHidCommunication.h
 +++ b/src/cab/out/pinone/PinOneHidCommunication.h
 @@ -17,6 +17,7 @@ public:
@@ -94,7 +98,7 @@ index e397f88..2d4231a 100644
  
     void Close();
     bool WriteUSB(const std::vector<uint8_t>& payload);
-@@ -40,6 +41,9 @@ public:
+@@ -41,6 +42,9 @@ public:
     static const uint16_t Usage = 0x01;
     static const uint8_t ReportId = 6;
     static const int ReportSize = 64;
@@ -102,5 +106,5 @@ index e397f88..2d4231a 100644
 +   static const uint16_t XboxProductID = 0x0B13;
 +   static const int XboxReportSize = 10;
  
-    static PinOneHidDevice* FindDevice();
-    static std::vector<PinOneHidDevice*> FindDevices();
+    static bool IsPinOneProduct(uint16_t productID);
+ 
