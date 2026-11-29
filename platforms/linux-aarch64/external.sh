@@ -140,7 +140,7 @@ fi
 # build bgfx
 #
 
-BGFX_EXPECTED_SHA="${BGFX_CMAKE_VERSION}-${BGFX_PATCH_SHA}-001-turnip4" # Steam Frame Edition: -turnip4 for the patches of steamframe/patches/bgfx
+BGFX_EXPECTED_SHA="${BGFX_CMAKE_VERSION}-${BGFX_PATCH_SHA}-001-turnip5" # Steam Frame Edition: -turnip5 for the patches of steamframe/patches/bgfx
 BGFX_FOUND_SHA="$([ -f bgfx/cache.txt ] && cat bgfx/cache.txt || echo "")"
 
 if [ "${BGFX_EXPECTED_SHA}" != "${BGFX_FOUND_SHA}" ]; then
@@ -456,7 +456,7 @@ fi
 # build libdof
 #
 
-LIBDOF_EXPECTED_SHA="${LIBDOF_SHA}-pinonexbox1" # Steam Frame Edition: -pinonexbox1 for the patches of steamframe/patches/libdof
+LIBDOF_EXPECTED_SHA="${LIBDOF_SHA}-pinonexbox2" # Steam Frame Edition: -pinonexbox2 for the patches of steamframe/patches/libdof
 LIBDOF_FOUND_SHA="$([ -f libdof/cache.txt ] && cat libdof/cache.txt || echo "")"
 
 if [ "${LIBDOF_EXPECTED_SHA}" != "${LIBDOF_FOUND_SHA}" ]; then
