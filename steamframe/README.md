@@ -194,6 +194,18 @@ upstream (528 commits). What changed in the fork with it:
 
 ### Notes for the next sync
 
+- **Sync of 2026-11-28** (upstream aa9cd017b): upstream rebuilt its in-game UI around renderers (`InGameUIRenderer`, cc9634716 and after)
+  and removed `InGameUIPage::Render`, which the fork's pages and VR UI draw with. The fork keeps that view as a renderer of its own
+  (`src/steamframe/vrui/ClassicPage.cpp`, `ClassicRenderer`, chosen by `InGameUIRenderer::Create` under `VPX_STEAM_FRAME`), with
+  upstream's panes placed as its legacy layout does; upstream's desktop renderer, its VR UI quad and pointer (`VRDevice::UpdateUIPointer`,
+  `LiveUI::RenderUIVR`, `RenderOverlayVR`), its frontend (the default command, now `LauncherCommand` here) and its startup wizard are not
+  used on the fork's builds. Moving the fork onto upstream's renderer is a project of its own. Also: `PlayerVR/ResFactor`, removed
+  upstream (5995c011d), is kept by the fork (owner's choice); the UI actions keep the fork's names (`UIUp` = Next Item...), upstream's
+  are `UIPrev`/`UINext`/`UIDecrease`/`UIIncrease`; video decoding moved to the host (`src/media/MediaPlayer.cpp`, bc03310cc), with the
+  fork's hardware decoding (`MEDIA_OPEN_HARDWARE_DECODING`, `MediaAPI::UnblockHardwareDecoder`); `msec()`/`usec()` were removed upstream
+  (SDL ticks). Not checked yet: upstream's controller layouts (`DeviceLayouts`, 911c99833) beside the fork's, and its startup loading
+  screen (`Player::BeginStartupLoadingScreen`, whole startup) with the fork's loading message in VR.
+
 - Upstream moved to 10.9.0 (2026-11-19), whose settings folder is `VPinballX/10.9`, filled at the first start with a copy of the older one.
   The fork moved with it (sync of 2026-11-20), but **moves** the previous folder instead of copying it (`FileLocator::SetupPrefPath`,
   `VPX_STEAM_FRAME`): instant, no second copy of the texture caches, nothing half-filled if the game is closed during the copy; upstream's
