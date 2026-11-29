@@ -118,7 +118,7 @@ The workspace folder holds, side by side:
 
 The fork patches three dependencies that upstream downloads and builds in `platforms/*/external.sh`: bgfx, libspatialaudio and
 libpinmame (table above). Each block applies the `*.patch` of its folder in `steamframe/patches/` after the download, and its cache key
-carries a tag (`-turnip4`, `-rotfix1`, `-memmap2`) so that existing dependency builds rebuild. At each sync:
+carries a tag (`-turnip5`, `-rotfix1`, `-memmap2`) so that existing dependency builds rebuild. At each sync:
 
 - **Upstream changed the block** (a conflict on the `Steam Frame Edition` lines): keep upstream's new lines and put our two lines back
   (the patch loop after the `cd` into the source, the tag at the end of the `*_EXPECTED_SHA`).
