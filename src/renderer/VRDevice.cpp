@@ -2882,6 +2882,16 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
    if (!m_showUILayer || m_viewSpace == XR_NULL_HANDLE || m_referenceSpace == XR_NULL_HANDLE)
       return;
 
+#if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: the quad is our UI panel, placed by UpdateUIPanel (src/steamframe/vrui/Panel.cpp): as wide as the view, in the table's
+   // forward direction, at the menu distance (it consumes m_uiLayerReanchor). Its size replaces upstream's constants for the rest of the function
+   // (static, as upstream's lambdas below use them without capture; render thread only)
+   XrPosef quadPose;
+   static float kUILayerWidth, kUILayerHeight;
+   m_uiLayerPoseValid = GetUIPanelPose(quadPose, kUILayerWidth, kUILayerHeight);
+   if (!m_uiLayerPoseValid)
+      return;
+#else
    // Resolve where the quad would be if it followed the head yaw only: bottom edge in front of and below the viewer,
    // upright with its horizontal edges parallel to the ground, without following the view pitch or roll.
    const auto locateHeadLockedQuadPose = [this, predictedDisplayTime](XrPosef& pose)
@@ -2962,6 +2972,7 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
    {
       return;
    }
+#endif
 
    // Quad frame in reference space (meters)
    const bx::Quaternion quadRot { quadPose.orientation.x, quadPose.orientation.y, quadPose.orientation.z, quadPose.orientation.w };
@@ -3066,6 +3077,17 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
          return true;
       };
       bool click = false;
+#if defined(VPX_STEAM_FRAME)
+      // Steam Frame Edition: the analog trigger first, pressed before the end of its travel (the trigger click of the Steam Frame controllers is
+      // only reported at the bottom of it), released below 40%
+      const XrAction valueAction = m_xrInputHandler->GetAction(handPath + "trigger/value");
+      const XrActionStateGetInfo getInfo { XR_TYPE_ACTION_STATE_GET_INFO, nullptr, valueAction };
+      XrActionStateFloat state { XR_TYPE_ACTION_STATE_FLOAT };
+      if (valueAction != XR_NULL_HANDLE && xrGetActionStateFloat(m_session, &getInfo, &state) == XR_SUCCESS && state.isActive)
+         click = state.currentState > (m_uiPointerTriggerDown ? 0.4f : 0.7f);
+      else if (!getBool("trigger/click", click))
+         getBool("select/click", click);
+#else
       if (!getBool("trigger/click", click))
       {
          const XrAction valueAction = m_xrInputHandler->GetAction(handPath + "trigger/value");
@@ -3076,6 +3098,7 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
          else
             getBool("select/click", click);
       }
+#endif
       pointer.click = click;
    }
    m_uiPointerTriggerDown = pointer.click;
@@ -3193,7 +3216,7 @@ void VRDevice::RenderFrame(RenderDevice* rd, const std::function<void(RenderTarg
       if (rendered)
       {
 #if defined(VPX_STEAM_FRAME)
-         UpdateUIPanel(views, renderLayerInfo.predictedDisplayTime); // Steam Frame Edition: UI panel and pointer (src/steamframe/vrui/Panel.cpp)
+         UpdateUIPanel(views, renderLayerInfo.predictedDisplayTime); // Steam Frame Edition: UI panel, which upstream's UI pointer points at (src/steamframe/vrui/Panel.cpp)
 #endif
          if (m_controllerModelsDirty || (m_controllerModelsRetryTime > 0. && static_cast<double>((SDL_GetTicksNS() / 1000)) * 1e-6 > m_controllerModelsRetryTime))
             UpdateControllerModels();
@@ -3368,9 +3391,7 @@ void VRDevice::RenderFrame(RenderDevice* rd, const std::function<void(RenderTarg
          }
 
          // Controller pointer raycast against the view-locked UI quad layer (for LiveUI mouse emulation)
-         #ifndef VPX_STEAM_FRAME // Steam Frame Edition: the UI panel and its pointer are ours (see UpdateUIPanel): upstream's UI quad and pointer stay off
          UpdateUIPointer(renderLayerInfo.predictedDisplayTime, vpuToWorldScale);
-         #endif
 
          // Feed the head tracked pose to the spatial audio listener (in table space, VPU),
          // only when the located views carry a valid pose (tracking loss would feed garbage)

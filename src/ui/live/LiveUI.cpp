@@ -647,7 +647,7 @@ void LiveUI::NewFrame()
 // VR controller pointer: the aim pose raycast against the UI quad
 // is computed per frame by the VRDevice; it drives ImGui like a mouse, the
 // front trigger acting as the left button
-#ifdef ENABLE_XR
+#if defined(ENABLE_XR) && !defined(VPX_STEAM_FRAME) // Steam Frame Edition: UpdateVRPointer gives it to ImGui, with our pointer and button navigation (src/steamframe/vrui/Pointer.cpp)
    if (m_player->m_vrDevice != nullptr)
    {
       const VRDevice::UIPointer &pointer = m_player->m_vrDevice->GetUIPointer();
