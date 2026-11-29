@@ -14,15 +14,15 @@ Work done from 2026-11-16 to 2026-11-19 with the owner's PinOne (a PinOne Mini, 
 
 | Part | What it does | Where | State (2026-11-19) |
 |---|---|---|---|
-| Bluetooth pairing | Fixes the pairing with Linux hosts (NimBLE bug) | Firmware `fix/ble-client-features` | Works on the Frame; [philipellisis/PinOne#9](https://github.com/philipellisis/PinOne/pull/9) open |
+| Bluetooth pairing | Fixes the pairing with Linux hosts (NimBLE bug) | Firmware `fix/ble-client-features` | Works on the Frame; [philipellisis/PinOne#9](https://github.com/philipellisis/PinOne/pull/9) merged, in firmware 3.4.0 (2026-11-25) |
 | Steam Input | VPX reads the pads Steam takes over | `src/steamframe/SteamInputGamepads.*` | Fork master, tested |
 | Mapping | *Set PinOne Mini mapping and DOF Config* in the controller's page; layout pop-ups in the lobby only, a PinOne's proposing the PinOne Mini mapping | `src/steamframe/ControllerLayouts.*`, `src/steamframe/PinOneLayoutPopup.*` | Fork master; pop-ups not tested yet |
 | Vibrations | Only the controller that pressed Start vibrates | `src/steamframe/Vibrations.*` | Fork master, tested |
 | DOF over Bluetooth | A DOF channel in the Xbox mode, libdof finds it | Firmware `feature/ble-xbox-dof`, `steamframe/patches/libdof` | Fork master, tested on the Frame |
 | DOF configuration | Upload of the DOF Config Tool's zip, backups, a shipped PinOne Mini configuration | `TableLibrary::ImportDofConfig`, `Backup.cpp`, `src/steamframe/DofSetup.*`, `assets/dof/pinone-mini` | Fork master, tested |
 | DOF or vibrations | A PinOne follows the table's DOF, or the vibrations on tables DOF doesn't know | `Vibrations.*`, `plugins/dof/DOFPlugin.cpp` | Fork master, tested |
-| Identity | Tells a PinOne in Xbox mode from a real Xbox pad, lists it as *PinOne (XBox)* | Firmware `feature/ble-xbox-identity`, `src/steamframe/PinOneDevices.*` | Fork master; checked on the Frame (2026-11-19); firmware in [#11](https://github.com/philipellisis/PinOne/pull/11) |
-| Plunger over Bluetooth | Sends the USB axis value (rest at 0, quick release), and a first report when the host subscribes | Firmware `fix/ble-plunger-rest` | Flashed, rest checked on the Frame, [philipellisis/PinOne#10](https://github.com/philipellisis/PinOne/pull/10) open |
+| Identity | Tells a PinOne in Xbox mode from a real Xbox pad, lists it as *PinOne (XBox)* | Firmware `feature/ble-xbox-identity`, `src/steamframe/PinOneDevices.*` | Fork master; checked on the Frame (2026-11-19); firmware in [#11](https://github.com/philipellisis/PinOne/pull/11), merged, in firmware 3.4.0 (2026-11-25) |
+| Plunger over Bluetooth | Sends the USB axis value (rest at 0, quick release), and a first report when the host subscribes | Firmware `fix/ble-plunger-rest` | Flashed, rest checked on the Frame, [philipellisis/PinOne#10](https://github.com/philipellisis/PinOne/pull/10) merged, in firmware 3.4.0 (2026-11-25) |
 | Nudge strength | The PinOne layout sets its nudge at 200 %; options to go further | `src/steamframe/ControllerLayouts.cpp`, section 10.5 | Fork master, played on the Frame (Addams Family, 2026-11-19) |
 | Nudge speed | Not sent in Xbox mode; a vendor report like DOF is the path if needed | Section 10.3, 10.4 | Owner's decision, not implemented |
 
@@ -64,7 +64,7 @@ and Steam showed the PinOne flipping between connected and disconnected.
 **Result.** Paired from the Steam UI on the Frame (2026-11-17): the write succeeds, the report map is read, the kernel creates the
 Xbox gamepad and its hidraw node, and it reconnects with its stored key after a power cycle. The workaround is harmless once NimBLE
 is fixed. Branch `fix/ble-client-features` (commit `4b602e9`), published as
-[philipellisis/PinOne#9](https://github.com/philipellisis/PinOne/pull/9) (open).
+[philipellisis/PinOne#9](https://github.com/philipellisis/PinOne/pull/9), merged on 2026-11-25 and released in firmware 3.4.0.
 
 Known side issue: after the configuration tool's *Clear bonds*, the PinOne stopped advertising until restarted (cause not found).
 
@@ -530,10 +530,10 @@ Branches in `vp_vr/PinOne` (clone of upstream `main` `2256f78`; the owner's fork
 
 | Change | Upstream | State |
 |---|---|---|
-| Pairing fix | philipellisis/PinOne | [#9](https://github.com/philipellisis/PinOne/pull/9) open |
-| Bluetooth DOF channel, identity report | philipellisis/PinOne | [#11](https://github.com/philipellisis/PinOne/pull/11) open (2026-11-19, branch `feature/ble-xbox-dof-identity` from `main`, independent of #9) |
-| Bluetooth plunger as USB, first report on subscribe | philipellisis/PinOne | [#10](https://github.com/philipellisis/PinOne/pull/10) open (2026-11-19, independent of #9) |
-| libdof: PinOne in Xbox mode | vpinball/libdof (and the C# DirectOutput side) | Fork patch only, PR not drafted |
+| Pairing fix | philipellisis/PinOne | [#9](https://github.com/philipellisis/PinOne/pull/9) merged 2026-11-25, in firmware 3.4.0 |
+| Bluetooth DOF channel, identity report | philipellisis/PinOne | [#11](https://github.com/philipellisis/PinOne/pull/11) merged 2026-11-25, in firmware 3.4.0 (opened 2026-11-19, branch `feature/ble-xbox-dof-identity` from `main`) |
+| Bluetooth plunger as USB, first report on subscribe | philipellisis/PinOne | [#10](https://github.com/philipellisis/PinOne/pull/10) merged 2026-11-25, in firmware 3.4.0 (opened 2026-11-19) |
+| libdof: PinOne in Xbox mode | vpinball/libdof (and the C# DirectOutput side) | Draft [vpinball/libdof#82](https://github.com/vpinball/libdof/pull/82) open (2026-11-25); fork patch until a libdof pin has it |
 | DOF plugin's `GetTableConfig`/`OnTableConfigChanged` messages | vpinball/vpinball | Candidate, generic |
 | Everything else (`src/steamframe/*`, the controller page) | | Fork only |
 

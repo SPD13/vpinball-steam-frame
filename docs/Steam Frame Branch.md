@@ -886,7 +886,7 @@ drives the PinOne Ultra over USB: hidapi, `39F5:9208`, vendor collection usage p
 `[0, 200+bank, v0..v6]` (63 outputs). Over Bluetooth in its Xbox mode the PinOne only took the Xbox rumble report, and libdof had no
 Bluetooth path.
 
-- **PinOne firmware** (branch `feature/ble-xbox-dof` of `vp_vr/PinOne`, on top of PR philipellisis/PinOne#9, not yet published): the
+- **PinOne firmware** (branch `feature/ble-xbox-dof` of `vp_vr/PinOne`, on top of PR philipellisis/PinOne#9; merged as philipellisis/PinOne#11, in firmware 3.4.0): the
   Xbox report map gets a second top-level collection after the stock one, with the USB channel's usage page, usage and report ID (6),
   as a 9-byte output report written without response, taking the USB frames. A real Xbox pad has no such collection. Bluetooth frames
   (this report, and the combined profile's feature report 3, converted) are queued from the NimBLE host task and applied by
