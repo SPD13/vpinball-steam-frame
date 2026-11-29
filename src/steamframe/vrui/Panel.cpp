@@ -1,7 +1,9 @@
 // license:GPLv3+
 
 // Steam Frame Edition: the in-game UI is displayed on a panel standing in the room, pointed at with the aim ray of a controller.
-// VRDevice members, defined here to keep the upstream file close to upstream's.
+// VRDevice members, defined here to keep the upstream file close to upstream's. The panel is placed here (our layout: as wide as the view, in
+// the table's forward direction, at the menu distance) and drawn by LiveUI with the scene; upstream's UI pointer (VRDevice::UpdateUIPointer)
+// points at it: ray cast of the aim poses, trigger click, and the trigger of the pointing hand kept from the game (InputManager).
 
 #include "core/stdafx.h"
 #include "renderer/VRDevice.h"
@@ -34,12 +36,16 @@ inline static void XrPosef_ToMatrix3D(Matrix3D* result, const XrPosef* pose)
 }
 
 // The UI is displayed on a vertical panel standing in the room (the reference space, in meters), placed in front of the head, facing the
-// table's forward direction, when it is first displayed. Pointing at it is intersecting the aim ray of a controller with that panel.
+// table's forward direction, when it is first displayed. Upstream's UI pointer then intersects the aim ray of a controller with it.
 void VRDevice::UpdateUIPanel(const std::vector<XrView>& views, XrTime time)
 {
-   m_uiPointerValid = false;
+   (void)time;
    if (views.size() < 2)
       return;
+
+   // Upstream anchors its UI quad in front of the head each time the UI becomes interactive (SetShowUILayer): ours is placed again then
+   if (m_uiLayerInteractive && m_uiLayerReanchor.exchange(false))
+      m_uiPanelPlaced = false;
 
    const auto rotate = [](const XrQuaternionf& q, const vec3& v)
    {
@@ -98,63 +104,68 @@ void VRDevice::UpdateUIPanel(const std::vector<XrView>& views, XrTime time)
       proj.SetPerspectiveFovRH(views[eye].fov.angleLeft, views[eye].fov.angleRight, views[eye].fov.angleDown, views[eye].fov.angleUp, 0.05f, 100.f);
       m_uiPanelViewProj[eye] = view * proj;
    }
+}
 
-   if (m_xrInputHandler == nullptr)
-      return;
-
-   // Right hand first, left hand if the right one is not tracked or does not point at the UI
-   const vec3 normal = CrossProduct(m_uiPanelRight, m_uiPanelDown);
-   struct Hand { XrSpace space; const char* trigger; const char* thumbstickY; };
-   for (const auto& [space, trigger, thumbstickY] : { Hand { m_rightAimSpace, "/user/hand/right/input/trigger/value", "/user/hand/right/input/thumbstick/y" },
-                                                      Hand { m_leftAimSpace, "/user/hand/left/input/trigger/value", "/user/hand/left/input/thumbstick/y" } })
+// The panel as upstream's UI quad: its center, X along its width, Y up, Z its normal towards the viewer (rotation from these axes)
+bool VRDevice::GetUIPanelPose(XrPosef& pose, float& width, float& height) const
+{
+   if (!m_uiPanelPlaced)
+      return false;
+   width = m_uiPanelRight.Length();
+   height = m_uiPanelDown.Length();
+   if (width <= 0.f || height <= 0.f)
+      return false;
+   const vec3 x = m_uiPanelRight * (1.f / width), y = m_uiPanelDown * (-1.f / height), z = CrossProduct(x, y);
+   const vec3 center = m_uiPanelOrigin + m_uiPanelRight * 0.5f + m_uiPanelDown * 0.5f;
+   pose.position = { center.x, center.y, center.z };
+   // Rotation matrix (columns x, y, z) to quaternion
+   const float trace = x.x + y.y + z.z;
+   XrQuaternionf& q = pose.orientation;
+   if (trace > 0.f)
    {
-      XrSpaceLocation location { XR_TYPE_SPACE_LOCATION };
-      if (space == XR_NULL_HANDLE || xrLocateSpace(space, m_referenceSpace, time, &location) != XR_SUCCESS)
-         continue;
-      if ((location.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) == 0 || (location.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) == 0)
-         continue;
-      const vec3 origin(location.pose.position.x, location.pose.position.y, location.pose.position.z);
-      const vec3 direction = rotate(location.pose.orientation, vec3(0.f, 0.f, -1.f));
-      const float denom = direction.Dot(normal);
-      if (fabsf(denom) < 1e-6f)
-         continue;
-      const float t = (m_uiPanelOrigin - origin).Dot(normal) / denom;
-      if (t <= 0.f)
-         continue;
-      const vec3 onPanel = origin + direction * t - m_uiPanelOrigin;
-      const float x = onPanel.Dot(m_uiPanelRight) / m_uiPanelRight.LengthSquared();
-      const float y = onPanel.Dot(m_uiPanelDown) / m_uiPanelDown.LengthSquared();
-      if (x < 0.f || x > 1.f || y < 0.f || y > 1.f)
-         continue;
-
-      m_uiPointerValid = true;
-      m_uiPointerX = x;
-      m_uiPointerY = y;
-      m_uiPointerRayStart = origin;
-      m_uiPointerRayEnd = origin + direction * t;
-      m_uiPointerScroll = m_xrInputHandler->GetFloatState(thumbstickY);
-      // Hysteresis, as this is an analog trigger
-      const float triggerValue = m_xrInputHandler->GetFloatState(trigger);
-      m_uiPointerPressed = m_uiPointerPressed ? (triggerValue > 0.4f) : (triggerValue > 0.7f);
-      return;
+      const float s = 0.5f / sqrtf(trace + 1.f);
+      q = { (y.z - z.y) * s, (z.x - x.z) * s, (x.y - y.x) * s, 0.25f / s };
    }
-   m_uiPointerPressed = false;
-   m_uiPointerScroll = 0.f;
+   else if (x.x > y.y && x.x > z.z)
+   {
+      const float s = 2.f * sqrtf(1.f + x.x - y.y - z.z);
+      q = { 0.25f * s, (y.x + x.y) / s, (z.x + x.z) / s, (y.z - z.y) / s };
+   }
+   else if (y.y > z.z)
+   {
+      const float s = 2.f * sqrtf(1.f + y.y - x.x - z.z);
+      q = { (y.x + x.y) / s, 0.25f * s, (z.y + y.z) / s, (z.x - x.z) / s };
+   }
+   else
+   {
+      const float s = 2.f * sqrtf(1.f + z.z - x.x - y.y);
+      q = { (z.x + x.z) / s, (z.y + y.z) / s, 0.25f * s, (x.y - y.x) / s };
+   }
+   return true;
+}
+
+float VRDevice::GetUIPointerThumbstickY(int hand) const
+{
+   if (m_xrInputHandler == nullptr || hand < 0 || hand > 1)
+      return 0.f;
+   return m_xrInputHandler->GetFloatState(hand == 0 ? "/user/hand/right/input/thumbstick/y" : "/user/hand/left/input/thumbstick/y");
 }
 
 bool VRDevice::GetUIPointerRayTransforms(Matrix3D (&quadToClip)[2]) const
 {
-   if (!m_uiPointerValid)
+   const UIPointer pointer = GetUIPointer();
+   if (!pointer.valid || !pointer.onQuad)
       return false;
    // A flat ribbon from the controller to the pointed position, turned towards the head so that it is seen from its wide side
    constexpr float thickness = 0.006f; // meters, faded to the edges (Pointer.cpp)
-   const vec3 along = m_uiPointerRayEnd - m_uiPointerRayStart;
-   vec3 across = CrossProduct(along, m_uiHeadPos - m_uiPointerRayStart);
+   const vec3 rayStart(pointer.origin[0], pointer.origin[1], pointer.origin[2]);
+   const vec3 along = vec3(pointer.hit[0], pointer.hit[1], pointer.hit[2]) - rayStart;
+   vec3 across = CrossProduct(along, m_uiHeadPos - rayStart);
    if (across.LengthSquared() < 1e-10f)
       return false;
    across.Normalize();
    across = across * thickness;
-   const vec3 start = m_uiPointerRayStart - across * 0.5f;
+   const vec3 start = rayStart - across * 0.5f;
    const Matrix3D quadToWorld(
       along.x, along.y, along.z, 0.f,
       across.x, across.y, across.z, 0.f,
