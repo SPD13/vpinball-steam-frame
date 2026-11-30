@@ -460,7 +460,7 @@ fi
 
 LIBDOF_EXPECTED_SHA="${LIBDOF_SHA}"
 LIBDOF_FOUND_SHA="$([ -f libdof/cache.txt ] && cat libdof/cache.txt || echo "")"
-LIBDOF_EXPECTED_SHA="${LIBDOF_EXPECTED_SHA}-pinonexbox1" # Steam Frame Edition: -pinonexbox1 for the patches of steamframe/patches/libdof
+LIBDOF_EXPECTED_SHA="${LIBDOF_EXPECTED_SHA}-pinonexbox3" # Steam Frame Edition: -pinonexbox3 for the patches of steamframe/patches/libdof
 
 if [ "${LIBDOF_EXPECTED_SHA}" != "${LIBDOF_FOUND_SHA}" ]; then
    echo "Building libdof. Expected: ${LIBDOF_EXPECTED_SHA}, Found: ${LIBDOF_FOUND_SHA}"
