@@ -2,10 +2,7 @@
 
 #include "core/stdafx.h"
 #include "CompositorTiming.h"
-
-#if defined(__linux__)
-#include <dlfcn.h>
-#endif
+#include "OpenVRInProcess.h"
 
 namespace VPX
 {
@@ -44,10 +41,7 @@ namespace
    #pragma pack(pop)
    static_assert(sizeof(FrameTiming) == 188, "Compositor_FrameTiming of IVRCompositor_029");
 
-   constexpr int kApplicationBackground = 3; // EVRApplicationType VRApplication_Background: no scene, does not start SteamVR
    constexpr size_t kGetFrameTimingsSlot = 11; // Index of GetFrameTimings in VR_IVRCompositor_FnTable (IVRCompositor_029)
-   typedef intptr_t (*InitInternal2Fn)(int* error, int applicationType, const char* startupInfo);
-   typedef void* (*GetGenericInterfaceFn)(const char* version, int* error);
    typedef uint32_t (*GetFrameTimingsFn)(FrameTiming* timing, uint32_t frames);
 }
 #endif
@@ -60,38 +54,11 @@ CompositorTiming& CompositorTiming::Get()
 
 bool CompositorTiming::Connect()
 {
-#if defined(__linux__)
    m_tried = true;
-   // SteamVR's own copy first (the Steam Frame), then the library path
-   for (const char* name : { "/opt/steamvr/bin/linuxarm64/libopenvr_api.so", "libopenvr_api.so" })
-      if ((m_library = dlopen(name, RTLD_NOW | RTLD_LOCAL)) != nullptr)
-         break;
-   if (m_library == nullptr)
-   {
-      PLOGI << "Compositor frame timing: no OpenVR library (" << dlerror() << ')';
-      return false;
-   }
-   const auto init = reinterpret_cast<InitInternal2Fn>(dlsym(m_library, "VR_InitInternal2"));
-   const auto getInterface = reinterpret_cast<GetGenericInterfaceFn>(dlsym(m_library, "VR_GetGenericInterface"));
-   int error = 0;
-   if (init == nullptr || getInterface == nullptr || (init(&error, kApplicationBackground, nullptr), error != 0))
-   {
-      PLOGI << "Compositor frame timing: OpenVR not available (error " << error << ')';
-      return false;
-   }
-   void* const table = getInterface("FnTable:IVRCompositor_029", &error);
-   if (table == nullptr || error != 0)
-   {
-      PLOGI << "Compositor frame timing: no IVRCompositor_029 (error " << error << ')';
-      return false;
-   }
-   m_compositor = table;
-   PLOGI << "Compositor frame timing: connected to SteamVR";
-   return true;
-#else
-   m_tried = true;
-   return false;
-#endif
+   m_compositor = OpenVRInProcess::Get().GetInterface("FnTable:IVRCompositor_029");
+   if (m_compositor != nullptr)
+      PLOGI << "Compositor frame timing: connected to SteamVR";
+   return m_compositor != nullptr;
 }
 
 bool CompositorTiming::Poll(Frames& frames)
