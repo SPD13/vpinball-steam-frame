@@ -921,7 +921,7 @@ Bluetooth path.
   (the plugin loaded or unloaded and `Plugin.DOF.Enable` saved, as Plugins > DOF > DOF Enable), with a note that the vibrations are off
   while DOF is on, and *Set PinOne Mini mapping and DOF Config*: the PinOne layout, DOF on, and the configuration shipped in
   `assets/dof/pinone-mini` (the owner's DOF Config Tool output, 2026-11-18: PinOne = LedWiz 11, port 1 *Left Solenoid*, port 2 *Right
-  Solenoid*) copied to `<preferences>/directoutputconfig`, replacing an uploaded one; a running DOF is restarted on it.
+  Solenoid*; without the two PinCabOS rows since 2026-11-30, whose invalid `S1@3` logged `Failed: S1@3` at every table start) copied to `<preferences>/directoutputconfig`, replacing an uploaded one; a running DOF is restarted on it.
 
 Checked on the Frame (2026-11-18): libdof finds the Bluetooth PinOne and loads the table's entry (Medieval Madness, `mm` for
 `mm_109b`), SDL's hidapi reports the vendor collection and the serial (the vibration filter finds the PinOne), raw report 6 writes fire
