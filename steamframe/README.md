@@ -159,7 +159,8 @@ test: add each one found to the checklist.
   2026-11-15) and resets the room of the lobby files (3, written by vpxtool) to the playfield; `BuildLobby` puts it back (2026-11-20).
 - A table without a VR room gets the default cabinet around its playfield, legs on the floor, lockbar at the set height, displays in its
   windows: upstream merged the cabinet space into the playfield space (2026-11-20, `DefaultCabinet::m_cabinetToPlayfield`).
-- Image sharpness as before: render resolution (`ResFactor` semantics, 2026-10-18), foveated rendering and dynamic resolution.
+- Image sharpness as before: render resolution (native panel, 2160x2160 on the Frame, in the log's "Selected resolution"), foveated rendering
+  and dynamic resolution.
 - VR menu, in a table and in the lobby; the table picker (imgui updates).
 - Scores recorded after a game; sound.
 - Scores of a Bally table with a memory map on 4-bit memory (Evel Knievel, `evelknie`): the game ends and the score is recorded
@@ -197,14 +198,16 @@ upstream (528 commits). What changed in the fork with it:
 - **Sync of 2026-11-28** (upstream aa9cd017b): upstream rebuilt its in-game UI around renderers (`InGameUIRenderer`, cc9634716 and after)
   and removed `InGameUIPage::Render`, which the fork's pages and VR UI draw with. The fork keeps that view as a renderer of its own
   (`src/steamframe/vrui/ClassicPage.cpp`, `ClassicRenderer`, chosen by `InGameUIRenderer::Create` under `VPX_STEAM_FRAME`), with
-  upstream's panes placed as its legacy layout does; upstream's desktop renderer, its VR UI quad and pointer (`VRDevice::UpdateUIPointer`,
-  `LiveUI::RenderUIVR`, `RenderOverlayVR`), its frontend (the default command, now `LauncherCommand` here) and its startup wizard are not
-  used on the fork's builds. Moving the fork onto upstream's renderer is a project of its own. Also: `PlayerVR/ResFactor`, removed
-  upstream (5995c011d), is kept by the fork (owner's choice); the UI actions keep the fork's names (`UIUp` = Next Item...), upstream's
+  upstream's panes placed as its legacy layout does; upstream's desktop renderer, its VR UI quad drawing (`LiveUI::RenderUIVR`,
+  `RenderOverlayVR`), its frontend (the default command, now `LauncherCommand` here) and its startup wizard are not used on the fork's
+  builds. Since 2026-11-29 the fork uses upstream's VR pointer (`VRDevice::UpdateUIPointer`, its click, `IsUIPointerOwnedInput`) on its own
+  panel, and upstream's startup progress in its loading message (upstream's loading page stays closed while it shows). Moving the fork onto
+  upstream's renderer is a project of its own. Also: `PlayerVR/ResFactor`, removed upstream (5995c011d), is replaced by
+  `PlayerVR/RenderResolution` (2026-11-30): upstream's recommended size, or the headset panels' resolution that SteamVR reports
+  (`src/steamframe/OpenVRInProcess.cpp`), native by default on the fork's builds; the UI actions keep the fork's names (`UIUp` = Next Item...), upstream's
   are `UIPrev`/`UINext`/`UIDecrease`/`UIIncrease`; video decoding moved to the host (`src/media/MediaPlayer.cpp`, bc03310cc), with the
   fork's hardware decoding (`MEDIA_OPEN_HARDWARE_DECODING`, `MediaAPI::UnblockHardwareDecoder`); `msec()`/`usec()` were removed upstream
-  (SDL ticks). Not checked yet: upstream's controller layouts (`DeviceLayouts`, 911c99833) beside the fork's, and its startup loading
-  screen (`Player::BeginStartupLoadingScreen`, whole startup) with the fork's loading message in VR.
+  (SDL ticks). Not checked yet: upstream's controller layouts (`DeviceLayouts`, 911c99833) beside the fork's.
 
 - Upstream moved to 10.9.0 (2026-11-19), whose settings folder is `VPinballX/10.9`, filled at the first start with a copy of the older one.
   The fork moved with it (sync of 2026-11-20), but **moves** the previous folder instead of copying it (`FileLocator::SetupPrefPath`,

@@ -355,21 +355,23 @@ PropFloatDyn(PlayerVR, ControllerCabZOffset, "Cabinet Z Offset"s, "Z offset to a
 PropFloatDyn(PlayerVR, ControllerCabWidthOffset, "Cabinet Width Offset"s,
    "Width offset added to the distance between the controllers to define the lockbar width when using controller view centering (only applies when a custom lockbar width is defined)"s,
    -50.f, 50.f, 0.f);
-// Steam Frame Edition: upstream removed ResFactor (5995c011d, supersampling through the FSAA factor and a bicubic downsample); the fork keeps it:
-// the swapchains are sized with it and the dynamic resolution renders a part of them (see VRDevice::UpdateEyeResolution)
-#if defined(VPX_STEAM_FRAME_HEADSET)
-// The Steam Frame recommends 80 % of its panels (1728x1728): render at the panel's native 2160x2160 by default, the size the performance
-// panel rates against (kNativeFactor in src/steamframe/PerfPanelLayer.cpp) and the dynamic resolution climbs back to
-PropFloatUnbounded(PlayerVR, ResFactor, "ResFactor"s, ""s, 1.25f);
-#else
-PropFloatUnbounded(PlayerVR, ResFactor, "ResFactor"s, ""s, -1.f);
+// Steam Frame Edition: upstream removed ResFactor (5995c011d): the swapchains have the runtime's recommended size, supersampling goes through the
+// full scene anti-aliasing factor. The fork offers the resolution of the headset's panels instead, when SteamVR reports it: the Steam Frame
+// recommends 1728x1728 for its 2160x2160 panels, which the anti-aliasing factor does not make up for (the swapchain bounds the detail; A/B of
+// 2026-11-29, docs/Image Quality on the Steam Frame.md). See VRDevice::UpdateEyeResolution
+#if defined(VPX_STEAM_FRAME)
+PropEnum(PlayerVR, RenderResolution, "Render resolution"s,
+   "Native panel: the headset image at the resolution of its panels, when SteamVR reports it (2160x2160 on the Steam Frame), the sharpest\n"
+   "Headset recommended: the size the headset asks for (1728x1728 on the Steam Frame), lighter on the GPU and softer\n"
+   "Dynamic resolution renders below this size when a table needs it. Applies from the next table"s,
+   int, 1, "Headset recommended (Low)"s, "Native panel (High)"s);
 #endif
 PropBool(PlayerVR, OverrideLockbarWidth, "Custom Lockbar Width"s,
    "Scale the virtual cabinet so that its lockbar matches the user defined lockbar width. If disabled, the cabinet is rendered at its native (table defined) size."s, true);
 PropBool(PlayerVR, OverrideLockbarHeight, "Custom Lockbar Height"s,
    "Position the virtual cabinet so that its lockbar matches the user defined lockbar height. If disabled, the cabinet stands at its native (table defined) height."s, true);
 // Dynamic resolution: the render scale follows the GPU time of the frames reported by the runtime (XR_META_performance_metrics), between the
-// headset's recommended size and the size chosen with ResFactor, so heavy tables keep their frame rate instead of judder on head movements and
+// headset image's size (Render resolution) and its minimum scale, so heavy tables keep their frame rate instead of judder on head movements and
 // light tables keep the full sharpness (see VRDevice::UpdateDynamicResolution). On by default in the builds of the fork (Medium performance profile, see
 // PerfProfilePage in src/steamframe/vrui/Screens.cpp), inert where the runtime lacks the counters. The same settings steer it outside VR in the
 // builds of the fork (Target and MinScale, from bgfx's GPU time, see src/steamframe/DesktopDynamicResolution.cpp).
