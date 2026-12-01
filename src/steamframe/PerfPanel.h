@@ -65,7 +65,7 @@ public:
       int periods = 1; // Display periods since the previous frame (more than 1 when frames missed their display)
       float gpuMs = -1.f; // GPU time of the application for a frame reported by the runtime (< 0 when not available)
       float scale = 1.f; // Render scale of the frame (dynamic resolution), of the swapchain size
-      int eyeWidth = 0, eyeHeight = 0; // Swapchain size (the table's ResFactor)
+      int eyeWidth = 0, eyeHeight = 0; // Swapchain size (the table's Render resolution)
       int nativeWidth = 0, nativeHeight = 0; // Native resolution of the headset
       float minScale = 1.f; // Floor of the dynamic resolution
       float budgetMs = 0.f; // Frame period of the display

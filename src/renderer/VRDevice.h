@@ -396,12 +396,18 @@ public:
    float GetDynamicRenderScale() const { return m_tableCaptureView != TableCaptureView::None ? 1.f : m_dynamicRenderScale.load(); }
    // One line for the settings page: "not supported", "off", or the current size, scale, GPU time and budget
    string GetDynamicResolutionStatus() const;
-   // Rendering resolution, as a factor of the runtime's recommended size (Settings PlayerVR/ResFactor, 1 when not set). The swapchains are
-   // created with the session, so a change is used by the next table played
-   float GetResolutionFactor() const { return m_resolutionFactor; }
-   void SetResolutionFactor(float factor) { m_resolutionFactor = factor; }
+   #if defined(VPX_STEAM_FRAME)
+   // Size of the eye images (Settings PlayerVR/RenderResolution): the runtime's recommended size, or the resolution of the headset's panels when
+   // SteamVR reports it (see UpdateEyeResolution). The swapchains are created with the session, so a change is used by the next table played
+   static constexpr int RenderResolutionRecommended = 0, RenderResolutionNative = 1;
+   int GetRenderResolution() const { return m_renderResolution; }
+   void SetRenderResolution(int renderResolution) { m_renderResolution = renderResolution; }
+   // Resolution of an eye on the headset's panels (0 when not reported)
+   unsigned int GetPanelEyeWidth() const { return m_panelEyeWidth; }
+   unsigned int GetPanelEyeHeight() const { return m_panelEyeHeight; }
    // One line for the settings page: the size of the current table and, when it differs, the size the next table will use
    string GetResolutionStatus() const;
+   #endif
    bool IsOpenXRReady() const { return m_xrInstance != XR_NULL_HANDLE; }
    void SetupHMD();
    bool IsOpenXRHMDReady() const { return m_systemID != XR_NULL_SYSTEM_ID; }
@@ -626,8 +632,12 @@ private:
    void EndSession();
    void DrainEvents();
    void UpdateEyeResolution(const Settings& settings);
-   bool ComputeEyeResolution(float factor, unsigned int& width, unsigned int& height) const; // False when over the runtime's limits (then the recommended size)
-   float m_resolutionFactor = 1.f;
+   #if defined(VPX_STEAM_FRAME)
+   bool ComputeEyeResolution(int renderResolution, unsigned int& width, unsigned int& height) const; // False when the native size is asked and not available (then the recommended size)
+   int m_renderResolution = RenderResolutionRecommended;
+   bool m_panelEyeSizeQueried = false;
+   unsigned int m_panelEyeWidth = 0, m_panelEyeHeight = 0;
+   #endif
 
    std::vector<XrViewConfigurationType> m_applicationViewConfigurations = { XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_MONO };
    std::vector<XrViewConfigurationType> m_viewConfigurations;
@@ -790,7 +800,7 @@ private:
    // and the runtime is told which part of the swapchain image was drawn, so the resolution follows the cost of the table without a restart.
    // The render thread adjusts the scale every frame from the application's GPU time reported by the runtime (XR_META_performance_metrics)
    // against the target fraction of the frame period: down at once when the frame is over it, up slowly when it is well under; between
-   // the runtime's recommended size and the size of the swapchain (the table's ResFactor)
+   // the minimum scale and the size of the swapchain (the table's Render resolution)
    std::atomic<bool> m_dynamicResolution = false; // Set by the settings page while the render thread reads it
    std::atomic<float> m_dynamicResolutionTarget = 0.85f; // GPU time target, as a fraction of the frame period (Settings PlayerVR/DynamicResolutionTarget)
    std::atomic<int> m_dynamicResolutionSensitivity = 1; // Settings PlayerVR/DynamicResolutionSensitivity: how many readings over the frame period lower the scale at once (see UpdateDynamicResolution)
