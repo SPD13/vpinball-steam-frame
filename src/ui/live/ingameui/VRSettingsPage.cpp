@@ -255,38 +255,24 @@ void VRSettingsPage::BuildPage()
          ImGui::TextUnformatted(("Anti-aliasing: " + m_player->m_vrDevice->GetFoveatedAntialiasingStatus()).c_str());
       }));
 
-   // Rendering resolution (PlayerVR/ResFactor, a factor of the headset's recommended size, unset meaning 100 %, 125 % on the Steam Frame:
-   // its native panel). The swapchains are created with the session, so a change is used by the next table played; the status line shows
-   // the current size and the next one
-#if defined(VPX_STEAM_FRAME_HEADSET)
-   constexpr float defaultResFactor = 1.25f;
-#else
-   constexpr float defaultResFactor = 1.f;
-#endif
-   AddItem(std::make_unique<InGameUIItem>(
-      VPX::Properties::FloatPropertyDef(""s, ""s, "Render resolution"s,
-         "Rendering resolution of each eye, relative to the size recommended by the headset. Higher is sharper and costs more GPU time; dynamic resolution, when on, lowers it as needed.\nOnce saved, used by the next table played"s,
-         false, 0.5f, 2.f, 0.05f, defaultResFactor),
-      100.f, "%4.0f %%"s, //
-      [this]() { return m_player->m_vrDevice->GetResolutionFactor(); }, // Live
-      [](const Settings& settings)
+#if defined(VPX_STEAM_FRAME)
+   // Rendering resolution (PlayerVR/RenderResolution): the headset's panels, or the size it recommends. The swapchains are created with the
+   // session, so a change is used by the next table played; the status line shows the current size, the recommended and panel sizes, and the next size
+   AddItem(std::make_unique<InGameUIItem>( //
+      Settings::m_propPlayerVR_RenderResolution, //
+      [this]() { return m_player->m_vrDevice->GetRenderResolution(); }, // Live
+      [this](int, int v)
       {
-         const float resFactor = settings.GetPlayerVR_ResFactor();
-         return (resFactor <= 0.1f || resFactor > 10.f) ? 1.f : resFactor;
-      }, // Stored
-      [this](float, float v)
-      {
-         m_player->m_vrDevice->SetResolutionFactor(v);
+         m_player->m_vrDevice->SetRenderResolution(v);
          m_notifId = m_player->m_liveUI->PushNotification("Save the settings: the render resolution is used by the next table played"s, 3000, m_notifId);
-      },
-      [](Settings& settings) { settings.ResetPlayerVR_ResFactor(); }, //
-      [](float v, Settings& settings, bool asTableOverride) { settings.SetPlayerVR_ResFactor(v, asTableOverride); }));
-   AddItem(std::make_unique<InGameUIItem>("Render resolution status"s, "Rendering size of the current table, and of the next one when the setting changed"s,
+      }));
+   AddItem(std::make_unique<InGameUIItem>("Render resolution status"s, "Rendering size of the current table, the headset's recommended and panel sizes, and the next table's size when the setting changed"s,
       [this](int, const InGameUIItem*)
       {
          ImGui::AlignTextToFramePadding();
          ImGui::TextUnformatted(("Render resolution: " + m_player->m_vrDevice->GetResolutionStatus()).c_str());
       }));
+#endif
 
    // Dynamic resolution, applied live; the status line shows the current size and the GPU time it follows
    AddItem(std::make_unique<InGameUIItem>( //

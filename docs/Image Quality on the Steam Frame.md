@@ -181,19 +181,19 @@ swapchain 1.4–1.5 ms, bloom 0.2 ms.
 
 - Tables under ≈ 10 ms without AA: keep the defaults (FXAA + specular AA), ≈ 11 ms.
 - Tables at the budget (Addams class): the per-frame cost to cut is the scene pass, so lower the resolution for that table
-  (`[PlayerVR] ResFactor = 1` = 1728², the runtime's recommended size, 0.64× the pixels) or drop the dynamic playfield
+  (*Render resolution* *Headset recommended* = 1728², 0.64× the pixels; `ResFactor = 1` before 2026-11-30) or drop the dynamic playfield
   reflection (`PFReflection = 3`, "Static & Balls", −1.6 ms); FXAA then fits again.
-- Tables with room to spare: `[PlayerVR] ResFactor = 1.42` (2457², +5.4 ms) gives the PC-like supersampled image; `1.56` (2703²)
-  is the next step if the budget allows.
+- Tables with room to spare: the PC-like supersampled image was `ResFactor = 1.42` (2457², +5.4 ms); since 2026-11-30 supersampling is
+  upstream's `[Player] AAFactor` over the 2160² swapchain (125 % renders 2700² and downsamples it), not measured on the Frame yet.
 - Never `MSAASamples` at native resolution on the Frame.
 
-`ResFactor` is set in the headset since 2026-10-19: "Render resolution" in the VR settings page (in the new menu: Performance › Device
-Performance, section *Render resolution*, since 2026-11-14), 50 % to 200 % of the headset's recommended size in 5 % steps (125 % = 2160²,
-the native panel, the default of the Frame build since 2026-11-14; 100 % before, unless set by hand), saved globally or for the table like
-the other items. The swapchains are
-created with the session, so the value is used by the next table played; the "Render resolution" status line under it shows the size of
-the current table and, when the setting changed, the size of the next one. With dynamic resolution on, it is the ceiling the scale
-climbs back to.
+The render resolution is set in the headset: *Render resolution* in the VR settings page (in the new menu: Performance › Device
+Performance). Since 2026-11-30 it has two values, *Native panel (High)* (the panels' resolution SteamVR reports, 2160² on the Frame, the default
+of the fork's builds) and *Headset recommended (Low)* (1728² on the Frame, upstream's size), saved globally or for the table like the other
+items (section 10). From 2026-10-19 to 2026-11-29 it was `ResFactor`, 50 % to 200 % of the recommended size. The swapchains are created
+with the session, so the value is used by the next table played; the "Render resolution" status line under it shows the size of the
+current table, the recommended and panel sizes and, when the setting changed, the size of the next one. With dynamic resolution on, it is
+the ceiling the scale climbs back to.
 
 A caution for measurements: VPX writes the ini back when a table closes, with the values it had loaded. An ini edited while a table
 is running is overwritten at that table's exit (this reverted an `FXAA = 0` edit once, and the next runs measured FXAA on).
@@ -237,7 +237,7 @@ of the device (the same frame costs 2–3 ms more after ten minutes), so the res
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `PlayerVR/DynamicResolution` | On (headset builds), Off elsewhere | The switch; Off renders at the table's `ResFactor` size |
+| `PlayerVR/DynamicResolution` | On (headset builds), Off elsewhere | The switch; Off renders at the table's render resolution |
 | `PlayerVR/DynamicResolutionTarget` | 85 % | GPU time target as a fraction of the frame period (11.8 ms at 72 Hz) |
 | `PlayerVR/DynamicResolutionMinScale` | 70 % | Lowest scale, per axis, of the table's resolution (1512² at 2160²; the Frame's recommended size is 80 %) |
 | `PlayerVR/DynamicResolutionLateFrames` | On | *Follow late frames*: the target is lowered, down to 60 %, while SteamVR's compositor shows frames late, and rises back after 2 calm seconds (`docs/Performance on the Steam Frame.md`, section 8.19) |
@@ -276,3 +276,24 @@ pkill -x VPinballX_BGFX
 
 `VPX_GPU_PROFILE=1` instead of `VPX_XR_METRICS=1` adds the per-target breakdown ("GPU by target") to tell the scene pass from the post
 passes.
+
+## 10. Render resolution against upstream's supersampling (2026-11-29)
+
+Upstream removed `ResFactor` (5995c011d): the swapchains have the runtime's recommended size, and the scene is supersampled with
+`AAFactor`, downsampled by a bicubic filter in the tonemap. On the Frame, the recommended size is 1728², 80 % of the 2160² panels.
+Headless series (`Doc/test-hooks/res-series.sh`, eyes pinned at the lockbar, dynamic resolution off, bgfx's GPU profiler):
+
+| Variant | Scene | Swapchain | Addams | Medieval Madness | Darkest Dungeon |
+|---|---|---|---|---|---|
+| A: fork (native panel) | 2160² | 2160² | 11.87 ms | 8.43 ms | 11.24 ms |
+| B: upstream (`AAFactor` 1.25) | 2160² | 1728² | 10.92 ms | 7.57 ms | 10.80 ms |
+| C: recommended | 1728² | 1728² | 8.53 ms | 5.99 ms | 8.90 ms |
+
+B saves 0.4–1.0 ms: its last pass (anti-aliasing to the swapchain) runs on 1728² (Addams 1.67 → 0.62 ms), its tonemap costs 0.2–0.3 ms
+more. `AAFactor` 1.5 over 1728² (2592² scene) cost 15.9 ms on Addams (63 fps). The compositor's GPU share was the same (7 %).
+
+Image (left eye captures, `Doc/test-hooks/eyeshot-hooks.py`, `res-shots-report.sh`), each scaled to 2160² and compared with a reference
+rendered with `AAFactor` 2 over 2160² (4320² downsampled): SSIM on a static part of the floor, Addams / Medieval Madness: A 0.67 / 0.89,
+B 0.61 / 0.86, `AAFactor` 1.5 0.61 / 0.86, C 0.62 / 0.86. On the apron cards, A's text is sharp, B and C are soft alike (B's edges a
+little smoother): the swapchain bounds the detail, whatever the scene renders at. So the fork keeps the panel's resolution, now as
+*Render resolution* *Native panel* (`Steam Frame Branch.md`, section 42), upstream's size being the other choice.

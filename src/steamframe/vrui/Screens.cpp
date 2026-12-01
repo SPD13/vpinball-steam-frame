@@ -775,7 +775,7 @@ static vector<Section> GetSections(Screen screen)
       return {
          Section { ""s, kPerfPanel, {}, true },
          Section { ""s, kPerfProfile, {}, true },
-         // The ceiling of the dynamic resolution (PlayerVR/ResFactor, 125 % = the Frame's native panel by default)
+         // The ceiling of the dynamic resolution (PlayerVR/RenderResolution: the native panel by default, or the headset recommended size)
          Section { "Render resolution"s, kVR, { Label("Render resolution"s), Label("Render resolution status"s) }, false, false },
          Section { "Dynamic resolution"s, kVR,
             { Prop(Settings::m_propPlayerVR_DynamicResolution), Prop(Settings::m_propPlayerVR_DynamicResolutionTarget), Prop(Settings::m_propPlayerVR_DynamicResolutionSensitivity),

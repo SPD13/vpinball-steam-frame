@@ -16,6 +16,7 @@
 #include "renderer/VertexBuffer.h"
 #ifdef VPX_STEAM_FRAME
 #include "steamframe/CompositorTiming.h"
+#include "steamframe/OpenVRInProcess.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/Passthrough.h"
 #include "steamframe/PerfPanel.h"
@@ -765,8 +766,29 @@ void VRDevice::SetupHMD()
    assert(m_viewConfigurationViews[0].recommendedImageRectHeight == m_viewConfigurationViews[1].recommendedImageRectHeight);
    assert(m_viewConfigurationViews[0].recommendedSwapchainSampleCount == m_viewConfigurationViews[1].recommendedSwapchainSampleCount);
 
+   // On PCVR, the swapchain is created at the runtime recommended resolution: super/down sampling is performed
+   // internally through the full scene anti aliasing factor (scaling the render buffers), with the final image
+   // resolved to the swapchain under VPX control. On the embedded Quest player, the compositor resamples the
+   // projection layer every frame anyway, so apply the factor to the swapchain instead and avoid VPX's resample pass.
+   // On Android, only the quest flavor initializes the OpenXR loader, so an Android XR session is the embedded Quest player.
+   const float swapchainScale = g_isAndroid ? m_fullSceneAAFactor : 1.f;
+
+   // Limit to OpenXR declared limits
+   const uint32_t maxWidth = std::min(m_viewConfigurationViews[0].maxImageRectWidth, m_systemProperties.graphicsProperties.maxSwapchainImageWidth);
+   const uint32_t maxHeight = std::min(m_viewConfigurationViews[0].maxImageRectHeight, m_systemProperties.graphicsProperties.maxSwapchainImageHeight);
+   const SwapchainImageSize swapchainSize
+      = SelectSwapchainImageSize(m_viewConfigurationViews[0].recommendedImageRectWidth, m_viewConfigurationViews[0].recommendedImageRectHeight, maxWidth, maxHeight, swapchainScale);
+   m_eyeWidth = swapchainSize.width;
+   m_eyeHeight = swapchainSize.height;
+   m_fullSceneAAAppliedToSwapchain = g_isAndroid && swapchainSize.isScaleApplied;
+   if (!swapchainSize.isScaleApplied)
+   {
+      PLOGI << "Requested resolution exceeds OpenXR swapchain limits, defaulting to headset recommended resolution";
+   }
+
    PLOGI << "Headset recommended resolution: " << m_viewConfigurationViews[0].recommendedImageRectWidth << 'x' << m_viewConfigurationViews[0].recommendedImageRectHeight;
    PLOGI << "Headset maximum resolution: " << m_viewConfigurationViews[0].maxImageRectWidth << 'x' << m_viewConfigurationViews[0].maxImageRectHeight;
+   PLOGI << "Selected resolution: " << m_eyeWidth << 'x' << m_eyeHeight;
 
    // Create graphics backend early so GetGraphicContext() can provide Vulkan handles to BGFX
    #if BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_LINUX
@@ -799,34 +821,46 @@ void VRDevice::SetupHMD()
    assert(m_backend != nullptr);
 }
 
-// Resolution of the eye images (and of the swapchains, created with each session), from the resolution factor of the table settings
+// Steam Frame Edition: the eye images (and the swapchains, created with each session) at the resolution of the headset's panels, as SteamVR
+// reports it (src/steamframe/OpenVRInProcess.cpp), or at the runtime's recommended size as upstream (Settings PlayerVR/RenderResolution, from the
+// table settings). SteamVR recommends less than the panels on the Steam Frame (1728x1728 for 2160x2160), and the anti-aliasing factor upstream
+// supersamples with does not make up for it: the swapchain bounds the detail (A/B of 2026-11-29). Without a panel size, the recommended size.
 void VRDevice::UpdateEyeResolution(const Settings& settings)
 {
    assert(IsOpenXRHMDReady() && !m_viewConfigurationViews.empty());
-
-   // Let the user choose the down/super sampling
-   const float resFactor = settings.GetPlayerVR_ResFactor();
-   m_resolutionFactor = (resFactor <= 0.1f || resFactor > 10.f) ? 1.f : resFactor;
-   if (!ComputeEyeResolution(m_resolutionFactor, m_eyeWidth, m_eyeHeight))
-      PLOGI << "Requested resolution exceeds OpenXR swapchain limits, defaulting to headset recommended resolution";
-
-   PLOGI << "Selected resolution: " << m_eyeWidth << 'x' << m_eyeHeight;
+   #if defined(VPX_STEAM_FRAME)
+   m_renderResolution = settings.GetPlayerVR_RenderResolution();
+   if (!m_panelEyeSizeQueried)
+   {
+      m_panelEyeSizeQueried = true;
+      if (VPX::OpenVRInProcess::Get().GetPanelEyeSize(m_panelEyeWidth, m_panelEyeHeight))
+         PLOGI << "Headset panel resolution: " << m_panelEyeWidth << 'x' << m_panelEyeHeight << " per eye";
+      else
+         PLOGI << "Headset panel resolution: not reported by the runtime";
+   }
+   ComputeEyeResolution(m_renderResolution, m_eyeWidth, m_eyeHeight);
+   PLOGI << "Selected resolution: " << m_eyeWidth << 'x' << m_eyeHeight << (m_renderResolution == RenderResolutionNative ? " (native panel)" : " (headset recommended)");
+   #else
+   (void)settings;
+   #endif
 }
 
-bool VRDevice::ComputeEyeResolution(float factor, unsigned int& width, unsigned int& height) const
+#if defined(VPX_STEAM_FRAME)
+bool VRDevice::ComputeEyeResolution(int renderResolution, unsigned int& width, unsigned int& height) const
 {
-   width = static_cast<unsigned int>((float)m_viewConfigurationViews[0].recommendedImageRectWidth * factor);
-   height = static_cast<unsigned int>((float)m_viewConfigurationViews[0].recommendedImageRectHeight * factor);
-
+   width = m_viewConfigurationViews[0].recommendedImageRectWidth;
+   height = m_viewConfigurationViews[0].recommendedImageRectHeight;
+   if (renderResolution != RenderResolutionNative)
+      return true;
+   if (m_panelEyeWidth == 0 || m_panelEyeHeight == 0)
+      return false;
    // Limit to OpenXR declared limits
    const uint32_t maxWidth = std::min(m_viewConfigurationViews[0].maxImageRectWidth, m_systemProperties.graphicsProperties.maxSwapchainImageWidth);
    const uint32_t maxHeight = std::min(m_viewConfigurationViews[0].maxImageRectHeight, m_systemProperties.graphicsProperties.maxSwapchainImageHeight);
-   if (width == 0 || height == 0 || width > maxWidth || height > maxHeight)
-   {
-      width = m_viewConfigurationViews[0].recommendedImageRectWidth;
-      height = m_viewConfigurationViews[0].recommendedImageRectHeight;
+   if (m_panelEyeWidth > maxWidth || m_panelEyeHeight > maxHeight)
       return false;
-   }
+   width = m_panelEyeWidth;
+   height = m_panelEyeHeight;
    return true;
 }
 
@@ -834,15 +868,16 @@ string VRDevice::GetResolutionStatus() const
 {
    if (!IsOpenXRHMDReady() || m_viewConfigurationViews.empty())
       return "no headset"s;
-   string status = std::format("{}x{} per eye (headset recommended {}x{})", m_eyeWidth, m_eyeHeight, m_viewConfigurationViews[0].recommendedImageRectWidth,
-      m_viewConfigurationViews[0].recommendedImageRectHeight);
+   string status = std::format("{}x{} per eye (headset recommended {}x{}, panel {})", m_eyeWidth, m_eyeHeight, m_viewConfigurationViews[0].recommendedImageRectWidth,
+      m_viewConfigurationViews[0].recommendedImageRectHeight, m_panelEyeWidth != 0 ? std::format("{}x{}", m_panelEyeWidth, m_panelEyeHeight) : "not reported"s);
    unsigned int width, height;
-   if (!ComputeEyeResolution(m_resolutionFactor, width, height))
-      status += ", over the headset's limits: the next table will use the recommended size"s;
+   if (!ComputeEyeResolution(m_renderResolution, width, height))
+      status += ", native panel not available: the recommended size"s;
    else if (width != m_eyeWidth || height != m_eyeHeight)
       status += std::format(", next table {}x{}", width, height);
    return status;
 }
+#endif
 
 void VRDevice::SetDisplayRefreshRateMode(int mode)
 {
@@ -1334,7 +1369,7 @@ void VRDevice::SetDynamicResolution(bool enabled)
 // as it heats up, which this absorbs). The scale follows the GPU time averaged over a few frames, by small steps: down as soon as it is
 // over the target (at once for frames over the whole period, as many as the sensitivity setting asks), so a heavy view is caught within a few frames, up when the next step is
 // expected to stay under it (the cost following the pixels), a quarter of a second after the last step down, faster with more room. The lower limit is the setting's minimum scale, the upper one the swapchain size
-// chosen with ResFactor.
+// chosen with Render resolution.
 void VRDevice::UpdateDynamicResolution(const XrDuration predictedDisplayPeriod, const XrTime predictedDisplayTime)
 {
    // The budget is the display's frame period: the shortest period the runtime predicted in this session. SteamVR doubles the predicted
@@ -1964,7 +1999,7 @@ void VRDevice::AttachTable()
       PLOGI << "Meta Quest passthrough initialized successfully";
    }
 
-   // The swapchains have the size of the eyes chosen by the table (ResFactor): created again within the session when it changed
+   // The swapchains have the size of the eyes chosen by the table (Render resolution): created again within the session when it changed
    if (m_colorSwapchainInfo.width != m_eyeWidth || m_colorSwapchainInfo.height != m_eyeHeight)
    {
       PLOGI << "Eye resolution changed since the previous table, the swapchains are created again";
@@ -2884,11 +2919,11 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
 
 #if defined(VPX_STEAM_FRAME)
    // Steam Frame Edition: the quad is our UI panel, placed by UpdateUIPanel (src/steamframe/vrui/Panel.cpp): as wide as the view, in the table's
-   // forward direction, at the menu distance (it consumes m_uiLayerReanchor). Its size replaces upstream's constants for the rest of the function
-   // (static, as upstream's lambdas below use them without capture; render thread only)
+   // forward direction, at the menu distance (it consumes m_uiLayerReanchor). Its size is upstream's quadWidth and quadHeight for the rest
+   // of the function (upstream's anchoring, controller positioning and nudges of its own quad are left out)
    XrPosef quadPose;
-   static float kUILayerWidth, kUILayerHeight;
-   m_uiLayerPoseValid = GetUIPanelPose(quadPose, kUILayerWidth, kUILayerHeight);
+   float quadWidth, quadHeight;
+   m_uiLayerPoseValid = GetUIPanelPose(quadPose, quadWidth, quadHeight);
    if (!m_uiLayerPoseValid)
       return;
 #else

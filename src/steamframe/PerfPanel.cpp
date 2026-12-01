@@ -951,7 +951,7 @@ ImDrawList* PerfPanel::BuildWindow(bool overlay)
          : std::format("{}x{}  {:.0f} %", static_cast<int>(lroundf(static_cast<float>(target.nativeWidth) * resolution / 100.f)),
             static_cast<int>(lroundf(static_cast<float>(target.nativeHeight) * resolution / 100.f)), resolution);
       section("Resolution (of native)", resolutionText, kColorResolution);
-      // Up to the render size (above native with supersampling: 200 % at AAFactor 2 outside VR, the ResFactor in VR)
+      // Up to the render size (above native with supersampling: 200 % at AAFactor 2 outside VR, the native panel in VR)
       const float fullSize = target.nativeWidth > 0 ? static_cast<float>(target.eyeWidth) * 100.f / static_cast<float>(target.nativeWidth) : 100.f;
       if (beginPlot("##resolution", plotHeight, max(130.f, ceilf(fullSize * 1.1f / 10.f) * 10.f), false))
       {
