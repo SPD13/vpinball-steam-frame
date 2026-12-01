@@ -210,6 +210,9 @@ same change on the C# side (the author's DirectOutput fork, whose HID pull reque
 - **Shipped configuration** (`src/assets/dof/pinone-mini`): the owner's DOF Config Tool output for a PinOne Mini (2026-11-18: device
   PinOne = LedWiz 11, port 1 *Left Solenoid*, port 2 *Right Solenoid*, its two motors). One configuration covers every table of the
   DOF database (about 1,750): libdof finds a table by its ROM name, then by an entry its name starts with (`mm` for `mm_109b`).
+  One change from the Config Tool's output (2026-11-30): the rows of the PinCabOS front end (`pincabossystem`, `SYS_PinCabOS`) are
+  removed. Their setting `S1@3` is not a valid trigger: libdof (like the C# DirectOutput) logged `Failed: S1@3` twice at every table
+  start, as it reads the whole file, and skipped that setting. A configuration generated again by the user still has them: harmless.
 
 ### 6.5 Checked on the Frame (2026-11-18)
 
