@@ -20,14 +20,6 @@
 
 namespace
 {
-// Native resolution of the headset, as a factor of the size the runtime recommends: the Steam Frame recommends 80 % of its panels (1728 of 2160
-// pixels, its performance target), elsewhere the recommended size is taken as the native one
-#if defined(VPX_STEAM_FRAME_HEADSET)
-constexpr float kNativeFactor = 1.25f;
-#else
-constexpr float kNativeFactor = 1.f;
-#endif
-
 // Placement of the panel, in meters, from the middle of the lockbar: to the left, back towards the player (so that it is beside the head of a player
 // standing at the lockbar), and up
 constexpr float kPanelLeft = 0.8f;
@@ -54,10 +46,17 @@ void VRDevice::ReportPerfPanelFrame(int periods, float gpuMs)
    frame.scale = GetDynamicRenderScale();
    frame.eyeWidth = static_cast<int>(m_eyeWidth);
    frame.eyeHeight = static_cast<int>(m_eyeHeight);
-   if (!m_viewConfigurationViews.empty())
+   // Native resolution of the headset: its panels when SteamVR reports them (2160x2160 on the Steam Frame, which recommends 1728x1728, its
+   // performance target), elsewhere the recommended size
+   if (m_panelEyeWidth != 0 && m_panelEyeHeight != 0)
    {
-      frame.nativeWidth = static_cast<int>(lroundf(static_cast<float>(m_viewConfigurationViews[0].recommendedImageRectWidth) * kNativeFactor));
-      frame.nativeHeight = static_cast<int>(lroundf(static_cast<float>(m_viewConfigurationViews[0].recommendedImageRectHeight) * kNativeFactor));
+      frame.nativeWidth = static_cast<int>(m_panelEyeWidth);
+      frame.nativeHeight = static_cast<int>(m_panelEyeHeight);
+   }
+   else if (!m_viewConfigurationViews.empty())
+   {
+      frame.nativeWidth = static_cast<int>(m_viewConfigurationViews[0].recommendedImageRectWidth);
+      frame.nativeHeight = static_cast<int>(m_viewConfigurationViews[0].recommendedImageRectHeight);
    }
    frame.minScale = m_dynamicResolutionMinScale;
    frame.budgetMs = m_frameBudgetMs;
