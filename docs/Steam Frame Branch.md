@@ -391,7 +391,7 @@ Files: `src/steamframe/PerfPanel.h/.cpp`, `src/steamframe/PerfPanelLayer.cpp` (n
 A tool to tune the tables in the headset, on the model of the performance window of ARMSX2 VR. `Standalone.PerfPanel` (off by default) is switched at the top of the Device Performance screen of the new VR menu (Performance icon), and saved as soon as it changes, so the panel stays on or off for every table and at the next launch (`VRDevice::ApplyTableSettings` applies it).
 
 - **Where.** An OpenXR quad layer of its own (900×1200 px, 0.72×0.96 m), standing 0.8 m left of the middle of the lockbar, turned to face the table's right: the player turns the head to the left to read it. Its position follows the table (`m_pfWorld` puts the bottom middle of the playfield at the lockbar). It is drawn at its own resolution by the compositor, so the dynamic resolution and the foveated rendering of the scene do not blur it, and it costs the scene nothing. Its small swapchain is created when the panel is first shown in a session; an image is acquired only for the frames that draw new content, once per sample (`VRDevice::AcquirePerfPanelImage`, `ReleasePerfPanelImage`, `AddPerfPanelLayer`), the compositor showing the image released last between them. The logic thread builds it as an ImGui window of the LiveUI's context, which is left out of the UI and rendered into the acquired image (`PerfPanel::BuildWindow`, `PerfPanel::Render`).
-- **Target and rating.** The target is the headset's native resolution at its refresh rate: the Frame recommends 80 % of its panels, so native is the recommended size × 1.25 in the Frame build (`VPX_STEAM_FRAME_HEADSET`), the recommended size elsewhere. Every 30 s, the 30 s before are rated from the frames given by the render thread (`VRDevice::UpdateDynamicResolution` → `PerfPanel::OnFrame`), counting only the frames where the game is played (not paused by the menu, not loading) and the headset worn: **green** when at least 98 % of the display periods got a new frame and 95 % of the frames were at native width, **yellow** when on time below native, **red** when frames missed their display, said to be *GPU bound* when the resolution was at its floor half of the time or the GPU time over the target, *CPU bound* otherwise. The first 10 s played of a table are not rated (2026-10-30): every table starts at the lowest resolution with frames missed, whatever it needs afterwards (40 frames missed in those seconds on Addams, none later). Fewer than 15 s rated after them: no rating. A `ResFactor` under native, or dynamic resolution off, is said under the rating.
+- **Target and rating.** The target is the headset's native resolution at its refresh rate: native is the panels' resolution SteamVR reports (2160² on the Frame, which recommends 80 % of it, 1728²), the recommended size elsewhere (before 2026-11-30: the recommended size × 1.25 in the Frame build). Every 30 s, the 30 s before are rated from the frames given by the render thread (`VRDevice::UpdateDynamicResolution` → `PerfPanel::OnFrame`), counting only the frames where the game is played (not paused by the menu, not loading) and the headset worn: **green** when at least 98 % of the display periods got a new frame and 95 % of the frames were at native width, **yellow** when on time below native, **red** when frames missed their display, said to be *GPU bound* when the resolution was at its floor half of the time or the GPU time over the target, *CPU bound* otherwise. The first 10 s played of a table are not rated (2026-10-30): every table starts at the lowest resolution with frames missed, whatever it needs afterwards (40 frames missed in those seconds on Addams, none later). Fewer than 15 s rated after them: no rating. A render resolution under native (*Headset recommended*), or dynamic resolution off, is said under the rating.
 - **Graphs** of the last 3 minutes (a sample every 0.5 s, the big numbers are 2 s averages): headset frame rate against the refresh rate; rendered size as a % of native, with the floor; the runtime's GPU time per frame (`gpu_frametime`) against the target and the budget; GPU busy of VPX and of the compositor (DRM `fdinfo`, `drm-engine-gpu`); CPU of the logic (main), render, PinMAME, audio (SDL) and other threads (`/proc/self/task`); script and physics time of the logic thread, the render thread's wait for it; CPU and GPU clocks and temperatures (`/sys`). The same sources as `Doc/test-hooks/perf-sampler.py`, read by a `PerfSampler` thread of the process. The GPU time counter is enabled for the panel even with dynamic resolution off.
 - **PinMAME thread.** libpinmame starts its emulation thread without a name. On Linux, the PinMAME plugin names the threads started by `PinmameRun` with the name of the calling thread `PinMAME` (through `/proc/self/task/<tid>/comm`), so the panel can tell its CPU use from the others.
 
@@ -653,6 +653,8 @@ developer's settings: a fresh install rendered at 1728², and the new menu showe
   (moved from VPX Performance › VR rendering).
 
 Files: `src/core/Settings_properties.inl`, `src/ui/live/ingameui/VRSettingsPage.cpp`, `src/steamframe/vrui/Screens.cpp`, docs.
+
+Replaced on 2026-11-30 by the two choices of section 42 (native panel or headset recommended).
 
 ## 31. Heavy VR rooms: flasher outlines and grouped parts (2026-11-14)
 
@@ -1021,6 +1023,28 @@ Files: `src/renderer/VRDevice.cpp`, `docs/Performance on the Steam Frame.md`.
 
 Files: `src/steamframe/CompositorTiming.h/.cpp` (new), `src/renderer/VRDevice.h/.cpp`, `src/core/Settings_properties.inl`,
 `src/ui/live/ingameui/VRSettingsPage.cpp`, `src/steamframe/vrui/Screens.cpp`, `steamframe/steamframe.cmake`.
+
+## 42. Render resolution: native panel or headset recommended (2026-11-30)
+
+- **Why.** Upstream removed `PlayerVR/ResFactor` (5995c011d): the swapchains have the size the runtime recommends, and supersampling goes
+  through the full scene anti-aliasing factor (`Player/AAFactor`), downsampled by a bicubic filter in the tonemap. The Frame recommends
+  1728² for its 2160² panels. An A/B on the Frame (2026-11-29, `Image Quality on the Steam Frame.md`, section 10) found upstream's way
+  0.4–1.0 ms lighter but as soft as 1728²: the swapchain bounds the detail, whatever the scene renders at.
+- **What.** Instead of a free factor, `PlayerVR/RenderResolution` has two values: *Native panel* (default on the fork's builds) and
+  *Headset recommended* (upstream's size). The panel's resolution comes from SteamVR (`IVRExtendedDisplay::GetEyeOutputViewport`, 2160×2160
+  per eye on the Frame), read through `VPX::OpenVRInProcess` (`src/steamframe/OpenVRInProcess.h/.cpp`, which `CompositorTiming` now uses
+  too), once per process, when a table applies its settings (`VRDevice::UpdateEyeResolution`). Without SteamVR (other runtimes, Windows for
+  now), or over the runtime's limits, the recommended size. `SetupHMD` is upstream's again (the recommended size, its limits).
+- **Dynamic resolution** is unchanged: it renders at any scale between its minimum and the chosen size (1512² to 2160² at native with the
+  default 70 % floor). The performance panel rates against the reported panel size (it took the recommended size × 1.25 before,
+  `kNativeFactor`). Supersampling beyond the panel is upstream's `AAFactor`.
+- **Menu.** Performance › Device Performance › *Render resolution*: the two values, shown as *Native panel (High)* and *Headset
+  recommended (Low)* to tell their visual impact, and a status line (current size, recommended and panel
+  sizes, the next table's size). Applies from the next table. A `ResFactor` left in an ini is ignored.
+
+Files: `src/steamframe/OpenVRInProcess.h/.cpp` (new), `src/steamframe/CompositorTiming.h/.cpp`, `src/renderer/VRDevice.h/.cpp`,
+`src/core/Settings_properties.inl`, `src/ui/live/ingameui/VRSettingsPage.cpp`, `src/steamframe/PerfPanelLayer.cpp`, `src/steamframe/PerfPanel.h/.cpp`,
+`src/steamframe/vrui/Screens.cpp`, `steamframe/steamframe.cmake`, `steamframe/README.md`.
 
 ## Effects on existing builds
 

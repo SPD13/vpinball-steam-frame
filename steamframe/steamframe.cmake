@@ -61,6 +61,8 @@ target_sources(vpinball PRIVATE
    # Frames the compositor showed late (SteamVR's frame timing), for the dynamic resolution
    src/steamframe/CompositorTiming.h
    src/steamframe/CompositorTiming.cpp
+   src/steamframe/OpenVRInProcess.h
+   src/steamframe/OpenVRInProcess.cpp
 
    # Simplified render meshes of heavy tables (meshoptimizer's simplifier)
    src/steamframe/MeshSimplifier.h
