@@ -161,7 +161,9 @@ test: add each one found to the checklist.
   windows: upstream merged the cabinet space into the playfield space (2026-11-20, `DefaultCabinet::m_cabinetToPlayfield`).
 - Image sharpness as before: render resolution (native panel, 2160x2160 on the Frame, in the log's "Selected resolution"), foveated rendering
   and dynamic resolution.
-- VR menu, in a table and in the lobby; the table picker (imgui updates).
+- VR menu, in a table and in the lobby; the table picker (imgui updates). With the menu open, controllers pointing at it and away from it:
+  the trigger clicks, the sticks scroll or move in the menu, nothing reaches the table (upstream suspends the controller mappings only while
+  a controller points at the UI since 2026-12-01).
 - Scores recorded after a game; sound.
 - Scores of a Bally table with a memory map on 4-bit memory (Evel Knievel, `evelknie`): the game ends and the score is recorded
   (libpinmame patch, 2026-10-28). It can be checked on macOS too.
@@ -194,6 +196,15 @@ upstream (528 commits). What changed in the fork with it:
   have maps added by the fork), then in the ones upstream ships along the plugin.
 
 ### Notes for the next sync
+
+- **Sync of 2026-12-01** (upstream 42ab9223b): primitive culling is upstream's own variant of the fork's pull request #4508 (f585367c4,
+  SIMD `ModelViewProj::IsBoxVisible` and `Mesh::UpdateBounds`); the fork's copy is dropped, its reflection checks and the culling by tiles stay
+  on top of it. Upstream's new code taken at the conflicts: `SetupHMD` sizes the swapchain with `SelectSwapchainImageSize` (the AA factor
+  applied to the swapchain on Android only; our `PlayerVR/RenderResolution` still decides the size on the Frame, and #4595 proposes the
+  same path for Linux ARM64), the UI quad stays parallel to the ground (`ComputeUILayerPose`, not used by the fork's panel), the loading page
+  is named `progress/preparing`, `-Minimized` sets `m_disablePauseMenu` (passed through the launcher's `OnPlayerCreated` too), controller
+  mappings are suspended only while a controller points at the UI (`IsXRMappingInputSuspended`, 15b61b175: our capture guards inside),
+  and `IsOpenXRHMDAvailable` moved to upstream's `XRHMDMonitor` (frontend and startup wizard, not used by the fork's builds).
 
 - **Sync of 2026-11-28** (upstream aa9cd017b): upstream rebuilt its in-game UI around renderers (`InGameUIRenderer`, cc9634716 and after)
   and removed `InGameUIPage::Render`, which the fork's pages and VR UI draw with. The fork keeps that view as a renderer of its own
