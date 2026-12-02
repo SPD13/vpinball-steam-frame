@@ -57,7 +57,7 @@ State of the pull requests already sent (checked with `gh` on 2026-11-18, 2026-1
 | vpinball#4508 Skip primitives entirely outside the view (row 5) | closed 2026-11-29 without merging; upstream adopted a variant the same day (`f585367c4`, "Improve on #4508's primitive view culling": SIMD `ModelViewProj::IsBoxVisible`, SIMD `Mesh::UpdateBounds`). The fork uses it since the sync of 2026-12-01 |
 | pinmame#833 (another contributor) memory maps on banked memory | merged 2026-12-01; upstream `f88e04f8c` pins a libpinmame that has it (`PINMAME_SHA` `e0630339c`): the fork's `02-memmap-follow-banks.patch` goes at the next sync |
 | vpinball#4595 VR: apply the full scene AA factor to the swapchain on the Steam Frame too | draft, open since 2026-12-01, branch `upstream-pr/frame-swapchain-aa` of the fork; a quality change, measured with the fork (`docs/Image Quality on the Steam Frame.md`, section 10) |
-| VR: draw the visibility mask before the opaque parts (row 2) | drafted 2026-12-01, branch `upstream-pr/vr-mask-first` of the fork (`efa61cdff`, on upstream `50dce3d85`); not sent yet, the owner reviews it first |
+| vpinball#4604 VR: draw the visibility mask before the opaque parts (row 2) | draft, open since 2026-12-01, branch `upstream-pr/vr-mask-first` of the fork (`efa61cdff`, on upstream `50dce3d85`) |
 
 The **Status** lines of `.github/README.md` were brought up to date on 2026-12-01; the merged and superseded ones moved to its "Merged or superseded" list.
 
@@ -68,7 +68,7 @@ Mostly fixes, quick to review: the best ones to start with.
 | # | Feature | Files | Lines | Fork commit | Notes |
 |---|---|---|---|---|---|
 | 1 | PinMAME plugin: `Dip` gives the value of the machine until the plugin has its DIP switches | 1 (`plugins/pinmame/Controller.cpp`) | +4 −2 | `bed4bc097` | **Merged upstream: #4493 (2026-11-22; proposed 2026-11-20).** Bug fix: `core.vbs` takes `Dip` as the default of its options and writes them back, so the DIP switches were zeroed and saved in the NVRAM (Star Wars Sonic 1987 takes no coin) |
-| 2 | VR visibility mask drawn before the opaque parts | 1 (`src/renderer/RenderView.cpp`) | ~+10 −3 | in `05ff3ef89` | Bug fix: its sort key (z 200000, depth bias 0) put it after every opaque part, so it never masked anything; `Z_LESSEQUAL` instead of `Z_ALWAYS` keeps the hierarchical depth rejection. Still upstream's code on 2026-12-01 (`50dce3d85`). **Drafted: branch `upstream-pr/vr-mask-first` (2026-12-01), not sent yet** |
+| 2 | VR visibility mask drawn before the opaque parts | 1 (`src/renderer/RenderView.cpp`) | ~+10 −3 | in `05ff3ef89` | Bug fix: its sort key (z 200000, depth bias 0) put it after every opaque part, so it never masked anything; `Z_LESSEQUAL` instead of `Z_ALWAYS` keeps the hierarchical depth rejection. Still upstream's code on 2026-12-01 (`50dce3d85`). **Proposed: draft #4604 (2026-12-01)** |
 | 3 | A mesh that fails to load is dropped | 2 (`src/parts/primitive.cpp/.h`) | ~+44 | `0634aafff` (`Primitive::DropInvalidMesh` only) | **Merged upstream: #4496 (2026-11-22; proposed 2026-11-21).** Fix of a crash in the physics setup (Dragon Ball Super Saiyan Edition). The lobby message stays in the fork |
 | 4 | ImGui's font texture never evicted by the texture manager | 2 (`src/renderer/TextureManager.cpp/.h`) | ~+25 | part of `b45a3da3e` (`LoadPinnedTexture`) | **Merged upstream: #4498 (2026-11-22; proposed 2026-11-21).** Fix. The GPU memory budget taken from the free memory stays in the fork (shared memory of the Frame) |
 | 5 | Parts entirely outside the view not drawn | 2 | +43 | `fa6fb68c6` | **Adopted upstream as a variant: `f585367c4` (2026-11-29), after our draft #4508 was closed; the fork's commit was dropped at the sync of 2026-12-01.** Draft of the pull request in `docs/Culling Parts Outside the View.md`, section 7 |
@@ -165,13 +165,12 @@ simplification, compact scene buffer, specular anti-aliasing, logger thread, mal
 - **Taken by upstream**: the view culling of row 5 (upstream's variant `f585367c4`), and the banked memory fix of PinMAME (pinmame#833,
   pinned by `f88e04f8c`; the fork's patch goes at the next sync). Rows 1, 3 and 4 were merged earlier (section 2).
 - **Smaller than before**: row 28, since the pointer is upstream's; upstream's positioning of its UI panel (`50dce3d85`) may absorb the rest.
-- **Still a bug upstream**: row 2. Drafted for review (section 2): the next pull request to send, as it fits the rules of section 2 (an
-  identified issue, a short fix).
-- **Waiting**: #4507 (no answer since 2026-11-22), #4595 (2026-12-01), libdof#82, libspatialaudio#97 (no answer since 2026-11-14).
+- **Still a bug upstream**: row 2, an identified issue with a short fix, which fits the rules of section 2: proposed as the draft #4604 (2026-12-01).
+- **Waiting**: #4507 (no answer since 2026-11-22), #4595 and #4604 (2026-12-01), libdof#82, libspatialaudio#97 (no answer since 2026-11-14).
 
 ## 9. Suggested order
 
-1. Rows 1 to 4: fixes, the quickest to review (1, 3 and 4 merged; 2 drafted).
+1. Rows 1 to 4: fixes, the quickest to review (1, 3 and 4 merged; 2 proposed as #4604).
 2. Rows 6 to 8, 14 and 31 to 33 (5 adopted upstream): small performance gains with measurements on the Frame (31 first: no setting, the same sound).
 3. The rest of tier 1, then tier 2, one pull request at a time.
 4. Tier 3: a discussion first, then the pull requests in the order given in its rows (the scaled rendering before the controllers).
