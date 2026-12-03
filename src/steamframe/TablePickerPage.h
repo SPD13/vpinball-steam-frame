@@ -28,7 +28,6 @@ void AddQuitItem(InGameUIPage& page);
 #ifdef VPX_TABLE_WEBSERVER
 void AddWebServerItems(InGameUIPage& page); // Wi-Fi upload
 bool HaveWebServerItemsChanged(); // Address or pairing code changed since the items were added: they must be rebuilt
-bool AdjustWebServerItem(const InGameUIItem& item); // Left/Right on an item of AddWebServerItems: true if handled
 #endif
 
 // Lists the tables of the application's table library, to switch table without leaving the player

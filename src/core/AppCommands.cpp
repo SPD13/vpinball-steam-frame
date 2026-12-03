@@ -213,36 +213,14 @@ PlayTableCommand::PlayTableCommand(const std::filesystem::path& tableFilename)
 {
 }
 
-void PlayTableCommand::Play(bool openTablePicker)
-{
-#ifdef VPX_STEAM_FRAME
-   g_launcher->OnBeforeLoadTable();
-#endif
-   CComObject<PinTable>* table = LoadTable();
-#ifdef VPX_STEAM_FRAME
-   if (!openTablePicker && g_launcher->RefuseTable(table, m_tableFilename))
-   {
-      table->Release();
-      return;
-   }
-   g_launcher->OnTableLoaded(table, m_tableFilename, openTablePicker);
-   RunPlayerSessions(table, Player::PlayMode::Play, [this, openTablePicker](Player* player) { player->m_disablePauseMenu = m_disablePauseMenu; g_launcher->OnPlayerCreated(player, openTablePicker); });
-   g_launcher->OnTableClosed();
-#else
-   RunPlayerSessions(table, Player::PlayMode::Play, [this](Player* player) { player->m_disablePauseMenu = m_disablePauseMenu; });
-#endif
-}
-
 void PlayTableCommand::Execute()
 {
 #ifdef VPX_STEAM_FRAME
-   // Another table may be picked from the in-game table picker: keep the window and the VR device for it (see VPApp::m_keepDisplayBetweenTables)
-   g_app->m_keepDisplayBetweenTables = true;
+   // Steam Frame Edition: the launcher plays the table, then the tables picked from its menu (src/steamframe/Launcher.h)
+   g_launcher->RunTables(m_tableFilename, m_tableIniFileName, m_disablePauseMenu);
+   return;
 #endif
-   Play();
-#ifdef VPX_STEAM_FRAME
-   g_launcher->PlaySelectedTables();
-#endif
+   RunPlayerSessions(LoadTable(), Player::PlayMode::Play, [this](Player* player) { player->m_disablePauseMenu = m_disablePauseMenu; });
 }
 
 

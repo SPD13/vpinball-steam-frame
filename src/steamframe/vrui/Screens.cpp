@@ -697,13 +697,6 @@ public:
       InGameUIPage::Render(elapsedS);
    }
 
-   void AdjustItem(float direction, bool isInitialPress) override
-   {
-      if (const InGameUIItem* item = GetSelectedItem(); isInitialPress && item && AdjustWebServerItem(*item))
-         return;
-      InGameUIPage::AdjustItem(direction, isInitialPress);
-   }
-
 private:
    void BuildPage() override { AddWebServerItems(*this); }
 };
