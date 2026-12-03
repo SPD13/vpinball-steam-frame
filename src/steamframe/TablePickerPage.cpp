@@ -51,7 +51,6 @@ static char s_filterInitial = 0; // 'All' tab: 0 for all tables, '#' for names w
 // Custom rendered items are identified by their label, which is not displayed
 static constexpr const char* TABS_ITEM = "##tabs";
 static constexpr const char* SEARCH_ITEM = "##search";
-static constexpr const char* PAIRING_ITEM = "##pairing";
 static constexpr const char* FILTER_LABEL = "Show: ";
 
 #ifdef VPX_TABLE_WEBSERVER
@@ -521,10 +520,6 @@ void TablePickerPage::AdjustItem(float direction, bool isInitialPress)
          StepTab(direction < 0.f ? -1 : 1);
          return;
       }
-#ifdef VPX_TABLE_WEBSERVER
-      if (AdjustWebServerItem(*item))
-         return;
-#endif
       if (item->m_label == SEARCH_ITEM)
       {
          // New view: the field and the button clearing it are stops of the first level (StepTab), with the tabs
@@ -923,36 +918,30 @@ void AddLibraryItems(InGameUIPage& page)
       page.AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "ROMs (zipped): 'pinmame/roms' in the tables folder, or in a table's folder"s));
 }
 
-// Distance of the menu window in VR, changed by steps of 10cm, the window being placed again at once
+// Distance of the menu window in VR, changed by steps of 10 cm, the window being placed again at once. A choice of distances, not a slider: the
+// window moves with each step, which would move a slider away from the pointer dragging it. Kept in the settings at once (Standalone/VRMenuDistance)
 void AddMenuDistanceItem(InGameUIPage& page)
 {
    if (page.m_player->m_vrDevice == nullptr)
       return;
-   page.AddItem(std::make_unique<InGameUIItem>("Menu distance"s, "How far from the player the menu window is placed in VR"s,
-      [&page](int index, const InGameUIItem*)
+   constexpr int minSteps = 3, maxSteps = 30; // 0.3 m to 3 m
+   vector<string> distances;
+   for (int steps = minSteps; steps <= maxSteps; steps++)
+      distances.push_back(std::format("{:.1f} m", static_cast<float>(steps) / 10.f));
+   const auto toSteps = [](float distance) { return clamp(static_cast<int>(roundf(distance * 10.f)), minSteps, maxSteps); };
+   InGameUIItem& item = page.AddItem(std::make_unique<InGameUIItem>( //
+      VPX::Properties::EnumPropertyDef(""s, ""s, "Menu distance"s, "How far from the player the menu window is placed in VR"s, false, minSteps, 15, distances), //
+      [toSteps]() { return toSteps(g_settingsService.GetAppSettings().GetStandalone_VRMenuDistance()); }, //
+      [toSteps](const Settings&) { return toSteps(g_settingsService.GetAppSettings().GetStandalone_VRMenuDistance()); }, // Kept at once: never modified
+      [&page](int, int v)
       {
-         const float distance = g_settingsService.GetAppSettings().GetStandalone_VRMenuDistance();
-         const auto setDistance = [&page](float value)
-         {
-            g_settingsService.GetAppSettings().SetStandalone_VRMenuDistance(clamp(roundf(value * 10.f) / 10.f, 0.3f, 3.f), false);
-            #ifdef ENABLE_XR
-            page.m_player->m_vrDevice->ReplaceUIPanel();
-            #endif
-         };
-         ImGui::AlignTextToFramePadding();
-         ImGui::Text("Menu distance: %.1f m", distance);
-         const float buttonWidth = ImGui::GetFrameHeight() * 1.6f;
-         ImGui::SameLine(0.f, ImGui::GetStyle().ItemSpacing.x * 3.f);
-         ImGui::BeginDisabled(distance <= 0.3f + 1e-3f);
-         if (ImGui::Button(std::format("{}##MenuCloser{}", ICON_FK_MINUS, index).c_str(), ImVec2(buttonWidth, 0.f)))
-            setDistance(distance - 0.1f);
-         ImGui::EndDisabled();
-         ImGui::SameLine();
-         ImGui::BeginDisabled(distance >= 3.f - 1e-3f);
-         if (ImGui::Button(std::format("{}##MenuFarther{}", ICON_FK_PLUS, index).c_str(), ImVec2(buttonWidth, 0.f)))
-            setDistance(distance + 0.1f);
-         ImGui::EndDisabled();
-      }));
+         g_settingsService.GetAppSettings().SetStandalone_VRMenuDistance(static_cast<float>(v) / 10.f, false);
+         #ifdef ENABLE_XR
+         page.m_player->m_vrDevice->ReplaceUIPanel();
+         #endif
+      },
+      [](Settings&) { }, [](int, Settings&, bool) { }));
+   item.m_excludeFromDefault = true;
 }
 
 // A new room for the lobby applies when it is loaded again: at once from the lobby, otherwise when the table is closed
@@ -1194,38 +1183,6 @@ bool HaveWebServerItemsChanged()
    return s_webServerUrl != g_launcher->GetWebServer().GetUrl() || s_pairingCode != g_launcher->GetWebServer().GetPairingCode();
 }
 
-#ifdef VPX_TABLE_WEBSERVER
-// The pairing code, with a switch on its right to stop asking for it. With buttons, left/right flip the switch.
-static void RenderPairing(InGameUIPage& page, const string& pairingCode)
-{
-   const bool required = g_launcher->GetWebServer().IsPairingRequired();
-   const InGameUIItem* const selectedItem = page.GetSelectedItem();
-   const bool hasFocus = page.m_player->m_liveUI->m_inGameUI.IsFlipperNav() && selectedItem != nullptr && selectedItem->m_label == PAIRING_ITEM;
-   ImGui::AlignTextToFramePadding();
-   ImGui::Text("Pairing code: %s", required ? pairingCode.c_str() : "disabled");
-   ImGui::SameLine(0.f, ImGui::GetStyle().ItemSpacing.x * 4.f);
-
-   // The switch and its state form a single button, large enough to be hit easily with a VR pointer
-   const char* const stateLabel = required ? "Required" : "Off";
-   const float height = ImGui::GetFrameHeight();
-   const ImVec2 trackSize(height * 1.8f, height);
-   const float labelSpacing = ImGui::GetStyle().ItemInnerSpacing.x;
-   const ImVec2 pos = ImGui::GetCursorScreenPos();
-   ImGui::PushID(PAIRING_ITEM);
-   if (ImGui::InvisibleButton("switch", ImVec2(trackSize.x + labelSpacing + ImGui::CalcTextSize(stateLabel).x, height)))
-      SetWebServerPairing(!required);
-   ImGui::PopID();
-   const bool isHovered = ImGui::IsItemHovered() || hasFocus;
-   ImDrawList* const drawList = ImGui::GetWindowDrawList();
-   const float radius = height * 0.5f;
-   drawList->AddRectFilled(pos, pos + trackSize, required ? IM_COL32(0, 160, 0, 255) : IM_COL32(110, 110, 110, 255), radius);
-   if (isHovered)
-      drawList->AddRect(pos, pos + trackSize, IM_COL32(0, 255, 0, 255), radius, ImDrawFlags_None, 2.f);
-   drawList->AddCircleFilled(pos + ImVec2(required ? trackSize.x - radius : radius, radius), radius - 3.f, IM_COL32_WHITE);
-   drawList->AddText(pos + ImVec2(trackSize.x + labelSpacing, (height - ImGui::GetTextLineHeight()) * 0.5f), isHovered ? IM_COL32(0, 255, 0, 255) : IM_COL32_WHITE, stateLabel);
-}
-#endif
-
 // The web server gives access to the tables folder to the local network, so it only runs on request and asks for a pairing code
 void AddWebServerItems(InGameUIPage& page)
 {
@@ -1253,19 +1210,21 @@ void AddWebServerItems(InGameUIPage& page)
    if (webServer.IsRunning())
    {
       page.AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, s_webServerUrl.empty() ? "No network address found"s : "Open " + s_webServerUrl));
-      page.AddItem(std::make_unique<InGameUIItem>(PAIRING_ITEM,
-         "Left/Right: ask, or not, for the pairing code before giving a browser access to the tables folder. Without it, any device on the local network can add, change or delete tables."s,
-         [&page](int, const InGameUIItem*) { RenderPairing(page, s_pairingCode); })).m_customHighlight = true;
+      // The pairing code, with a switch to stop asking for it: applied to the running server and kept in the settings at once (Standalone/WebServerPairing)
+      const bool required = webServer.IsPairingRequired();
+      InGameUIItem& item = page.AddItem(std::make_unique<InGameUIItem>( //
+         VPX::Properties::BoolPropertyDef(""s, ""s, "Pairing code: "s + (required ? s_pairingCode : "disabled"s),
+            "Ask, or not, for the pairing code before giving a browser access to the tables folder. Without it, any device on the local network can add, change or delete tables."s, false, true), //
+         []() { return g_launcher->GetWebServer().IsPairingRequired(); }, //
+         [](const Settings&) { return g_launcher->GetWebServer().IsPairingRequired(); }, // Kept at once: never modified
+         [&page](bool v)
+         {
+            SetWebServerPairing(v);
+            page.RequestRebuild(); // The label shows the code, or that it is disabled
+         },
+         [](Settings&) { }, [](bool, Settings&, bool) { }));
+      item.m_excludeFromDefault = true;
    }
-}
-
-// Left/Right on the pairing item flip it (see AddWebServerItems)
-bool AdjustWebServerItem(const InGameUIItem& item)
-{
-   if (item.m_label != PAIRING_ITEM)
-      return false;
-   SetWebServerPairing(!g_launcher->GetWebServer().IsPairingRequired());
-   return true;
 }
 #endif
 
