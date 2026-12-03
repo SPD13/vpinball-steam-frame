@@ -27,6 +27,7 @@
 #include "pole/pole.h"
 #include "parts/primitive.h"
 #include "ui/live/LiveUI.h"
+#include "ui/LoadProgress.h"
 #include "core/player.h"
 #include "ui/live/ingameui/InGameUIItem.h"
 #include "ui/live/ingameui/InGameUIPage.h"
@@ -1169,14 +1170,97 @@ void Launcher::OnTableClosed()
    m_playingLobby = false;
 }
 
-// The in-game table picker selects the next table to play, then closes the player
-void Launcher::PlaySelectedTables()
+void Launcher::RunTables(std::filesystem::path tablePath, const std::filesystem::path& tableIni, bool disablePauseMenu)
 {
-   while (!m_nextTableFilename.empty())
+   // Switching tables keeps the window and the VR device (see VPApp::m_keepDisplayBetweenTables)
+   g_app->m_keepDisplayBetweenTables = true;
+   bool isLobby = tablePath.empty();
+   std::filesystem::path ini = tableIni;
+   for (;;)
    {
-      PlayTableCommand nextTable(std::exchange(m_nextTableFilename, std::filesystem::path()));
-      nextTable.Play();
+      if (isLobby)
+         tablePath = GetLobbyPath();
+      PlayTable(tablePath, isLobby, std::exchange(ini, std::filesystem::path()), std::exchange(disablePauseMenu, false));
+      // A table picked from the menus, directly from the lobby or from the table closed
+      if (!m_nextTableFilename.empty())
+      {
+         tablePath = std::exchange(m_nextTableFilename, std::filesystem::path());
+         isLobby = false;
+      }
+      // A table closed without picking another: back to the lobby in launcher mode. The lobby closed without a table: the application is left,
+      // unless it was closed to load it again (a new room)
+      else if (m_launcherMode && (!isLobby || std::exchange(m_reloadLobby, false)))
+         isLobby = true;
+      else
+         break;
    }
+}
+
+std::filesystem::path Launcher::GetLobbyPath()
+{
+   // The cabinet launcher covers the screen: the empty room, the lightest
+   if (m_cabinetMode)
+      return g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "blankTable.vpz");
+   // The room of a table replaces the default lobby room while that table is available
+   const std::optional<LobbyRoom> room = GetLobbyRoom();
+   return room ? room->tablePath : GetLobbyTablePath();
+}
+
+// Upstream's loading of a table file for a command (TableBasedCommand::LoadTable), for the tables played one after another
+namespace
+{
+class TableLoader final : public TableBasedCommand
+{
+public:
+   TableLoader(const std::filesystem::path& tablePath, const std::filesystem::path& tableIni)
+      : TableBasedCommand(tablePath)
+   {
+      SetTableIniFileName(tableIni);
+   }
+   void Execute() override { }
+   using TableBasedCommand::LoadTable;
+};
+}
+
+void Launcher::PlayTable(const std::filesystem::path& tablePath, bool isLobby, const std::filesystem::path& tableIni, bool disablePauseMenu)
+{
+   OnBeforeLoadTable();
+   PinTable* table = TableLoader(tablePath, tableIni).LoadTable();
+   if (!isLobby && RefuseTable(table, tablePath))
+   {
+      table->Release();
+      return;
+   }
+   OnTableLoaded(table, tablePath, isLobby);
+   // The player sessions of the table, as upstream's FrontendCommand and RunPlayerSessions (src/core/AppCommands.cpp) run them
+   Player::SessionSwitch sessionSwitch;
+   sessionSwitch.table = table;
+   sessionSwitch.playMode = Player::PlayMode::Play;
+   while (sessionSwitch.table != nullptr)
+   {
+      PinTable* const sessionTable = sessionSwitch.table;
+      const Player::PlayMode sessionMode = sessionSwitch.playMode;
+      const Player::VROverride sessionVR = sessionSwitch.vr;
+      const bool openEditor = sessionSwitch.openEditor;
+      vector<Player::StackedTable> suspended = std::move(sessionSwitch.suspended);
+      sessionSwitch = Player::SessionSwitch();
+      {
+         LoadProgress loadProgress;
+         auto player = std::make_unique<Player>(sessionTable, sessionMode, loadProgress, sessionVR);
+         player->AdoptSuspendedSessions(std::move(suspended));
+         {
+            ScopedUserMessageSink msgSink(player->m_liveUI);
+            if (openEditor)
+               player->m_liveUI->OpenEditorUI();
+            player->m_disablePauseMenu = disablePauseMenu;
+            OnPlayerCreated(player.get(), isLobby);
+            player->GameLoop();
+         }
+         player->TakeTableSwitch(sessionSwitch);
+      }
+      sessionTable->Release();
+   }
+   OnTableClosed();
 }
 
 // Cabinet mode, first start (no screen chosen yet for the playfield or the backglass): the playfield on the largest screen, the backglass on,
@@ -1218,25 +1302,7 @@ void LauncherCommand::Execute()
    g_launcher->m_cabinetMode = m_cabinet;
    if (m_cabinet)
       SetupCabinetScreens();
-   // Switching between the lobby and the tables keeps the window and the VR device (see VPApp::m_keepDisplayBetweenTables)
-   g_app->m_keepDisplayBetweenTables = true;
-   while (g_launcher->m_launcherMode)
-   {
-      // The room of a table replaces the default lobby room while that table is available
-      const std::optional<Launcher::LobbyRoom> room = g_launcher->GetLobbyRoom();
-      // The cabinet launcher covers the screen: the empty room, the lightest
-      PlayTableCommand lobby(m_cabinet ? g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "blankTable.vpz")
-            : room                     ? room->tablePath
-                                       : g_launcher->GetLobbyTablePath());
-      lobby.Play(true);
-      if (g_launcher->m_nextTableFilename.empty())
-      {
-         if (std::exchange(g_launcher->m_reloadLobby, false))
-            continue;
-         break;
-      }
-      g_launcher->PlaySelectedTables();
-   }
+   g_launcher->RunTables({});
    g_launcher->ShutdownIfRequested();
 }
 
