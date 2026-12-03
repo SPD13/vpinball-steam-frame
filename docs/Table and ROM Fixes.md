@@ -527,3 +527,41 @@ recipe does, the default cabinet and its PuP displays (`VPX_CABINET_DISPLAYS=1`)
 mode, the overlay frame and the song change hint at Start, the songs' videos during the game. **To check** on the Frame.
 
 History: version 1, 2026-11-15.
+
+### <a id="who-dunnit-lampcallback"></a>Who Dunnit: errors in the log, reel motor silent
+
+Applies to: tables whose file name contains `Who Dunnit` (checked with *Who Dunnit 1947 (Bally 2021)*, a retheme of the ninuzzu/djrobx
+table, ROM `wd_12`, with its `.directb2s`). A version without the line is reported as "not needed".
+
+**Symptom.** While the table runs, the log fills with
+`B2S_Server.LampCallback was referenced while it is not declared. Did you forget to register a class member ?`, about 1,150 lines a second
+(seen on the Frame, 2026-12-02). The log is limited to 5 MB in one file, so after about 25 s everything else (the table's loading, the
+plugins) has been pushed out of it. The slot reels turn without their motor sound. The game itself plays normally, and the table runs at
+full rate.
+
+**Cause.** A typo in the table's script, not VPX:
+
+```vb
+Sub SpotLightsUpdate
+	...
+	bumperflash = controller.lamp(18)
+	PLAYFIELD_bumpers.visible = controller.LampCallback(18)
+End Sub
+```
+
+`LampCallback` is a variable of `core.vbs` (a routine called when lamps change), not a member of the controller. With the `.directb2s`,
+the controller is the B2S server of the B2S plugin, which has `Lamp` but no `LampCallback` (nor have VPinMAME or the B2S server on Windows).
+`SpotLightsUpdate` runs from `RealTimeUpdates`, the table's `MotorCallback`, which `PinMAMETimer_Timer` of `core.vbs` calls on every tick
+inside `On Error Resume Next`. The error is hidden, but it ends `RealTimeUpdates` at that call, so `UpdateReelSound`, the next line, never
+runs: the `Reel Motor` loop is never played, on Windows too. VPX logs the unknown name on every call
+(`DynamicDispatch::GetIDsOfNames`).
+
+**Fix.** `controller.LampCallback(18)` becomes `controller.Lamp(18)`, as the line above it reads. The flasher `PLAYFIELD_bumpers` now
+follows lamp 18 as intended, which shows nothing: it is hidden in the table with an opacity of 0, and its fade follows `bumperflash`, set on
+the line above. `UpdateReelSound` runs again: the reel motor sound plays while the reels turn.
+
+**Checked** on the Mac, 2026-12-02, the table with its `.directb2s` and ROM in a scratch library, 40 s of attract mode each time: the
+original script logs 20,154 of these errors, the script patched by the recipe (`TableFixes::ApplyScriptPatch`, one match, CRLF kept)
+none. The reel motor sound needs a game that spins the reels: **to check** on the Frame, with the log.
+
+History: version 1, 2026-12-02.
