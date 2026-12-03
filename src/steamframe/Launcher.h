@@ -65,8 +65,13 @@ public:
 
    // Table to play after the running one is closed, which allows to switch table without leaving the application
    std::filesystem::path m_nextTableFilename;
-   // Plays the tables selected by the in-game table picker, one after the other, until one is closed without selecting another
-   void PlaySelectedTables();
+   // Plays a table ('-Play'), or the lobby when 'tablePath' is empty (launcher mode), then the tables picked from the menus (m_nextTableFilename),
+   // with the lobby between them in launcher mode, until the application is left. 'tableIni': settings file of the first table ('-tableini').
+   // Each table runs its player sessions like upstream's FrontendCommand: a session switch requested by the player (Player::SetTable with a
+   // table of another base table, Player::RequestSessionRestart such as a VR play test from the live editor) starts a new player on the table
+   // it names (Player::TakeTableSwitch). The tables picked from the menus are loaded once the previous one is closed, as before upstream's
+   // switches existed: the device never holds both tables, and the loading message covers the load (see LiveUI::SetLoadingText).
+   void RunTables(std::filesystem::path tablePath, const std::filesystem::path& tableIni = {}, bool disablePauseMenu = false);
 
    // Launcher mode ('-Launcher' command line option): the application starts on a lobby table with the table picker opened,
    // and gets back to it when a table is closed, until the user quits from the lobby or the picker
@@ -135,7 +140,7 @@ public:
    string GetNextLoadingWarning() const;
    string GetNextLoadingText(bool playingLobby);
 
-   // Steps of PlayTableCommand::Play: before the table is loaded, once it is loaded (the lobby is built from it), once its player is created
+   // Steps of PlayTable (see RunTables): before the table is loaded, once it is loaded (the lobby is built from it), once its player is created
    // (the lobby opens the table picker), and after the player is closed
    void OnBeforeLoadTable();
    bool RefuseTable(const PinTable* table, const std::filesystem::path& tableFilename); // A table that cannot be played as it is: not started, the lobby tells why
@@ -150,6 +155,10 @@ public:
    static void AddHomePageTableItems(VPX::InGameUI::InGameUIPage& page);
 
 private:
+   // Loads a table and runs its player sessions (see RunTables)
+   void PlayTable(const std::filesystem::path& tablePath, bool isLobby, const std::filesystem::path& tableIni, bool disablePauseMenu);
+   std::filesystem::path GetLobbyPath(); // The table the lobby is loaded from: the room of a table, the chosen room, or the empty room of the cabinet launcher
+
    std::unique_ptr<VPinballLib::TableFixes> m_tableFixes; // Before the library, which calls it from its scans
    std::unique_ptr<VPinballLib::TableLibrary> m_tableLibrary;
    std::unique_ptr<VPinballLib::ScoreStore> m_scoreStore;

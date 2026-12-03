@@ -40,6 +40,8 @@ target_sources(vpinball PRIVATE
    src/steamframe/TableFixes.cpp
    src/steamframe/VRRoomOption.h
    src/steamframe/VRRoomOption.cpp
+   src/steamframe/VRSettingsItems.h
+   src/steamframe/VRSettingsItems.cpp
    src/steamframe/TableLibrary.h
    src/steamframe/TableLibrary.cpp
    src/steamframe/TableImageCache.h
