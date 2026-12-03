@@ -224,6 +224,22 @@
           "replace": "Dim HasPuP : HasPuP = SFPuPPackFound(\"ledzeppelin\") ' Const HasPuP = False before the Steam Frame Edition (fix led-zeppelin-pup-dmd): the PuP mode, which has the DMD, when the pack is installed\nFunction SFPuPPackFound(pack) ' Added by the Steam Frame Edition (fix led-zeppelin-pup-dmd): is the pack in PinUP Player's folder?\n\tDim root\n\tSFPuPPackFound = False\n\tOn Error Resume Next\n\troot = CreateObject(\"PinUpPlayer.PinDisplay\").GetRoot\n\tIf root <> \"\" Then SFPuPPackFound = CreateObject(\"Scripting.FileSystemObject\").FolderExists(root & pack)\n\tOn Error GoTo 0\nEnd Function\n"
         }
       ]
+    },
+    {
+      "id": "who-dunnit-lampcallback",
+      "version": 1,
+      "title": "Who Dunnit: errors in the log, reel motor silent",
+      "symptom": "The log fills with 'B2S_Server.LampCallback was referenced while it is not declared', about a thousand lines a second while the table runs. The slot reels turn without their motor sound.",
+      "cause": "A typo in the script: SpotLightsUpdate reads controller.LampCallback(18) instead of controller.Lamp(18). The controller has no such member, and the routine runs on every PinMAME timer tick (MotorCallback). core.vbs hides the error (On Error Resume Next), but it also ends RealTimeUpdates there, so UpdateReelSound never runs.",
+      "change": "controller.LampCallback(18) becomes controller.Lamp(18): no more errors in the log, and the reel motor sound plays while the reels turn.",
+      "doc": "who-dunnit-lampcallback",
+      "match": { "files": ["who dunnit"] },
+      "script": [
+        {
+          "find": "\tPLAYFIELD_bumpers.visible = controller.LampCallback(18)\n",
+          "replace": "\tPLAYFIELD_bumpers.visible = controller.Lamp(18) ' controller.LampCallback(18) before the Steam Frame Edition (fix who-dunnit-lampcallback): the controller has no such member, the error stopped RealTimeUpdates on every tick\n"
+        }
+      ]
     }
   ]
 }
