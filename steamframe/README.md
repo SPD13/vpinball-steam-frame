@@ -226,6 +226,8 @@ upstream (528 commits). What changed in the fork with it:
   copy stays as the fallback if the move fails. The docs and the test hooks name `10.9`. The release notes of the first release with it
   say that going back to an older release (0.7.0 and before, which read `10.8`) starts with default settings and an empty library index;
   a known limit, not a case to support. The next minor version (10.10) is moved the same way.
-- Upstream's `Player::SetTable` / `TakeTableSwitch` switch tables without leaving the player: the launcher (`Launcher::PlaySelectedTables`)
-  could use them instead of its own loop, which would remove most of the hooks of `PlayTableCommand`.
+- Since 2026-12-02 the launcher runs one host loop (`Launcher::RunTables`, the only hook in `PlayTableCommand::Execute`) whose player
+  sessions copy upstream's `FrontendCommand` / `RunPlayerSessions` (`Player::SessionSwitch`, `TakeTableSwitch`): when upstream changes
+  those (a new `SessionSwitch` field, a step before `GameLoop`), port it to `Launcher::PlayTable`. The fork's items of upstream's VR
+  settings page are in `src/steamframe/VRSettingsItems.cpp`, called once from `VRSettingsPage::BuildPage`.
 - Propose the memory maps added by the fork to tomlogic/pinball-memory-maps, then drop the bundled copy.
