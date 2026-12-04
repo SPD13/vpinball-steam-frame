@@ -437,6 +437,29 @@ static bool Coincide(const Primitive* a, const Primitive* b)
    return true;
 }
 
+// The part is a copy of the playfield mesh lying on it, its vertices within kCoincidence of the playfield's (a layer of artwork drawn over the
+// playfield, like the inserts of Who Dunnit 0.002 VPU above it): the playfield is never simplified, so a simplified copy would sink under it in
+// places and let it show through in triangles
+static bool CopiesPlayfield(const Primitive* p, const Primitive* playfield)
+{
+   if (playfield == nullptr || p->m_mesh.NumVertices() != playfield->m_mesh.NumVertices() || p->m_mesh.NumIndices() != playfield->m_mesh.NumIndices())
+      return false;
+   const auto close = [](float x, float y) { return fabsf(x - y) <= 1e-3f * max(1.f, max(fabsf(x), fabsf(y))); };
+   if (!close(p->m_d.m_vSize.x, playfield->m_d.m_vSize.x) || !close(p->m_d.m_vSize.y, playfield->m_d.m_vSize.y) || !close(p->m_d.m_vSize.z, playfield->m_d.m_vSize.z))
+      return false;
+   for (int i = 0; i < 9; i++)
+      if (!close(p->m_d.m_aRotAndTra[i], playfield->m_d.m_aRotAndTra[i]))
+         return false;
+   const Vertex3Ds& s = p->m_d.m_vSize;
+   const Vertex3Ds d = p->m_d.m_vPosition - playfield->m_d.m_vPosition;
+   const vector<Vertex3D_NoTex2>& va = p->m_mesh.m_vertices;
+   const vector<Vertex3D_NoTex2>& vb = playfield->m_mesh.m_vertices;
+   for (size_t i = 0; i < va.size(); i++)
+      if (fabsf((va[i].x - vb[i].x) * s.x + d.x) > kCoincidence || fabsf((va[i].y - vb[i].y) * s.y + d.y) > kCoincidence || fabsf((va[i].z - vb[i].z) * s.z + d.z) > kCoincidence)
+         return false;
+   return true;
+}
+
 // Builds the welded copy of a mesh: 'pos' and 'attr' hold on return one vertex per group of mesh vertices at the same place with the same texture
 // coordinates and normals within kWeldCrease, its normal the average of the group. 'indices' is the mesh over these, without the triangles that
 // vanish, and 'toMesh' gives for each the vertex of the mesh that draws it: the one of the group with the closest normal. As the simplifier compares
@@ -731,6 +754,7 @@ void MeshSimplifier::Enqueue(progschj::ThreadPool& pool, PinTable* table, bool v
    m_end = m_start;
 
    vector<Primitive*> candidates, layers;
+   const Primitive* playfield = nullptr;
    for (IEditable* part : table->GetParts())
    {
       if (part->GetItemType() != eItemPrimitive)
@@ -742,7 +766,10 @@ void MeshSimplifier::Enqueue(progschj::ThreadPool& pool, PinTable* table, bool v
          layers.push_back(p);
       if (IsCandidate(p))
          candidates.push_back(p);
+      else if (p->IsPlayfield() && p->m_d.m_use3DMesh)
+         playfield = p;
    }
+   std::erase_if(candidates, [playfield](const Primitive* p) { return CopiesPlayfield(p, playfield); });
    m_nCandidates = static_cast<int>(candidates.size());
    if (!m_enabled)
       return;
