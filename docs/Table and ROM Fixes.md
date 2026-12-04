@@ -565,3 +565,31 @@ original script logs 20,154 of these errors, the script patched by the recipe (`
 none. The reel motor sound needs a game that spins the reels: **to check** on the Frame, with the log.
 
 History: version 1, 2026-12-02.
+
+### <a id="who-dunnit-photo-inserts"></a>Who Dunnit: dark triangles on the lit photos
+
+Applies to: tables whose file name contains `Who Dunnit` (checked with *Who Dunnit 1947 (Bally 2021)*). A version without
+`Sub Table1_Init` is reported as "not needed"; in one without the primitive `playfield_inserts`, the added line does nothing (it runs
+under `On Error Resume Next`).
+
+**Symptom.** In the headset, dark triangles appear and go over the photos of the suspects (Tony, Victoria, Butler, Bruno, Trixie) while
+their lamps light them, seen from about 1.3 m or further (reported on the Frame, 2026-12-03). With *Simplified meshes* on, they appeared
+already at the usual distance from the lockbar: that part was the fork's, fixed in the simplifier (copies of the playfield mesh are no longer
+simplified, `docs/Steam Frame Branch.md` section 19).
+
+**Cause.** The photos are twice in the table: in the playfield image, unlit, and in the primitive `playfield_inserts`, a copy of the
+playfield mesh (same 1,146 vertices and triangles) with the image `pf_covered_inserts` (the photos and inserts, transparent elsewhere),
+placed 0.002 VPU (about 1 µm) above the playfield. The lamps under the photos light that copy through the transmitted light pass
+(`disable_lighting_below` 0.1). In VR the near plane is 10 cm from the eyes and the depth buffer (32-bit float, standard depth) separates
+about 0.6 µm × (distance in m)², so from about 1.3 m the copy and the playfield get the same depth: in places, whole triangles of the copy
+lose to the playfield and its unlit photo shows. With the lamp off, both look the same and nothing shows. On the desktop the near plane is
+farther, so the table looks right.
+
+**Fix.** The first line of `Table1_Init` raises `playfield_inserts` to 0.005 VPU, 2.5 times its gap: the photos stay clean up to about 2 m. It cannot
+go much higher: the table's light layers (flashers `insertflasher_holdout` 0.009, `insertflasher` 0.01, the GI and spot flashers 0.09 to
+0.21 VPU) lie above it and would go under the photos. The shift (under 3 µm) does not show.
+
+**Checked** on the Mac, 2026-12-03: the recipe applies once to the table's script (`TableFixes::ApplyScriptPatch`, CRLF kept) and the
+table starts without error. The triangles do not show on the desktop: **to check** in the headset, from the lockbar and from 1.5 to 2 m.
+
+History: version 1, 2026-12-03.
