@@ -240,6 +240,22 @@
           "replace": "\tPLAYFIELD_bumpers.visible = controller.Lamp(18) ' controller.LampCallback(18) before the Steam Frame Edition (fix who-dunnit-lampcallback): the controller has no such member, the error stopped RealTimeUpdates on every tick\n"
         }
       ]
+    },
+    {
+      "id": "who-dunnit-photo-inserts",
+      "version": 1,
+      "title": "Who Dunnit: dark triangles on the lit photos",
+      "symptom": "In VR, seen from about 1.3 m or further, dark triangles flicker over the photos of the suspects while their lamps are lit.",
+      "cause": "The table draws the lit photos as a copy of the playfield mesh only 0.002 VPU (1 micrometre) above the playfield, which has the same photos unlit. In VR the depth buffer cannot tell such close surfaces apart beyond about 1.3 m, so the unlit playfield shows through in triangles.",
+      "change": "The photo layer (playfield_inserts) is raised to 0.005 VPU when the table starts, still under the table's light layers (0.009 VPU and above): the photos stay clean up to about 2 m. Nothing changes on screen otherwise.",
+      "doc": "who-dunnit-photo-inserts",
+      "match": { "files": ["who dunnit"] },
+      "script": [
+        {
+          "find": "Sub Table1_Init\n",
+          "replace": "Sub Table1_Init\n\tOn Error Resume Next : playfield_inserts.Z = 0.005 : On Error GoTo 0 ' Added by the Steam Frame Edition (fix who-dunnit-photo-inserts): 0.002 before, too close to the playfield for the depth buffer in VR\n"
+        }
+      ]
     }
   ]
 }
