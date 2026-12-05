@@ -117,7 +117,7 @@ The workspace folder holds, side by side:
 
 The fork patches dependencies that upstream downloads and builds in `platforms/*/external.sh`: bgfx and libspatialaudio (table
 above), and libpinmame until the sync of 2026-12-05. Each block applies the `*.patch` of its folder in `steamframe/patches/` after the download, and its cache key
-carries a tag (`-turnip5`, `-rotfix1`) so that existing dependency builds rebuild. At each sync:
+carries a tag (`-turnip6`, `-rotfix1`) so that existing dependency builds rebuild. At each sync:
 
 - **Upstream changed the block** (a conflict on the `Steam Frame Edition` lines): keep upstream's new lines and put our two lines back
   (the patch loop after the `cd` into the source, the tag at the end of the `*_EXPECTED_SHA`).
@@ -141,6 +141,11 @@ mask in `FrameBufferVK::getFramebuffer`, render pass 2 for the depth resolve). P
 the shading rate image come after the resolve attachments, in the main and the resolve frame buffers, and the shading rate attachment
 goes through bgfx's own render pass 2 path (with `VkFragmentShadingRateAttachmentInfoKHR` chained after the depth resolve); bgfx imports
 `vkCreateRenderPass2KHR` and `VK_KHR_create_renderpass2` itself now, so the patches no longer add them.
+
+bgfx 1.175 (sync of 2026-12-13): bgfx added transient render targets (`BGFX_TEXTURE_RT_TRANSIENT`, a `_transient` argument of
+`getRenderPass` before ours, and `BGFX_CAPS_TEXTURE_ALIASING`, which moved the later caps up one bit: `BGFX_CAPS_FRAGMENT_DENSITY_MAP`
+is 0x0000000004000000 now), and moved the shading rate support check after the device creation: our density map layered and offset
+checks moved there with it (they need device functions). Patches 02 and 03 made again, tag `-turnip6`.
 
 ### When upstream builds what the fork has
 
@@ -171,9 +176,9 @@ test: add each one found to the checklist.
   a controller points at the UI since 2026-12-01).
 - Scores recorded after a game; sound.
 - Scores of a Bally table with a memory map on 4-bit memory (Evel Knievel, `evelknie`): the game ends and the score is recorded
-  (libpinmame patch, 2026-10-28). It can be checked on macOS too.
-- Scores of a Williams System 7 table (TENACIOUSD Flex Mod, `fpwr2_l2`): shown during the game and recorded at its end (libpinmame patch
-  of banks, 2026-11-01).
+  (libpinmame fix, upstream's since 2026-11-20). It can be checked on macOS too.
+- Scores of a Williams System 7 table (TENACIOUSD Flex Mod, `fpwr2_l2`): shown during the game and recorded at its end (libpinmame fix
+  of banks, upstream's since 2026-12-05).
 - Web upload of a table from a phone or a computer (table picker, "Add tables from a browser").
 - PuP tables (Albator, Blade Runner 2049): no magenta or scrambled areas, in the table or in the text of the panels, and no "GPU memory limit
   reached" message in the table or back in the lobby. A notification stays where it appeared in the room when the head turns.
@@ -190,7 +195,7 @@ upstream (528 commits). What changed in the fork with it:
   upstream's `ZipUtils` moved to miniz (4492fc616, sync of 2026-11-13) and the script was dropped.
 - bgfx 1.166 renamed the attachment flags (`BGFX_RESOLVE_*` to `BGFX_ATTACHMENT_*`) and took the bits the patches used: the fragment density
   map and shading rate flags moved to free bits (`BGFX_TEXTURE_FRAGMENT_DENSITY_MAP` 0x0080000000000000, `..._SHADING_RATE` 0x0100000000000000,
-  `BGFX_ATTACHMENT_FRAGMENT_DENSITY_MAP` 0x10, `..._SHADING_RATE` 0x20, `BGFX_CAPS_FRAGMENT_DENSITY_MAP` 0x0000000002000000).
+  `BGFX_ATTACHMENT_FRAGMENT_DENSITY_MAP` 0x10, `..._SHADING_RATE` 0x20, `BGFX_CAPS_FRAGMENT_DENSITY_MAP` 0x0000000002000000, 0x0000000004000000 since bgfx 1.175 took the bit).
 - The VR UI stays our panel standing in the room: upstream's head-locked UI composition layer is not created on our builds
   (`#ifndef VPX_STEAM_FRAME` in `VRDevice::CreateSession`).
 - The table loading screen of the launcher is drawn with upstream's `Renderer::RenderUIScene` (our `RenderLoadingFrame` was dropped).
@@ -201,6 +206,33 @@ upstream (528 commits). What changed in the fork with it:
   have maps added by the fork), then in the ones upstream ships along the plugin.
 
 ### Notes for the next sync
+
+- **Sync of 2026-12-13** (upstream 5d29c2989): upstream rewrote the web file manager (`app.js`, `vpx.html`, 55dd194a0: `byId`,
+  `uploadBlob` reading files chunk by chunk, `menuAction`, `refreshFiles`). The fork's additions were ported onto it in one commit (page
+  tabs, folder switch, upload buttons and banner, missing ROMs and PuP packs, pack options, aliases and fixes dialogs, pairing); the CSS
+  variables its pages use and upstream removed (`--secondary-color`, `--secondary-hover`, `--success-hover`, `--shadow-sm`) are defined
+  again in the fork's part of `styles.css`. Upstream now plays a table on a copy of it (`PinTable::CopyForPlay`, 69f1c00ee, for tweak
+  mode from the in-game UI, which also keeps a second copy of every mesh in memory): the fork's launcher (`Launcher::PlayTable`, also
+  used for `-play`) keeps playing the loaded table itself, as before, so tweak mode is not offered there. The ball's playfield reflection
+  is upstream's adaptive filter (d1e09a443), sampled at the dynamic resolution scale. Refraction probes: upstream enlarges the blur passes
+  by the blur radius (a7b7917cf); the fork still limits the screen copy to the area of interest. Flashers write depth for the passthrough
+  as before, otherwise upstream's depth 0 on the desktop backdrop (d33ef9e7e). bgfx 1.175: see "Patches of the dependencies".
+
+- **Sync of 2026-12-05** (upstream 0df933ad1): upstream split `Player`'s table startup into `GameSession` (a step machine:
+  `ConfigureSession` ... `CompleteSession`, and `ShutdownTableSession`), `LoadingUIController` (loading page, frames pumped between the
+  steps and during the texture load) and `TexturePreloader` (its own thread pool). The fork's hooks moved there from `player.cpp`, under
+  `VPX_STEAM_FRAME`: low-CPU spatial audio and hard scatter in `ConfigureTableSession`; the default cabinet and the cabinet displays in
+  `CreateImplicitParts`; the script images, the mesh simplifier (`TexturePreloader::m_extraLoadWork`, run on the preloader's pool), its
+  stats and the light-map pruning in `PreloadTextures`; the launcher's script in `StartScript`; vibrations, score tracker and thread
+  placement in `CompleteSession` and `ShutdownTableSession`. Our loading message keeps the loading page closed when it shows
+  (`LoadingUIController::m_startupLoadingPage`). The fork's own `RenderLoadingFrame` calls during the startup were dropped: upstream pumps
+  a frame between the steps (`PumpLoadingFrame`), drawn with our message; only the first one, in the constructor, stays. `UpdateSceneSize`
+  is upstream's now (bounds of the visible parts), public on the fork's builds for the default cabinet, with our log line. Upstream's VR
+  UI quad follows the controllers (50dce3d85): with the in-game UI open, the recenter and move actions go to upstream's quad, which the
+  fork's panel replaces, so they do nothing there (before: they moved the room). Upstream's HDR output (scRGB and PQ in the tone mapper,
+  `SetBackBuffer(rt, colorspace)`) is off in VR. Dependencies: see "Patches of the dependencies" (bgfx 1.173, libpinmame patch dropped).
+  Upstream links x264 into FFmpeg (H.264 capture): on Linux ARM64 it is built with `-mno-outline-atomics` (tag `-lse1`), as the Steam
+  Runtime image compiles it with gcc-14 (`CC`) while FFmpeg's configure links with gcc 10, whose libgcc lacks `__aarch64_ldadd4_sync`.
 
 - **Sync of 2026-12-01** (upstream 42ab9223b): primitive culling is upstream's own variant of the fork's pull request #4508 (f585367c4,
   SIMD `ModelViewProj::IsBoxVisible` and `Mesh::UpdateBounds`); the fork's copy is dropped, its reflection checks and the culling by tiles stay
