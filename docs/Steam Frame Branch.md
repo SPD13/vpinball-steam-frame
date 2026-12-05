@@ -1078,7 +1078,6 @@ steamframe/README.md                    how the fork is organized, and how to sy
 steamframe/steamframe.cmake             build of the fork (sources, VPX_STEAM_FRAME, libraries)
 steamframe/deps/libarchive.sh           xz + libarchive, run by platforms/*/external.sh
 steamframe/patches/bgfx/                bgfx patches (see below)
-steamframe/patches/pinmame/             libpinmame patch: banks followed (docs/PinMAME Memory Maps on Banked Memory.md); the one of 4-bit memory is upstream's since 2026-11-20
 steamframe/tools/                       sync-upstream.sh, fold-fixups.py, upstream-report.sh
 src/steamframe/Launcher.h
 src/steamframe/Launcher.cpp             table library, scores, web server, lobby and launcher mode (g_launcher, owned by VPApp)
@@ -1168,8 +1167,6 @@ CMakeLists.txt                          ENABLE_XR option for Linux and windows-m
 make/CMakeLists_sources.txt             VRControllerModels, MessagePage
 make/vpx-core.vcxitems, .filters        VRControllerModels, MessagePage
 platforms/linux-aarch64/external.sh     bgfx patches of steamframe/patches/bgfx, steamframe/deps scripts
-platforms/{macos-*,linux-*,windows-mingw-x64}/external.sh   libpinmame patch of steamframe/patches/pinmame (cache tag -memmap2)
-steamframe/patches/pinmame/02-memmap-follow-banks.patch   memory maps and main CPU reads follow the banks (Williams System 7)
 steamframe/patches/bgfx/01-turnip-descriptor-pool.patch   descriptor pools without the free-set flag (section 7)
 steamframe/patches/bgfx/02-fragment-density-map.patch     fragment density map attachments and offsets (section 9)
 steamframe/patches/bgfx/03-fragment-shading-rate.patch   fragment shading rate attachments, the foveation path used on the Frame (section 9)

@@ -1,7 +1,8 @@
 diff --git a/bgfx/include/bgfx/defines.h b/bgfx/include/bgfx/defines.h
+index 08ab9e8..345adbe 100644
 --- a/bgfx/include/bgfx/defines.h
 +++ b/bgfx/include/bgfx/defines.h
-@@ -294,6 +294,7 @@
+@@ -316,6 +316,7 @@
  #define BGFX_TEXTURE_READ_BACK                    UINT64_C(0x0000800000000000) //!< Texture will be used for read back from GPU.
  #define BGFX_TEXTURE_EXTERNAL_SHARED              UINT64_C(0x0001000000000000) //!< Texture is shared with other device or other process.
  #define BGFX_TEXTURE_FRAGMENT_DENSITY_MAP         UINT64_C(0x0080000000000000) //!< Texture is a fragment density map provided by an external image, used through `BGFX_ATTACHMENT_FRAGMENT_DENSITY_MAP`.
@@ -9,7 +10,7 @@ diff --git a/bgfx/include/bgfx/defines.h b/bgfx/include/bgfx/defines.h
  
  /// Texture may be sampled and rendered with either sRGB-ness,
  /// not just the one implied by its format. Every bind and
-@@ -588,6 +589,7 @@
+@@ -621,6 +622,7 @@
  /// ignored for any other texture.
  #define BGFX_ATTACHMENT_SRGB                      UINT8_C(0x08)
  #define BGFX_ATTACHMENT_FRAGMENT_DENSITY_MAP      UINT8_C(0x10) //!< Attachment is the frame buffer's fragment density map, not a color target (Vulkan, `BGFX_CAPS_FRAGMENT_DENSITY_MAP`).
@@ -18,11 +19,12 @@ diff --git a/bgfx/include/bgfx/defines.h b/bgfx/include/bgfx/defines.h
  #define BGFX_PCI_ID_NONE                          UINT16_C(0x0000) //!< Autoselect adapter.
  #define BGFX_PCI_ID_SOFTWARE_RASTERIZER           UINT16_C(0x0001) //!< Software rasterizer.
 diff --git a/bgfx/src/bgfx.cpp b/bgfx/src/bgfx.cpp
+index 6c44937..69e0c87 100644
 --- a/bgfx/src/bgfx.cpp
 +++ b/bgfx/src/bgfx.cpp
-@@ -6094,9 +6094,9 @@ namespace bgfx
+@@ -6556,9 +6556,9 @@ namespace bgfx
+ 			const Attachment&   at = _attachment[ii];
  			const TextureHandle texHandle = at.handle;
- 			const TextureRef&   tr = s_ctx->m_textureRef[texHandle.idx];
  
 -			if (0 != (at.flags & BGFX_ATTACHMENT_FRAGMENT_DENSITY_MAP) )
 +			if (0 != (at.flags & (BGFX_ATTACHMENT_FRAGMENT_DENSITY_MAP | BGFX_ATTACHMENT_FRAGMENT_SHADING_RATE) ) )
@@ -33,9 +35,10 @@ diff --git a/bgfx/src/bgfx.cpp b/bgfx/src/bgfx.cpp
  			}
  
 diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
+index abe7795..1e7c760 100644
 --- a/bgfx/src/renderer_vk.cpp
 +++ b/bgfx/src/renderer_vk.cpp
-@@ -1244,6 +1244,11 @@ VK_IMPORT_DEVICE
+@@ -1280,6 +1280,11 @@ VK_IMPORT_DEVICE
  			srcAccessMask = VK_ACCESS_FRAGMENT_DENSITY_MAP_READ_BIT_EXT;
  			break;
  
@@ -47,7 +50,7 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  		case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
  			break;
  
-@@ -1327,6 +1332,11 @@ VK_IMPORT_DEVICE
+@@ -1363,6 +1368,11 @@ VK_IMPORT_DEVICE
  			dstAccessMask = VK_ACCESS_FRAGMENT_DENSITY_MAP_READ_BIT_EXT;
  			break;
  
@@ -59,7 +62,7 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  		case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
  			// vkQueuePresentKHR performs automatic visibility operations
  			break;
-@@ -4183,7 +4193,7 @@ VK_IMPORT_DEVICE
+@@ -4709,7 +4719,7 @@ VK_IMPORT_DEVICE
  			}
  		}
  
@@ -68,7 +71,7 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  		{
  			VkResult result = VK_SUCCESS;
  
-@@ -4200,6 +4210,8 @@ VK_IMPORT_DEVICE
+@@ -4726,6 +4736,8 @@ VK_IMPORT_DEVICE
  			hash.add(_depthFlags);
  			hash.add(_fdmFormat);
  			hash.add(_fdmLayers);
@@ -77,153 +80,121 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  			if (NULL != _resolve)
  			{
  				hash.add(_resolve, sizeof(bool) * _num);
-@@ -4372,7 +4384,126 @@ VK_IMPORT_DEVICE
+@@ -4921,9 +4933,14 @@ VK_IMPORT_DEVICE
  			rpi.dependencyCount = BX_COUNTOF(dep);
  			rpi.pDependencies   = dep;
  
--			result = vkCreateRenderPass(m_device, &rpi, m_allocatorCb, &renderPass);
+-			if (VK_ATTACHMENT_UNUSED != depthResolveAr.attachment)
 +			// Fragment shading rate attachment (VK_KHR_fragment_shading_rate): one more attachment, read by the rasterizer and never written,
-+			// which only the render pass 2 structures can reference, so the description above is converted
++			// which only the render pass 2 structures can reference, so the description above is converted (as for the depth resolve)
 +			const bool hasFsr = VK_FORMAT_UNDEFINED != _fsrFormat && 0 != _fsrTexelSize && NULL != vkCreateRenderPass2KHR;
-+			if (hasFsr)
-+			{
-+				const uint32_t numAd  = rpi.attachmentCount;
-+				const uint32_t fsrIdx = numAd;
-+				VkAttachmentDescription2 ad2[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS * 2 + 2];
-+				for (uint32_t ii = 0; ii < numAd; ++ii)
-+				{
-+					ad2[ii].sType          = VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2;
-+					ad2[ii].pNext          = NULL;
-+					ad2[ii].flags          = ad[ii].flags;
-+					ad2[ii].format         = ad[ii].format;
-+					ad2[ii].samples        = ad[ii].samples;
-+					ad2[ii].loadOp         = ad[ii].loadOp;
-+					ad2[ii].storeOp        = ad[ii].storeOp;
-+					ad2[ii].stencilLoadOp  = ad[ii].stencilLoadOp;
-+					ad2[ii].stencilStoreOp = ad[ii].stencilStoreOp;
-+					ad2[ii].initialLayout  = ad[ii].initialLayout;
-+					ad2[ii].finalLayout    = ad[ii].finalLayout;
-+				}
-+				ad2[fsrIdx].sType          = VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2;
-+				ad2[fsrIdx].pNext          = NULL;
-+				ad2[fsrIdx].flags          = 0;
-+				ad2[fsrIdx].format         = _fsrFormat;
-+				ad2[fsrIdx].samples        = VK_SAMPLE_COUNT_1_BIT;
-+				ad2[fsrIdx].loadOp         = VK_ATTACHMENT_LOAD_OP_LOAD;
-+				ad2[fsrIdx].storeOp        = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-+				ad2[fsrIdx].stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-+				ad2[fsrIdx].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-+				ad2[fsrIdx].initialLayout  = VK_IMAGE_LAYOUT_FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR;
-+				ad2[fsrIdx].finalLayout    = VK_IMAGE_LAYOUT_FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR;
++			const bool hasDepthResolve = VK_ATTACHMENT_UNUSED != depthResolveAr.attachment;
 +
-+				VkAttachmentReference2 colorAr2[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS];
-+				VkAttachmentReference2 resolveAr2[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS];
-+				VkAttachmentReference2 depthAr2;
-+				VkAttachmentReference2 fsrAr2;
-+				for (uint32_t ii = 0; ii < sd[0].colorAttachmentCount; ++ii)
-+				{
-+					colorAr2[ii].sType        = VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2;
-+					colorAr2[ii].pNext        = NULL;
-+					colorAr2[ii].attachment   = colorAr[ii].attachment;
-+					colorAr2[ii].layout       = colorAr[ii].layout;
-+					colorAr2[ii].aspectMask   = 0;
-+					resolveAr2[ii].sType      = VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2;
-+					resolveAr2[ii].pNext      = NULL;
-+					resolveAr2[ii].attachment = resolveAr[ii].attachment;
-+					resolveAr2[ii].layout     = resolveAr[ii].layout;
-+					resolveAr2[ii].aspectMask = 0;
-+				}
-+				depthAr2.sType      = VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2;
-+				depthAr2.pNext      = NULL;
-+				depthAr2.attachment = depthAr.attachment;
-+				depthAr2.layout     = depthAr.layout;
-+				depthAr2.aspectMask = 0;
-+				fsrAr2.sType      = VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2;
-+				fsrAr2.pNext      = NULL;
-+				fsrAr2.attachment = fsrIdx;
-+				fsrAr2.layout     = VK_IMAGE_LAYOUT_FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR;
-+				fsrAr2.aspectMask = 0;
-+
-+				VkFragmentShadingRateAttachmentInfoKHR fsrInfo;
-+				fsrInfo.sType = VK_STRUCTURE_TYPE_FRAGMENT_SHADING_RATE_ATTACHMENT_INFO_KHR;
-+				fsrInfo.pNext = NULL;
-+				fsrInfo.pFragmentShadingRateAttachment = &fsrAr2;
-+				fsrInfo.shadingRateAttachmentTexelSize.width  = _fsrTexelSize;
-+				fsrInfo.shadingRateAttachmentTexelSize.height = _fsrTexelSize;
-+
-+				VkSubpassDescription2 sd2;
-+				sd2.sType                   = VK_STRUCTURE_TYPE_SUBPASS_DESCRIPTION_2;
-+				sd2.pNext                   = &fsrInfo;
-+				sd2.flags                   = 0;
-+				sd2.pipelineBindPoint       = VK_PIPELINE_BIND_POINT_GRAPHICS;
-+				sd2.viewMask                = 0;
-+				sd2.inputAttachmentCount    = 0;
-+				sd2.pInputAttachments       = NULL;
-+				sd2.colorAttachmentCount    = sd[0].colorAttachmentCount;
-+				sd2.pColorAttachments       = colorAr2;
-+				sd2.pResolveAttachments     = resolveAr2;
-+				sd2.pDepthStencilAttachment = &depthAr2;
-+				sd2.preserveAttachmentCount = 0;
-+				sd2.pPreserveAttachments    = NULL;
-+
-+				VkSubpassDependency2 dep2[BX_COUNTOF(dep)];
-+				for (uint32_t ii = 0; ii < BX_COUNTOF(dep); ++ii)
-+				{
-+					dep2[ii].sType           = VK_STRUCTURE_TYPE_SUBPASS_DEPENDENCY_2;
-+					dep2[ii].pNext           = NULL;
-+					dep2[ii].srcSubpass      = dep[ii].srcSubpass;
-+					dep2[ii].dstSubpass      = dep[ii].dstSubpass;
-+					dep2[ii].srcStageMask    = dep[ii].srcStageMask;
-+					dep2[ii].dstStageMask    = dep[ii].dstStageMask;
-+					dep2[ii].srcAccessMask   = dep[ii].srcAccessMask;
-+					dep2[ii].dstAccessMask   = dep[ii].dstAccessMask;
-+					dep2[ii].dependencyFlags = dep[ii].dependencyFlags;
-+					dep2[ii].viewOffset      = 0;
-+				}
-+				dep2[0].dstStageMask  |= VK_PIPELINE_STAGE_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR;
-+				dep2[0].dstAccessMask |= VK_ACCESS_FRAGMENT_SHADING_RATE_ATTACHMENT_READ_BIT_KHR;
-+
-+				VkRenderPassCreateInfo2 rpi2;
-+				rpi2.sType                   = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO_2;
-+				rpi2.pNext                   = rpi.pNext;
-+				rpi2.flags                   = 0;
-+				rpi2.attachmentCount         = numAd + 1;
-+				rpi2.pAttachments            = ad2;
-+				rpi2.subpassCount            = 1;
-+				rpi2.pSubpasses              = &sd2;
-+				rpi2.dependencyCount         = BX_COUNTOF(dep2);
-+				rpi2.pDependencies           = dep2;
-+				rpi2.correlatedViewMaskCount = 0;
-+				rpi2.pCorrelatedViewMasks    = NULL;
-+
-+				result = vkCreateRenderPass2KHR(m_device, &rpi2, m_allocatorCb, &renderPass);
-+			}
-+			else
-+			{
-+				result = vkCreateRenderPass(m_device, &rpi, m_allocatorCb, &renderPass);
-+			}
- 
- 			if (VK_SUCCESS != result)
++			if (hasDepthResolve || hasFsr)
  			{
-@@ -4387,7 +4518,7 @@ VK_IMPORT_DEVICE
+-				VkAttachmentDescription2 ad2[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS * 2 + 1];
++				VkAttachmentDescription2 ad2[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS * 2 + 2];
+ 
+ 				for (uint32_t ii = 0; ii < rpi.attachmentCount; ++ii)
+ 				{
+@@ -4967,12 +4984,48 @@ VK_IMPORT_DEVICE
+ 				const VkAttachmentReference2 depthAr2        = toReference2(depthAr,        depthResolveAspect);
+ 				const VkAttachmentReference2 depthResolveAr2 = toReference2(depthResolveAr, depthResolveAspect);
+ 
++				const uint32_t fsrIdx = rpi.attachmentCount;
++				if (hasFsr)
++				{
++					ad2[fsrIdx] =
++					{
++						.sType          = VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2,
++						.pNext          = NULL,
++						.flags          = 0,
++						.format         = _fsrFormat,
++						.samples        = VK_SAMPLE_COUNT_1_BIT,
++						.loadOp         = VK_ATTACHMENT_LOAD_OP_LOAD,
++						.storeOp        = VK_ATTACHMENT_STORE_OP_DONT_CARE,
++						.stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
++						.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
++						.initialLayout  = VK_IMAGE_LAYOUT_FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR,
++						.finalLayout    = VK_IMAGE_LAYOUT_FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR,
++					};
++				}
++
++				const VkAttachmentReference2 fsrAr2 =
++				{
++					.sType      = VK_STRUCTURE_TYPE_ATTACHMENT_REFERENCE_2,
++					.pNext      = NULL,
++					.attachment = fsrIdx,
++					.layout     = VK_IMAGE_LAYOUT_FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR,
++					.aspectMask = 0,
++				};
++
++				const VkFragmentShadingRateAttachmentInfoKHR fsrInfo =
++				{
++					.sType                          = VK_STRUCTURE_TYPE_FRAGMENT_SHADING_RATE_ATTACHMENT_INFO_KHR,
++					.pNext                          = NULL,
++					.pFragmentShadingRateAttachment = &fsrAr2,
++					.shadingRateAttachmentTexelSize = { _fsrTexelSize, _fsrTexelSize },
++				};
++
+ 				const bool resolveStencil = 0 != (depthResolveAspect & VK_IMAGE_ASPECT_STENCIL_BIT);
+ 
+ 				const VkSubpassDescriptionDepthStencilResolve dsr =
+ 				{
+ 					.sType                          = VK_STRUCTURE_TYPE_SUBPASS_DESCRIPTION_DEPTH_STENCIL_RESOLVE,
+-					.pNext                          = NULL,
++					.pNext                          = hasFsr ? &fsrInfo : NULL,
+ 					.depthResolveMode               = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT,
+ 					.stencilResolveMode             = resolveStencil ? VK_RESOLVE_MODE_SAMPLE_ZERO_BIT : VK_RESOLVE_MODE_NONE,
+ 					.pDepthStencilResolveAttachment = &depthResolveAr2,
+@@ -4982,7 +5035,7 @@ VK_IMPORT_DEVICE
+ 				{
+ 					{
+ 						.sType                   = VK_STRUCTURE_TYPE_SUBPASS_DESCRIPTION_2,
+-						.pNext                   = &dsr,
++						.pNext                   = hasDepthResolve ? (const void*)&dsr : (const void*)&fsrInfo,
+ 						.flags                   = 0,
+ 						.pipelineBindPoint       = VK_PIPELINE_BIND_POINT_GRAPHICS,
+ 						.viewMask                = 0,
+@@ -5016,12 +5069,18 @@ VK_IMPORT_DEVICE
+ 					};
+ 				}
+ 
++				if (hasFsr)
++				{
++					dep2[0].dstStageMask  |= VK_PIPELINE_STAGE_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR;
++					dep2[0].dstAccessMask |= VK_ACCESS_FRAGMENT_SHADING_RATE_ATTACHMENT_READ_BIT_KHR;
++				}
++
+ 				const VkRenderPassCreateInfo2 rpi2 =
+ 				{
+ 					.sType                   = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO_2,
+ 					.pNext                   = hasFdm ? &fdmInfo : NULL,
+ 					.flags                   = 0,
+-					.attachmentCount         = rpi.attachmentCount,
++					.attachmentCount         = rpi.attachmentCount + (hasFsr ? 1 : 0),
+ 					.pAttachments            = ad2,
+ 					.subpassCount            = BX_COUNTOF(sd2),
+ 					.pSubpasses              = sd2,
+@@ -5051,7 +5110,7 @@ VK_IMPORT_DEVICE
  			return result;
  		}
  
--		VkResult getRenderPass(uint8_t _num, const Attachment* _attachments, uint16_t _clearFlags, ::VkRenderPass* _outRenderPass, uint32_t* _outHashKey = NULL, VkFormat _fdmFormat = VK_FORMAT_UNDEFINED, uint32_t _fdmLayers = 0)
-+		VkResult getRenderPass(uint8_t _num, const Attachment* _attachments, uint16_t _clearFlags, ::VkRenderPass* _outRenderPass, uint32_t* _outHashKey = NULL, VkFormat _fdmFormat = VK_FORMAT_UNDEFINED, uint32_t _fdmLayers = 0, VkFormat _fsrFormat = VK_FORMAT_UNDEFINED, uint32_t _fsrTexelSize = 0)
+-		VkResult getRenderPass(uint8_t _num, const Attachment* _attachments, uint16_t _clearFlags, ::VkRenderPass* _outRenderPass, uint32_t* _outHashKey = NULL, uint16_t _resolve = 0, VkFormat _fdmFormat = VK_FORMAT_UNDEFINED, uint32_t _fdmLayers = 0)
++		VkResult getRenderPass(uint8_t _num, const Attachment* _attachments, uint16_t _clearFlags, ::VkRenderPass* _outRenderPass, uint32_t* _outHashKey = NULL, uint16_t _resolve = 0, VkFormat _fdmFormat = VK_FORMAT_UNDEFINED, uint32_t _fdmLayers = 0, VkFormat _fsrFormat = VK_FORMAT_UNDEFINED, uint32_t _fsrTexelSize = 0)
  		{
  			VkFormat formats[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS];
  			VkImageAspectFlags aspects[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS];
-@@ -4407,7 +4538,7 @@ VK_IMPORT_DEVICE
+@@ -5073,7 +5132,7 @@ VK_IMPORT_DEVICE
  				}
  			}
  
--			return getRenderPass(_num, formats, aspects, NULL, samples, _clearFlags, depthFlags, _outRenderPass, _outHashKey, _fdmFormat, _fdmLayers);
-+			return getRenderPass(_num, formats, aspects, NULL, samples, _clearFlags, depthFlags, _outRenderPass, _outHashKey, _fdmFormat, _fdmLayers, _fsrFormat, _fsrTexelSize);
+-			return getRenderPass(_num, formats, aspects, 0 != _resolve ? resolve : NULL, samples, _clearFlags, depthFlags, _outRenderPass, _outHashKey, _fdmFormat, _fdmLayers);
++			return getRenderPass(_num, formats, aspects, 0 != _resolve ? resolve : NULL, samples, _clearFlags, depthFlags, _outRenderPass, _outHashKey, _fdmFormat, _fdmLayers, _fsrFormat, _fsrTexelSize);
  		}
  
- 		VkResult getRenderPass(const SwapChainVK& swapChain, uint16_t _clearFlags, ::VkRenderPass* _outRenderPass, uint32_t* _outHashKey = NULL)
-@@ -5139,9 +5270,18 @@ VK_IMPORT_DEVICE
+ 		uint16_t getResolveMask(const FrameBufferVK& _frameBuffer, const Rect& _renderArea, uint16_t& _clearFlags) const
+@@ -5898,9 +5957,18 @@ VK_IMPORT_DEVICE
  			fdmLayered.maxFragmentDensityMapLayers = frameBuffer.m_fdmLayers;
  			const bool layeredFdm = frameBuffer.m_hasFdm && frameBuffer.m_fdmLayers > 1 && m_fragmentDensityMapLayeredSupported;
  
@@ -243,7 +214,7 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  			graphicsPipeline.flags = 0;
  			graphicsPipeline.stageCount = NULL == program.m_fsh ? 1 : 2;
  			graphicsPipeline.pStages    = shaderStages;
-@@ -7845,6 +7985,7 @@ VK_DESTROY
+@@ -9003,6 +9071,7 @@ VK_DESTROY
  				)
  			| (m_flags & (BGFX_TEXTURE_COMPUTE_WRITE | BGFX_TEXTURE_INTERNAL_VIDEO_DECODE_DST) ? VK_IMAGE_USAGE_STORAGE_BIT : 0)
  			| (m_flags & BGFX_TEXTURE_FRAGMENT_DENSITY_MAP ? VK_IMAGE_USAGE_FRAGMENT_DENSITY_MAP_BIT_EXT : 0)
@@ -251,7 +222,7 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  			;
  		if (0 != (m_flags & BGFX_TEXTURE_FRAGMENT_DENSITY_MAP) && s_renderVK->m_fragmentDensityMapOffsetSupported)
  		{
-@@ -7922,6 +8063,8 @@ VK_DESTROY
+@@ -9081,6 +9150,8 @@ VK_DESTROY
  			? VK_IMAGE_LAYOUT_GENERAL
  			: m_flags & BGFX_TEXTURE_FRAGMENT_DENSITY_MAP
  			? VK_IMAGE_LAYOUT_FRAGMENT_DENSITY_MAP_OPTIMAL_EXT
@@ -260,7 +231,7 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  			: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
  			;
  
-@@ -10420,6 +10563,7 @@ VK_DESTROY
+@@ -11905,6 +11976,7 @@ VK_DESTROY
  
  		uint8_t num = 0;
  		m_hasFdm = false;
@@ -268,7 +239,7 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  
  		for (uint8_t ii = 0; ii < _num; ++ii)
  		{
-@@ -10430,6 +10574,14 @@ VK_DESTROY
+@@ -11915,6 +11987,14 @@ VK_DESTROY
  				continue;
  			}
  
@@ -283,7 +254,7 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  			const TextureVK& texture = s_renderVK->m_textures[_attachment[ii].handle.idx];
  
  			if (0 == (texture.m_aspectFlags & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) ) )
-@@ -10440,7 +10592,7 @@ VK_DESTROY
+@@ -11925,7 +12005,7 @@ VK_DESTROY
  
  		for (uint8_t ii = 0; ii < _num; ++ii)
  		{
@@ -292,16 +263,16 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  			{
  				continue;
  			}
-@@ -10491,7 +10643,7 @@ VK_DESTROY
+@@ -11977,7 +12057,7 @@ VK_DESTROY
  
  		if (m_numTh > 0)
  		{
--			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, _clearFlags, &renderPass, NULL, m_fdmFormat, m_fdmLayers) );
-+			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, _clearFlags, &renderPass, NULL, m_fdmFormat, m_fdmLayers, m_fsrFormat, m_fsrTexelSize) );
+-			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, _clearFlags, &renderPass, NULL, _resolve, m_fdmFormat, m_fdmLayers) );
++			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, _clearFlags, &renderPass, NULL, _resolve, m_fdmFormat, m_fdmLayers, m_fsrFormat, m_fsrTexelSize) );
  		}
  		else
  		{
-@@ -10519,6 +10671,12 @@ VK_DESTROY
+@@ -12005,6 +12085,12 @@ VK_DESTROY
  				s_renderVK->release(m_fdmImageView);
  				m_fdmImageView = VK_NULL_HANDLE;
  			}
@@ -312,13 +283,41 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
 +				m_fsrImageView = VK_NULL_HANDLE;
 +			}
  		}
- 	}
  
-@@ -10543,7 +10701,20 @@ VK_DESTROY
+ 		for (uint8_t ii = 0; ii < m_numResolveFramebuffers; ++ii)
+@@ -12046,7 +12132,7 @@ VK_DESTROY
+ 		const VkDevice device = s_renderVK->m_device;
+ 		const VkAllocationCallbacks* allocatorCb = s_renderVK->m_allocatorCb;
+ 
+-		VkImageView views[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS * 2 + 1];
++		VkImageView views[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS * 2 + 2];
+ 		uint32_t num = m_numTh;
+ 		bx::memCopy(views, m_textureImageViews, sizeof(VkImageView) * m_numTh);
+ 
+@@ -12087,12 +12173,17 @@ VK_DESTROY
+ 			views[num++] = m_resolveImageViews[ii];
+ 		}
+ 
+-		// The fragment density map comes after the resolve attachments (see getRenderPass)
++		// The fragment density map and the shading rate image come after the resolve attachments (see getRenderPass)
+ 		if (m_hasFdm)
+ 		{
+ 			views[num++] = m_fdmImageView;
+ 		}
+ 
++		if (m_hasFsr)
++		{
++			views[num++] = m_fsrImageView;
++		}
++
+ 		if (BX_COUNTOF(m_resolveFramebuffer) == m_numResolveFramebuffers)
+ 		{
+ 			s_renderVK->release(m_resolveFramebuffer[0].m_framebuffer);
+@@ -12142,7 +12233,20 @@ VK_DESTROY
  				m_fdmLayers = 0;
  			}
  
--			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, 0, &m_renderPass, &m_renderPassHashKey, m_fdmFormat, m_fdmLayers) );
+-			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, 0, &m_renderPass, &m_renderPassHashKey, 0, m_fdmFormat, m_fdmLayers) );
 +			if (m_hasFsr)
 +			{
 +				// The device has a single texel size on most hardware; the application sizes its image with the same property
@@ -332,11 +331,11 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
 +				m_fsrTexelSize = 0;
 +			}
 +
-+			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, 0, &m_renderPass, &m_renderPassHashKey, m_fdmFormat, m_fdmLayers, m_fsrFormat, m_fsrTexelSize) );
++			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, 0, &m_renderPass, &m_renderPassHashKey, 0, m_fdmFormat, m_fdmLayers, m_fsrFormat, m_fsrTexelSize) );
  
  			m_depth = BGFX_INVALID_HANDLE;
  			m_num = 0;
-@@ -10593,6 +10764,26 @@ VK_DESTROY
+@@ -12192,6 +12296,26 @@ VK_DESTROY
  				m_textureImageViews[m_numTh] = m_fdmImageView;
  			}
  
@@ -363,7 +362,7 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  			const TextureVK& firstTexture = s_renderVK->m_textures[m_attachment[0].handle.idx];
  			m_width  = bx::max(firstTexture.m_width  >> m_attachment[0].mip, 1);
  			m_height = bx::max(firstTexture.m_height >> m_attachment[0].mip, 1);
-@@ -10603,7 +10794,7 @@ VK_DESTROY
+@@ -12202,7 +12326,7 @@ VK_DESTROY
  			fci.pNext = NULL;
  			fci.flags = 0;
  			fci.renderPass      = m_renderPass;
@@ -372,7 +371,7 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  			fci.pAttachments    = &m_textureImageViews[0];
  			fci.width  = m_width;
  			fci.height = m_height;
-@@ -11976,7 +12167,7 @@ VK_DESTROY
+@@ -13663,7 +13787,7 @@ VK_DESTROY
  							VkFragmentShadingRateCombinerOpKHR combinerOp[] =
  							{
  								VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR,
@@ -382,17 +381,10 @@ diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
  
  							vkCmdSetFragmentShadingRateKHR(
 diff --git a/bgfx/src/renderer_vk.h b/bgfx/src/renderer_vk.h
+index d9e1a85..0ede3e5 100644
 --- a/bgfx/src/renderer_vk.h
 +++ b/bgfx/src/renderer_vk.h
-@@ -183,6 +183,7 @@
- 			VK_IMPORT_DEVICE_FUNC(false, vkCmdBeginRenderPass);                       \
- 			VK_IMPORT_DEVICE_FUNC(false, vkCmdEndRenderPass);                         \
- 			VK_IMPORT_DEVICE_FUNC(true,  vkCmdEndRenderPass2KHR);                     \
-+			VK_IMPORT_DEVICE_FUNC(true,  vkCreateRenderPass2KHR);                     \
- 			VK_IMPORT_DEVICE_FUNC(false, vkCmdSetViewport);                           \
- 			VK_IMPORT_DEVICE_FUNC(false, vkCmdDraw);                                  \
- 			VK_IMPORT_DEVICE_FUNC(false, vkCmdDrawIndexed);                           \
-@@ -894,6 +895,10 @@ VK_DESTROY_FUNC(DescriptorSet);
+@@ -983,6 +983,10 @@ VK_DESTROY_FUNC(DescriptorSet);
  			, m_fdmImageView(VK_NULL_HANDLE)
  			, m_fdmFormat(VK_FORMAT_UNDEFINED)
  			, m_fdmLayers(0)
@@ -400,10 +392,10 @@ diff --git a/bgfx/src/renderer_vk.h b/bgfx/src/renderer_vk.h
 +			, m_fsrImageView(VK_NULL_HANDLE)
 +			, m_fsrFormat(VK_FORMAT_UNDEFINED)
 +			, m_fsrTexelSize(0)
+ 			, m_numResolveFramebuffers(0)
  		{
- 		}
- 
-@@ -944,12 +949,19 @@ VK_DESTROY_FUNC(DescriptorSet);
+ 			m_resolveArea.clear();
+@@ -1044,13 +1048,20 @@ VK_DESTROY_FUNC(DescriptorSet);
  
  		VkFramebuffer m_currentFramebuffer;
  
@@ -414,13 +406,14 @@ diff --git a/bgfx/src/renderer_vk.h b/bgfx/src/renderer_vk.h
  		VkImageView m_fdmImageView;
  		VkFormat    m_fdmFormat;
  		uint32_t    m_fdmLayers;
-+
+ 
 +		// Fragment shading rate attachment (VK_KHR_fragment_shading_rate): the attachment tagged BGFX_ATTACHMENT_FRAGMENT_SHADING_RATE, a single layer R8U image
 +		bool        m_hasFsr;
 +		Attachment  m_fsrAttachment;
 +		VkImageView m_fsrImageView;
 +		VkFormat    m_fsrFormat;
 +		uint32_t    m_fsrTexelSize;
- 	};
- 
- 	struct CommandQueueVK
++
+ 		struct ResolveFramebuffer
+ 		{
+ 			VkFramebuffer m_framebuffer;

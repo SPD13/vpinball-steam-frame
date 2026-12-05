@@ -227,7 +227,7 @@ fi
 # build pinmame
 #
 
-PINMAME_EXPECTED_SHA="${PINMAME_SHA}-memmap2" # Steam Frame Edition: -memmap2 for the patches of steamframe/patches/pinmame
+PINMAME_EXPECTED_SHA="${PINMAME_SHA}"
 PINMAME_FOUND_SHA="$([ -f pinmame/cache.txt ] && cat pinmame/cache.txt || echo "")"
 
 if [ "${PINMAME_EXPECTED_SHA}" != "${PINMAME_FOUND_SHA}" ]; then
@@ -241,7 +241,6 @@ if [ "${PINMAME_EXPECTED_SHA}" != "${PINMAME_FOUND_SHA}" ]; then
    tar xzf pinmame-${PINMAME_SHA}.tar.gz
    mv pinmame-${PINMAME_SHA} pinmame
    cd pinmame
-   for p in ../../../../../steamframe/patches/pinmame/*.patch; do patch -p1 --forward < "$p"; done # Steam Frame Edition: memory maps, nibble of 4-bit memory before the mask, banks followed (scores)
    cp cmake/libpinmame/CMakeLists.txt .
    cmake \
       -DPLATFORM=linux \
@@ -492,7 +491,7 @@ fi
 #
 
 # x264 is statically linked into the FFmpeg binaries to provide in-process H.264 encoding
-X264_EXPECTED_SHA="${X264_SHA}_002"
+X264_EXPECTED_SHA="${X264_SHA}_002-lse1" # Steam Frame Edition: -lse1 for -mno-outline-atomics below
 X264_FOUND_SHA="$([ -f x264/cache.txt ] && cat x264/cache.txt || echo "")"
 
 if [ "${X264_EXPECTED_SHA}" != "${X264_FOUND_SHA}" ]; then
@@ -511,7 +510,8 @@ if [ "${X264_EXPECTED_SHA}" != "${X264_FOUND_SHA}" ]; then
       --enable-static \
       --enable-pic \
       --disable-cli \
-      --disable-opencl
+      --disable-opencl \
+      --extra-cflags="-mno-outline-atomics" # Steam Frame Edition: built with $CC (gcc-14 in the Steam Runtime image) but linked into FFmpeg by gcc 10, whose libgcc has no __aarch64_*_sync helpers
    make -j${NUM_PROCS}
    make install
    cd ..

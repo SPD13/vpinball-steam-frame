@@ -1,8 +1,8 @@
 diff --git a/bgfx/include/bgfx/bgfx.h b/bgfx/include/bgfx/bgfx.h
-index 46b5740..503accc 100644
+index d829a6e..e545c66 100644
 --- a/bgfx/include/bgfx/bgfx.h
 +++ b/bgfx/include/bgfx/bgfx.h
-@@ -4380,6 +4380,16 @@ namespace bgfx
+@@ -4430,6 +4430,16 @@ namespace bgfx
  		, ShadingRate::Enum _shadingRate = ShadingRate::Rate1x1
  		);
  
@@ -20,10 +20,10 @@ index 46b5740..503accc 100644
  	///
  	/// @param[in] _id _id View id.
 diff --git a/bgfx/include/bgfx/defines.h b/bgfx/include/bgfx/defines.h
-index 1a260dc..af70259 100644
+index 56b3ded..08ab9e8 100644
 --- a/bgfx/include/bgfx/defines.h
 +++ b/bgfx/include/bgfx/defines.h
-@@ -311,6 +311,7 @@
+@@ -315,6 +315,7 @@
  #define BGFX_TEXTURE_BLIT_DST                     UINT64_C(0x0000400000000000) //!< Texture will be used as blit destination.
  #define BGFX_TEXTURE_READ_BACK                    UINT64_C(0x0000800000000000) //!< Texture will be used for read back from GPU.
  #define BGFX_TEXTURE_EXTERNAL_SHARED              UINT64_C(0x0001000000000000) //!< Texture is shared with other device or other process.
@@ -31,7 +31,7 @@ index 1a260dc..af70259 100644
  
  /// Texture may be sampled and rendered with either sRGB-ness,
  /// not just the one implied by its format. Every bind and
-@@ -523,6 +524,7 @@
+@@ -527,6 +528,7 @@
  #define BGFX_CAPS_VIDEO_DECODE                    UINT64_C(0x0000000000400000) //!< Hardware video decode is supported.
  #define BGFX_CAPS_VIEWPORT_LAYER_ARRAY            UINT64_C(0x0000000000800000) //!< Viewport layer is available in vertex shader.
  #define BGFX_CAPS_WAITABLE_SWAPCHAIN              UINT64_C(0x0000000001000000) //!< Swapchain support waiting for an empty slot.
@@ -39,7 +39,7 @@ index 1a260dc..af70259 100644
  
  #define BGFX_CAPS_FORMAT_TEXTURE_NONE             UINT32_C(0x00000000) //!< Texture format is not supported.
  #define BGFX_CAPS_FORMAT_TEXTURE_2D               UINT32_C(0x00000001) //!< Texture format is supported.
-@@ -614,6 +616,7 @@
+@@ -618,6 +620,7 @@
  /// which must state the encoding explicitly on every attachment;
  /// ignored for any other texture.
  #define BGFX_ATTACHMENT_SRGB                      UINT8_C(0x08)
@@ -48,10 +48,10 @@ index 1a260dc..af70259 100644
  #define BGFX_PCI_ID_NONE                          UINT16_C(0x0000) //!< Autoselect adapter.
  #define BGFX_PCI_ID_SOFTWARE_RASTERIZER           UINT16_C(0x0001) //!< Software rasterizer.
 diff --git a/bgfx/src/bgfx.cpp b/bgfx/src/bgfx.cpp
-index c11cbb1..8e92c51 100644
+index f3d7bd1..6c44937 100644
 --- a/bgfx/src/bgfx.cpp
 +++ b/bgfx/src/bgfx.cpp
-@@ -3275,6 +3275,10 @@ namespace bgfx
+@@ -3513,6 +3513,10 @@ namespace bgfx
  			m_latencySleep = 0;
  		}
  
@@ -62,7 +62,7 @@ index c11cbb1..8e92c51 100644
  		m_uniformCache.frame(m_submit->m_uniformCacheFrame);
  
  		static_assert(bx::isTriviallyCopyable<View>(), "Must be memcopyiable...");
-@@ -6153,6 +6157,12 @@ namespace bgfx
+@@ -6552,6 +6556,12 @@ namespace bgfx
  			const Attachment&   at = _attachment[ii];
  			const TextureHandle texHandle = at.handle;
  
@@ -75,7 +75,7 @@ index c11cbb1..8e92c51 100644
  			BGFX_ERROR_CHECK(true
  				&& isValid(texHandle)
  				&& s_ctx->m_textureHandle.isValid(texHandle.idx)
-@@ -7374,6 +7384,14 @@ namespace bgfx
+@@ -7787,6 +7797,14 @@ namespace bgfx
  		s_ctx->setViewShadingRate(_id, _shadingRate);
  	}
  
@@ -91,10 +91,10 @@ index c11cbb1..8e92c51 100644
  	{
  		BX_ASSERT(checkView(_id), "Invalid view id: %d", _id);
 diff --git a/bgfx/src/bgfx_p.h b/bgfx/src/bgfx_p.h
-index aad649b..5d68e8a 100644
+index b2bdd80..715671d 100644
 --- a/bgfx/src/bgfx_p.h
 +++ b/bgfx/src/bgfx_p.h
-@@ -3133,6 +3133,16 @@ namespace bgfx
+@@ -3234,6 +3234,16 @@ namespace bgfx
  		bool     m_cubeMap;
  	};
  
@@ -110,8 +110,8 @@ index aad649b..5d68e8a 100644
 +
  	struct FrameBufferRef
  	{
- 		bx::FixedString64 m_name;
-@@ -4540,6 +4550,10 @@ namespace bgfx
+ 		bx::String m_name;
+@@ -4677,6 +4687,10 @@ namespace bgfx
  
  		const View& view(ViewId _id) const;
  
@@ -122,7 +122,7 @@ index aad649b..5d68e8a 100644
  		int32_t m_occlusion[BGFX_CONFIG_MAX_OCCLUSION_QUERIES];
  
  		FrameArenaT<uint64_t,   kDrawCallBlock> m_submitKeys;
-@@ -8750,6 +8764,30 @@ namespace bgfx
+@@ -9075,6 +9089,30 @@ namespace bgfx
  			m_view[_id].setShadingRate(_shadingRate);
  		}
  
@@ -153,7 +153,7 @@ index aad649b..5d68e8a 100644
  		BGFX_API_FUNC(void setViewUniform(ViewId _id, UniformHandle _handle, const void* _value, uint16_t _num) )
  		{
  			m_uniformCache.setViewUniform(_id, _handle, _value, _num);
-@@ -8998,6 +9036,8 @@ namespace bgfx
+@@ -9327,6 +9365,8 @@ namespace bgfx
  		ViewArena m_view;
  		ViewNameArena m_viewNames;
  		uint32_t m_viewObserve;
@@ -163,32 +163,30 @@ index aad649b..5d68e8a 100644
  		UniformCache m_uniformCache;
  
 diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
-index cfa7961..4827d86 100644
+index 8a92570..abe7795 100644
 --- a/bgfx/src/renderer_vk.cpp
 +++ b/bgfx/src/renderer_vk.cpp
-@@ -396,6 +396,10 @@ VK_IMPORT_DEVICE
- 			KHR_16bit_storage,
+@@ -398,6 +398,9 @@ VK_IMPORT_DEVICE
+ 			KHR_depth_stencil_resolve,
  			KHR_draw_indirect_count,
  			KHR_fragment_shading_rate,
 +			EXT_fragment_density_map,
 +			VALVE_fragment_density_map_layered,
 +			EXT_fragment_density_map_offset,
-+			KHR_create_renderpass2,
  			KHR_get_physical_device_properties2,
  			KHR_get_surface_capabilities2,
  			KHR_present_id,
-@@ -451,6 +455,10 @@ VK_IMPORT_DEVICE
- 		{ "VK_KHR_16bit_storage",                   1, false, false, true,                                                          Layer::Count },
+@@ -457,6 +460,9 @@ VK_IMPORT_DEVICE
+ 		{ "VK_KHR_depth_stencil_resolve",           1, false, false, true,                                                          Layer::Count },
  		{ "VK_KHR_draw_indirect_count",             1, false, false, true,                                                          Layer::Count },
  		{ "VK_KHR_fragment_shading_rate",           1, false, false, true,                                                          Layer::Count },
 +		{ "VK_EXT_fragment_density_map",            1, false, false, true,                                                          Layer::Count },
 +		{ "VK_VALVE_fragment_density_map_layered",  1, false, false, true,                                                          Layer::Count },
 +		{ "VK_EXT_fragment_density_map_offset",     1, false, false, true,                                                          Layer::Count },
-+		{ "VK_KHR_create_renderpass2",              1, false, false, true,                                                          Layer::Count },
  		{ "VK_KHR_get_physical_device_properties2", 1, false, false, true,                                                          Layer::Count },
  		{ "VK_KHR_get_surface_capabilities2",       1, false, false, true,                                                          Layer::Count },
  		{ "VK_KHR_present_id",                      1, false, false, true,                                                          Layer::Count },
-@@ -1243,6 +1251,11 @@ VK_IMPORT_DEVICE
+@@ -1269,6 +1275,11 @@ VK_IMPORT_DEVICE
  			srcAccessMask = VK_ACCESS_HOST_WRITE_BIT;
  			break;
  
@@ -200,7 +198,7 @@ index cfa7961..4827d86 100644
  		case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
  			break;
  
-@@ -1321,6 +1334,11 @@ VK_IMPORT_DEVICE
+@@ -1347,6 +1358,11 @@ VK_IMPORT_DEVICE
  			dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
  			break;
  
@@ -212,7 +210,7 @@ index cfa7961..4827d86 100644
  		case VK_IMAGE_LAYOUT_PRESENT_SRC_KHR:
  			// vkQueuePresentKHR performs automatic visibility operations
  			break;
-@@ -1999,6 +2017,13 @@ VK_IMPORT_INSTANCE
+@@ -2116,6 +2132,13 @@ VK_IMPORT_INSTANCE
  
  				m_deviceShadingRateImageProperties = {};
  				m_deviceShadingRateImageProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_PROPERTIES_KHR;
@@ -226,7 +224,7 @@ index cfa7961..4827d86 100644
  
  				if (vkGetPhysicalDeviceProperties2KHR) {
  					VkPhysicalDeviceProperties2KHR pdp2;
-@@ -2007,6 +2032,13 @@ VK_IMPORT_INSTANCE
+@@ -2124,6 +2147,13 @@ VK_IMPORT_INSTANCE
  
  					vkGetPhysicalDeviceProperties2KHR(m_physicalDevice, &pdp2);
  					m_deviceProperties = pdp2.properties;
@@ -240,7 +238,7 @@ index cfa7961..4827d86 100644
  				} else
  				{
  					vkGetPhysicalDeviceProperties(m_physicalDevice, &m_deviceProperties);
-@@ -2344,6 +2376,7 @@ VK_IMPORT_INSTANCE
+@@ -2470,6 +2500,7 @@ VK_IMPORT_INSTANCE
  						&& storage16BitFeatures.storageInputOutput16
  						? BGFX_CAPS_SHADER_F16
  						: 0)
@@ -248,7 +246,7 @@ index cfa7961..4827d86 100644
  					| (s_extension[Extension::KHR_present_id].m_supported && s_extension[Extension::KHR_present_wait].m_supported ? BGFX_CAPS_WAITABLE_SWAPCHAIN : 0)
  					;
  
-@@ -2352,6 +2385,18 @@ VK_IMPORT_INSTANCE
+@@ -2478,6 +2509,18 @@ VK_IMPORT_INSTANCE
  					&& NULL != vkCmdSetFragmentShadingRateKHR
  					;
  
@@ -267,7 +265,7 @@ index cfa7961..4827d86 100644
  				const uint32_t maxAttachments = bx::min<uint32_t>(
  					  m_deviceProperties.limits.maxFragmentOutputAttachments
  					, m_deviceProperties.limits.maxColorAttachments
-@@ -3823,7 +3868,7 @@ VK_IMPORT_DEVICE
+@@ -4063,7 +4106,7 @@ VK_IMPORT_DEVICE
  
  				vkCmdBeginRenderPass(m_commandBuffer, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
  				vkCmdDrawIndexed(m_commandBuffer, _numIndices, 1, 0, 0, 0);
@@ -276,7 +274,7 @@ index cfa7961..4827d86 100644
  			}
  		}
  
-@@ -4388,7 +4433,7 @@ VK_IMPORT_DEVICE
+@@ -4666,7 +4709,7 @@ VK_IMPORT_DEVICE
  			}
  		}
  
@@ -285,7 +283,7 @@ index cfa7961..4827d86 100644
  		{
  			VkResult result = VK_SUCCESS;
  
-@@ -4403,6 +4448,8 @@ VK_IMPORT_DEVICE
+@@ -4681,6 +4724,8 @@ VK_IMPORT_DEVICE
  			hash.add(_formats, sizeof(VkFormat) * _num);
  			hash.add(_clearFlags);
  			hash.add(_depthFlags);
@@ -294,7 +292,7 @@ index cfa7961..4827d86 100644
  			if (NULL != _resolve)
  			{
  				hash.add(_resolve, sizeof(bool) * _num);
-@@ -4422,7 +4469,7 @@ VK_IMPORT_DEVICE
+@@ -4700,7 +4745,7 @@ VK_IMPORT_DEVICE
  				return result;
  			}
  
@@ -303,7 +301,7 @@ index cfa7961..4827d86 100644
  
  			for (uint8_t ii = 0; ii < (_num * 2); ++ii)
  			{
-@@ -4543,11 +4590,32 @@ VK_IMPORT_DEVICE
+@@ -4844,11 +4889,32 @@ VK_IMPORT_DEVICE
  			dep[1].dstAccessMask   = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
  			dep[1].dependencyFlags = 0;
  
@@ -338,25 +336,43 @@ index cfa7961..4827d86 100644
  			rpi.pAttachments    = ad;
  			rpi.subpassCount    = BX_COUNTOF(sd);
  			rpi.pSubpasses      = sd;
-@@ -4569,7 +4637,7 @@ VK_IMPORT_DEVICE
+@@ -4857,7 +4923,7 @@ VK_IMPORT_DEVICE
+ 
+ 			if (VK_ATTACHMENT_UNUSED != depthResolveAr.attachment)
+ 			{
+-				VkAttachmentDescription2 ad2[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS * 2];
++				VkAttachmentDescription2 ad2[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS * 2 + 1];
+ 
+ 				for (uint32_t ii = 0; ii < rpi.attachmentCount; ++ii)
+ 				{
+@@ -4953,7 +5019,7 @@ VK_IMPORT_DEVICE
+ 				const VkRenderPassCreateInfo2 rpi2 =
+ 				{
+ 					.sType                   = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO_2,
+-					.pNext                   = NULL,
++					.pNext                   = hasFdm ? &fdmInfo : NULL,
+ 					.flags                   = 0,
+ 					.attachmentCount         = rpi.attachmentCount,
+ 					.pAttachments            = ad2,
+@@ -4985,7 +5051,7 @@ VK_IMPORT_DEVICE
  			return result;
  		}
  
--		VkResult getRenderPass(uint8_t _num, const Attachment* _attachments, uint16_t _clearFlags, ::VkRenderPass* _outRenderPass, uint32_t* _outHashKey = NULL)
-+		VkResult getRenderPass(uint8_t _num, const Attachment* _attachments, uint16_t _clearFlags, ::VkRenderPass* _outRenderPass, uint32_t* _outHashKey = NULL, VkFormat _fdmFormat = VK_FORMAT_UNDEFINED, uint32_t _fdmLayers = 0)
+-		VkResult getRenderPass(uint8_t _num, const Attachment* _attachments, uint16_t _clearFlags, ::VkRenderPass* _outRenderPass, uint32_t* _outHashKey = NULL, uint16_t _resolve = 0)
++		VkResult getRenderPass(uint8_t _num, const Attachment* _attachments, uint16_t _clearFlags, ::VkRenderPass* _outRenderPass, uint32_t* _outHashKey = NULL, uint16_t _resolve = 0, VkFormat _fdmFormat = VK_FORMAT_UNDEFINED, uint32_t _fdmLayers = 0)
  		{
  			VkFormat formats[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS];
  			VkImageAspectFlags aspects[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS];
-@@ -4589,7 +4657,7 @@ VK_IMPORT_DEVICE
+@@ -5007,7 +5073,7 @@ VK_IMPORT_DEVICE
  				}
  			}
  
--			return getRenderPass(_num, formats, aspects, NULL, samples, _clearFlags, depthFlags, _outRenderPass, _outHashKey);
-+			return getRenderPass(_num, formats, aspects, NULL, samples, _clearFlags, depthFlags, _outRenderPass, _outHashKey, _fdmFormat, _fdmLayers);
+-			return getRenderPass(_num, formats, aspects, 0 != _resolve ? resolve : NULL, samples, _clearFlags, depthFlags, _outRenderPass, _outHashKey);
++			return getRenderPass(_num, formats, aspects, 0 != _resolve ? resolve : NULL, samples, _clearFlags, depthFlags, _outRenderPass, _outHashKey, _fdmFormat, _fdmLayers);
  		}
  
- 		VkResult getRenderPass(const SwapChainVK& swapChain, uint16_t _clearFlags, ::VkRenderPass* _outRenderPass, uint32_t* _outHashKey = NULL)
-@@ -5345,9 +5413,16 @@ VK_IMPORT_DEVICE
+ 		uint16_t getResolveMask(const FrameBufferVK& _frameBuffer, const Rect& _renderArea, uint16_t& _clearFlags) const
+@@ -5825,9 +5891,16 @@ VK_IMPORT_DEVICE
  			multisampleState.alphaToCoverageEnable = !!(BGFX_STATE_BLEND_ALPHA_TO_COVERAGE & _state);
  			multisampleState.alphaToOneEnable      = VK_FALSE;
  
@@ -374,7 +390,7 @@ index cfa7961..4827d86 100644
  			graphicsPipeline.flags = 0;
  			graphicsPipeline.stageCount = NULL == program.m_fsh ? 1 : 2;
  			graphicsPipeline.pStages    = shaderStages;
-@@ -5473,6 +5548,35 @@ VK_IMPORT_DEVICE
+@@ -5963,6 +6036,35 @@ VK_IMPORT_DEVICE
  			return pool;
  		}
  
@@ -410,10 +426,10 @@ index cfa7961..4827d86 100644
  		VkDescriptorSet allocDescriptorSet(const VkDescriptorSetLayout& _layout)
  		{
  			const uint32_t frame = m_cmd.m_currentFrameInFlight;
-@@ -6392,6 +6496,10 @@ VK_IMPORT_DEVICE
- 		uint32_t m_captureSize;
+@@ -6946,6 +7048,10 @@ VK_IMPORT_DEVICE
  
  		bool m_variableRateShadingSupported;
+ 		bool m_depthResolveSupported;
 +		bool m_fragmentDensityMapLayeredSupported;
 +		bool m_fragmentDensityMapOffsetSupported;
 +		VkExtent2D m_fragmentDensityOffsetGranularity;
@@ -421,7 +437,7 @@ index cfa7961..4827d86 100644
  
  		bool              m_lowLatencySupported;
  		LatencyMode::Enum m_lowLatencyMode;
-@@ -8119,6 +8227,10 @@ VK_DESTROY
+@@ -8863,6 +8969,10 @@ VK_DESTROY
  		ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
  		ici.pNext = NULL;
  		ici.flags = 0
@@ -432,7 +448,7 @@ index cfa7961..4827d86 100644
  			| (1 == m_sampler.Count
  				? cubeFlag
  				: 0
-@@ -8148,7 +8260,13 @@ VK_DESTROY
+@@ -8892,7 +9002,13 @@ VK_DESTROY
  				: 0
  				)
  			| (m_flags & (BGFX_TEXTURE_COMPUTE_WRITE | BGFX_TEXTURE_INTERNAL_VIDEO_DECODE_DST) ? VK_IMAGE_USAGE_STORAGE_BIT : 0)
@@ -446,7 +462,7 @@ index cfa7961..4827d86 100644
  		ici.format        = m_format;
  		ici.samples       = m_sampler.Sample;
  		ici.mipLevels     = m_numMips;
-@@ -8218,6 +8336,8 @@ VK_DESTROY
+@@ -8963,6 +9079,8 @@ VK_DESTROY
  
  		m_sampledLayout = m_flags & (BGFX_TEXTURE_COMPUTE_WRITE | BGFX_TEXTURE_INTERNAL_VIDEO_DECODE_DST)
  			? VK_IMAGE_LAYOUT_GENERAL
@@ -455,7 +471,7 @@ index cfa7961..4827d86 100644
  			: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
  			;
  
-@@ -8581,6 +8701,11 @@ VK_DESTROY
+@@ -9314,6 +9432,11 @@ VK_DESTROY
  			{
  				setState(_commandBuffer, m_sampledLayout);
  			}
@@ -467,7 +483,7 @@ index cfa7961..4827d86 100644
  
  			bx::freePtr(bufferCopyInfo);
  
-@@ -10769,12 +10894,18 @@ VK_DESTROY
+@@ -11780,12 +11903,18 @@ VK_DESTROY
  	{
  		BGFX_PROFILER_SCOPE("FrameBufferVK::create", kColorFrame);
  
@@ -488,7 +504,7 @@ index cfa7961..4827d86 100644
  			const TextureVK& texture = s_renderVK->m_textures[_attachment[ii].handle.idx];
  
  			if (0 == (texture.m_aspectFlags & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) ) )
-@@ -10785,6 +10916,11 @@ VK_DESTROY
+@@ -11796,6 +11925,11 @@ VK_DESTROY
  
  		for (uint8_t ii = 0; ii < _num; ++ii)
  		{
@@ -500,7 +516,7 @@ index cfa7961..4827d86 100644
  			const TextureVK& texture = s_renderVK->m_textures[_attachment[ii].handle.idx];
  
  			if (0 != (texture.m_aspectFlags & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) ) )
-@@ -10793,6 +10929,8 @@ VK_DESTROY
+@@ -11804,6 +11938,8 @@ VK_DESTROY
  			}
  		}
  
@@ -509,16 +525,16 @@ index cfa7961..4827d86 100644
  		postReset();
  	}
  
-@@ -10830,7 +10968,7 @@ VK_DESTROY
+@@ -11841,7 +11977,7 @@ VK_DESTROY
  
  		if (m_numTh > 0)
  		{
--			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, _clearFlags, &renderPass) );
-+			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, _clearFlags, &renderPass, NULL, m_fdmFormat, m_fdmLayers) );
+-			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, _clearFlags, &renderPass, NULL, _resolve) );
++			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, _clearFlags, &renderPass, NULL, _resolve, m_fdmFormat, m_fdmLayers) );
  		}
  		else
  		{
-@@ -10852,6 +10990,12 @@ VK_DESTROY
+@@ -11863,6 +11999,12 @@ VK_DESTROY
  			{
  				s_renderVK->release(m_textureImageViews[ii]);
  			}
@@ -529,9 +545,31 @@ index cfa7961..4827d86 100644
 +				m_fdmImageView = VK_NULL_HANDLE;
 +			}
  		}
- 	}
  
-@@ -10864,7 +11008,19 @@ VK_DESTROY
+ 		for (uint8_t ii = 0; ii < m_numResolveFramebuffers; ++ii)
+@@ -11904,7 +12046,7 @@ VK_DESTROY
+ 		const VkDevice device = s_renderVK->m_device;
+ 		const VkAllocationCallbacks* allocatorCb = s_renderVK->m_allocatorCb;
+ 
+-		VkImageView views[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS * 2];
++		VkImageView views[BGFX_CONFIG_MAX_FRAME_BUFFER_ATTACHMENTS * 2 + 1];
+ 		uint32_t num = m_numTh;
+ 		bx::memCopy(views, m_textureImageViews, sizeof(VkImageView) * m_numTh);
+ 
+@@ -11945,6 +12087,12 @@ VK_DESTROY
+ 			views[num++] = m_resolveImageViews[ii];
+ 		}
+ 
++		// The fragment density map comes after the resolve attachments (see getRenderPass)
++		if (m_hasFdm)
++		{
++			views[num++] = m_fdmImageView;
++		}
++
+ 		if (BX_COUNTOF(m_resolveFramebuffer) == m_numResolveFramebuffers)
+ 		{
+ 			s_renderVK->release(m_resolveFramebuffer[0].m_framebuffer);
+@@ -11982,7 +12130,19 @@ VK_DESTROY
  			const VkDevice device = s_renderVK->m_device;
  			const VkAllocationCallbacks* allocatorCb = s_renderVK->m_allocatorCb;
  
@@ -548,11 +586,11 @@ index cfa7961..4827d86 100644
 +				m_fdmLayers = 0;
 +			}
 +
-+			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, 0, &m_renderPass, &m_renderPassHashKey, m_fdmFormat, m_fdmLayers) );
++			VK_CHECK(s_renderVK->getRenderPass(m_numTh, m_attachment, 0, &m_renderPass, &m_renderPassHashKey, 0, m_fdmFormat, m_fdmLayers) );
  
  			m_depth = BGFX_INVALID_HANDLE;
  			m_num = 0;
-@@ -10896,6 +11052,24 @@ VK_DESTROY
+@@ -12014,6 +12174,24 @@ VK_DESTROY
  				}
  			}
  
@@ -577,7 +615,7 @@ index cfa7961..4827d86 100644
  			const TextureVK& firstTexture = s_renderVK->m_textures[m_attachment[0].handle.idx];
  			m_width  = bx::max(firstTexture.m_width  >> m_attachment[0].mip, 1);
  			m_height = bx::max(firstTexture.m_height >> m_attachment[0].mip, 1);
-@@ -10906,7 +11080,7 @@ VK_DESTROY
+@@ -12024,7 +12202,7 @@ VK_DESTROY
  			fci.pNext = NULL;
  			fci.flags = 0;
  			fci.renderPass      = m_renderPass;
@@ -586,7 +624,7 @@ index cfa7961..4827d86 100644
  			fci.pAttachments    = &m_textureImageViews[0];
  			fci.width  = m_width;
  			fci.height = m_height;
-@@ -12051,7 +12225,7 @@ VK_DESTROY
+@@ -13204,7 +13382,7 @@ VK_DESTROY
  					{
  						if ( beginRenderPass )
  						{
@@ -595,7 +633,7 @@ index cfa7961..4827d86 100644
  							beginRenderPass = false;
  						}
  
-@@ -12085,7 +12259,7 @@ VK_DESTROY
+@@ -13238,7 +13416,7 @@ VK_DESTROY
  					||  profiler.m_enabled
  					   ) )
  					{
@@ -604,7 +642,7 @@ index cfa7961..4827d86 100644
  						beginRenderPass = false;
  					}
  
-@@ -12096,7 +12270,7 @@ VK_DESTROY
+@@ -13259,7 +13437,7 @@ VK_DESTROY
  
  					if (beginRenderPass && bs.hasItem(view) )
  					{
@@ -613,9 +651,9 @@ index cfa7961..4827d86 100644
  						beginRenderPass = false;
  					}
  
-@@ -12258,6 +12432,19 @@ VK_DESTROY
- 							rpbi.clearValueCount = mrt;
- 							rpbi.pClearValues = clearValues;
+@@ -13446,6 +13624,19 @@ VK_DESTROY
+ 								getFrameBuffer(m_fbh).m_resolved = resolve;
+ 							}
  
 +							m_currentFdmOffsets = NULL;
 +							if (fb.m_hasFdm && m_fragmentDensityMapOffsetSupported)
@@ -633,7 +671,7 @@ index cfa7961..4827d86 100644
  							vkCmdBeginRenderPass(m_commandBuffer, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
  							beginRenderPass = true;
  
-@@ -12309,7 +12496,7 @@ VK_DESTROY
+@@ -13497,7 +13688,7 @@ VK_DESTROY
  
  						if (beginRenderPass)
  						{
@@ -642,7 +680,7 @@ index cfa7961..4827d86 100644
  							beginRenderPass = false;
  						}
  					}
-@@ -12956,7 +13143,7 @@ VK_DESTROY
+@@ -14152,7 +14343,7 @@ VK_DESTROY
  
  			if (beginRenderPass)
  			{
@@ -652,10 +690,10 @@ index cfa7961..4827d86 100644
  			}
  
 diff --git a/bgfx/src/renderer_vk.h b/bgfx/src/renderer_vk.h
-index ef82015..f23ec99 100644
+index 7c913f8..d9e1a85 100644
 --- a/bgfx/src/renderer_vk.h
 +++ b/bgfx/src/renderer_vk.h
-@@ -182,6 +182,7 @@
+@@ -184,6 +184,7 @@
  			VK_IMPORT_DEVICE_FUNC(false, vkCmdPipelineBarrier);                       \
  			VK_IMPORT_DEVICE_FUNC(false, vkCmdBeginRenderPass);                       \
  			VK_IMPORT_DEVICE_FUNC(false, vkCmdEndRenderPass);                         \
@@ -663,28 +701,28 @@ index ef82015..f23ec99 100644
  			VK_IMPORT_DEVICE_FUNC(false, vkCmdSetViewport);                           \
  			VK_IMPORT_DEVICE_FUNC(false, vkCmdDraw);                                  \
  			VK_IMPORT_DEVICE_FUNC(false, vkCmdDrawIndexed);                           \
-@@ -904,6 +905,10 @@ VK_DESTROY_FUNC(DescriptorSet);
- 			, m_needResolve(false)
+@@ -978,6 +979,10 @@ VK_DESTROY_FUNC(DescriptorSet);
+ 			, m_resolved(0)
  			, m_framebuffer(VK_NULL_HANDLE)
  			, m_currentFramebuffer(VK_NULL_HANDLE)
 +			, m_hasFdm(false)
 +			, m_fdmImageView(VK_NULL_HANDLE)
 +			, m_fdmFormat(VK_FORMAT_UNDEFINED)
 +			, m_fdmLayers(0)
+ 			, m_numResolveFramebuffers(0)
  		{
- 		}
- 
-@@ -953,6 +958,13 @@ VK_DESTROY_FUNC(DescriptorSet);
- 		MsaaSamplerVK m_sampler;
+ 			m_resolveArea.clear();
+@@ -1039,6 +1044,13 @@ VK_DESTROY_FUNC(DescriptorSet);
  
  		VkFramebuffer m_currentFramebuffer;
-+
+ 
 +		// Fragment density map (VK_EXT_fragment_density_map): the attachment tagged BGFX_RESOLVE_FRAGMENT_DENSITY_MAP, kept out of the color/depth lists
 +		bool        m_hasFdm;
 +		Attachment  m_fdmAttachment;
 +		VkImageView m_fdmImageView;
 +		VkFormat    m_fdmFormat;
 +		uint32_t    m_fdmLayers;
- 	};
- 
- 	struct CommandQueueVK
++
+ 		struct ResolveFramebuffer
+ 		{
+ 			VkFramebuffer m_framebuffer;

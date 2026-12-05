@@ -1,7 +1,8 @@
 diff --git a/bgfx/src/renderer_vk.cpp b/bgfx/src/renderer_vk.cpp
+index 5df1922..8a92570 100644
 --- a/bgfx/src/renderer_vk.cpp
 +++ b/bgfx/src/renderer_vk.cpp
-@@ -5170,7 +5170,7 @@ VK_IMPORT_DEVICE
+@@ -5953,7 +5953,7 @@ VK_IMPORT_DEVICE
  			VkDescriptorPoolCreateInfo dpci;
  			dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
  			dpci.pNext = NULL;
