@@ -7,6 +7,7 @@
 #include "steamframe/Launcher.h"
 #include "core/player.h"
 #include "parts/pintable.h"
+#include "ui/live/LiveUI.h"
 #include "steamframe/ScoreStore.h"
 #include "steamframe/TableFixes.h"
 #include "plugins/ScoreboardPlugin.h"
@@ -194,6 +195,7 @@ void ScoreTracker::Finish()
 {
    if (m_disabled)
       return;
+   m_leaving = true;
    Poll(); // Last look while PinMAME and the script are still running
    // A game ended by the game on solenoid is only seen 20 s after its end, and players leave sooner (X-Men LE on the Frame): a solenoid
    // that is off when the table is left ends the game. Leaving between balls (off for 1 to 6 s) records the score reached so far.
@@ -477,6 +479,8 @@ void ScoreTracker::RecordGame(const vector<int64_t>& scores, int playerCount, So
    const vector<string> playerProfileIds = store.GetPlayerProfileIds();
    vector<VPinballLib::Score> records;
    string assigned; // For the log
+   string shown; // For the notification
+   int shownCount = 0;
    for (int slot = 1; slot <= players; slot++)
    {
       if (scores[slot - 1] <= 0)
@@ -490,8 +494,11 @@ void ScoreTracker::RecordGame(const vector<int64_t>& scores, int playerCount, So
       // until someone gives them to a profile
       if (slot <= static_cast<int>(playerProfileIds.size()))
          record.profileId = playerProfileIds[slot - 1];
-      if (const std::optional<VPinballLib::Profile> profile = record.profileId.empty() ? std::nullopt : store.GetProfile(record.profileId); profile)
+      const std::optional<VPinballLib::Profile> profile = record.profileId.empty() ? std::nullopt : store.GetProfile(record.profileId);
+      if (profile)
          assigned += std::format("{}player {}: {}", assigned.empty() ? "" : ", ", slot, profile->name);
+      shown += std::format("\nPlayer {}{}: {}", slot, profile ? " ("s + profile->name + ')' : ""s, VPinballLib::ScoreStore::FormatScore(scores[slot - 1]));
+      shownCount++;
       record.playerSlot = slot;
       record.playerCount = players;
       record.score = scores[slot - 1];
@@ -503,6 +510,10 @@ void ScoreTracker::RecordGame(const vector<int64_t>& scores, int playerCount, So
       m_recordedIds.push_back(record.id);
    PLOGI << "[Scores] Game recorded from " << GetSourceName(source) << " (" << players << " player(s), " << durationSec << "s): " << FormatScores(scores)
          << (assigned.empty() ? " (no player has a profile)"s : " ("s + assigned + ')');
+
+   // Shown for a few seconds, so the player sees the game was saved (not when the table is left: nobody would see it)
+   if (!m_leaving && m_player->m_liveUI && shownCount > 0)
+      m_player->m_liveUI->PushNotification((shownCount == 1 ? "Score saved"s : "Scores saved"s) + shown, 3000);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
