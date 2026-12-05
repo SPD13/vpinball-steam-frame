@@ -47,7 +47,7 @@ In the standalone builds (the Steam Frame app, and the standalone desktop builds
 - **Missing ROM message** naming the files to add and where.
 - **Tables that rename their game**: some tables, often mods, ask PinMAME for their game under another name (the Simpsons Treehouse of Horror mod asks for `simpprtyh` instead of `simpprty`) and tell you to add an alias to `VPMAlias.txt`. The game finds that alias by itself in the table's files (readme, script, ROM, colorization folders) and adds it, and a ROM shipped in a folder of its own (`MutedRom/`) is moved to the ROM folder. The aliases can be checked and edited in the browser, in the file manager's **⋮ > Advanced > PinMAME ROM aliases** (see [PinMAME ROM aliases](#pinmame-rom-aliases)).
 - **Fixes for broken tables and ROMs**: some tables and games do not work as they are, because of a bug in their script or a setting of their ROM. The game ships fixes for the ones found so far, each with the record of what it changes and why. Tables you add get the fixes they need by themselves; the ones already on the Frame get them with **Patch table** in their menu, in the headset or in the browser. The table files themselves are never changed (see [How to patch a broken table?](#how-to-patch-a-broken-table)).
-- **VR**: the menu on a panel standing in the room, in the table's direction, at an adjustable distance, used with the controllers' pointer; notifications above the menu.
+- **VR**: the menu on a panel standing in the room, in the table's direction, at an adjustable distance and size, used with the controllers' pointer; notifications above the menu. The menu can also be sized with your hands: spread the controllers to frame it (see [Menu size and distance](#menu-size-and-distance)).
 - **Passthrough, exclusive to this fork**: play in your own room. The headset shows your real room around the cabinet instead of the virtual room of the table and of the lobby: the walls, floors and scenery of every table are left out, its cabinet and backglass stay. **Y** switches it on and off at any time, in a table or in the lobby, and the game starts again as you left it; also in **VR & Room > Passthrough**. The loading message between two tables floats in your room too. Tables without a cabinet model get the default cabinet, without its room ([see below](#passthrough)).
 - **Cabinet positioning mode, exclusive to this fork**: stand the cabinet against a real piece of furniture. The headset shows your room, a bar joins the two controllers with the lockbar drawn on it, and the lockbar follows them as you hold them on a real edge, a desk or a shelf; a press fixes the cabinet there, for every table. The cabinet keeps its size, and it can't be fixed outside the play area set in SteamVR: the lockbar turns orange near its edge and red outside ([see below](#cabinet-position)).
 - **No "controller detected" prompt for the VR controllers**: Steam Input also presents the Frame controllers as an Xbox gamepad; in VR, VPX no longer asks to set up a layout for it, since the controllers already work through OpenXR.
@@ -604,7 +604,7 @@ The Steam Frame controllers work out of the box. Each button has a default role,
 | Bumper | Left / right | Nudge the table to the left / to the right | |
 | Grip | Left / right | Left / right magna-save | |
 | Thumbstick | Left | Tilt it to nudge the table (the further, the harder) | Up / down: move the selection |
-| Thumbstick click | Left | Cabinet positioning mode: press to start, press again to fix the cabinet (see [Cabinet position](#cabinet-position)) | |
+| Thumbstick click | Left | Cabinet positioning mode: press to start, press again to fix the cabinet (see [Cabinet position](#cabinet-position)) | Size the menu with the controllers: press, spread them to frame the menu, press again (see [Menu size and distance](#menu-size-and-distance)) |
 | Thumbstick | Right | Plunger: pull the stick down (towards you) and let go | Left / right: change a value |
 | Thumbstick click | Right | Launch ball (tables with a launch button) | Settings pages: reset to the defaults |
 | D-pad | Left | | Move the selection; left / right changes a value |
@@ -666,6 +666,22 @@ The older video and instructions below were made before the cabinet positioning 
 **▶ [See this in video](https://youtu.be/77ja0ALSwuw)**
 
 **▶ [See instructions](/docs/tutorials/Cabinet%20Position.md)**
+
+## Menu size and distance
+
+The menu stands in the room in front of you, facing the table. Three options under **VR & Room** set where it stands and how big it is, and are kept for the next games:
+
+- **Menu distance**: from 0.3 m to 3 m, 1.5 m by default. A closer menu looks bigger.
+- **Menu size**: from 25 % to 200 %, 100 % by default, at the same distance.
+- **Reset menu position and size** puts both back to their defaults, and the menu back in front of you.
+
+You can also size the menu with your hands:
+
+1. Open the menu and press the **left thumbstick** (push it in until it clicks). The message "Spread the controllers to frame the menu" appears.
+2. Hold the two controllers in front of you, and move them apart or together: the menu grows or shrinks where it stands, its left and right edges following the controllers as you see them.
+3. Press the left thumbstick again: "Menu placed". The new size shows in **Menu size**; the menu distance does not change. Closing the menu before that keeps the size it had.
+
+With a keyboard, numpad 8 and 2 move the open menu up and down, and numpad 5 puts it back in front of you, as they move the view during a game. These moves last until the menu closes. The moves to the left, right, front and back have no key by default: give them one in **Controls** ("Move VR view to the left" and the others).
 
 ## Lobby rooms
 

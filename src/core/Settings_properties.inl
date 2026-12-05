@@ -1547,6 +1547,7 @@ PropBool(Standalone, Passthrough, "Passthrough"s, "Show the real room around you
 PropBool(Standalone, PlacementFixedSize, "Fixed cabinet size when placing"s, "When placing the cabinet with the controllers (Cabinet positioning mode), only the place, height and orientation of the lockbar follow them: the size of the cabinet stays as it is. Off, the width between the controllers also sets the lockbar width, so the size of the cabinet"s, true);
 #endif
 PropFloat(Standalone, VRMenuDistance, "VR menu distance"s, "Distance in meters between the player and the menu window in VR"s, 0.3f, 3.f, 1.5f);
+PropFloat(Standalone, VRMenuScale, "VR menu size"s, "Size of the menu window in VR, 1 being its default size. Set by the Menu size option, or by placing the menu with the controllers"s, 0.25f, 2.f, 1.f);
 
 // Editor settings
 PropIntUnbounded(Editor, WindowLeft, "WindowLeft"s, "Main window left"s, -1);

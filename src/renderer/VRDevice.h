@@ -223,6 +223,20 @@ public:
    // While the in-game UI is closed, the panel faces the head and follows it, so that what is drawn in its middle (notifications) stays in the
    // middle of the view, at the menu distance. Opening the UI recenters it (upright, in the table's forward direction)
    void SetUIPanelFollowsHead(bool follow) { m_uiPanelFollowsHead = follow; }
+   // Menu positioning mode, upstream's controller positioning of its UI quad (UpdateUIPointer) on our panel: while the in-game UI is open, the
+   // 'Align VR view using controllers' action starts it, the menu window stays where it is and its edges follow the two controllers as the
+   // player sees them, and the action again fixes its size (Standalone.VRMenuScale), the distance not changed. Closing the menu cancels it.
+   // Upstream's view move and center actions move the panel while the menu is open (not saved), see UpdateUIPanel
+   void StartMenuPlacement();
+   bool FinishMenuPlacement(float& scale); // false while the controllers are not tracked (the mode goes on)
+   void CancelMenuPlacement() { m_menuPlacing = false; }
+   bool IsPlacingMenu() const { return m_menuPlacing; }
+   // The menu window in the UI display (normalized left, top, right, bottom), set by the VR UI when it draws it: what the controllers place
+   void SetUIMenuRect(const vec4& rect)
+   {
+      const std::lock_guard lock(m_uiMenuRectMutex);
+      m_uiMenuRect = rect;
+   }
    // Transforms from UI pixel coordinates (0..width, 0..height from the top left of the panel) to each eye clip space. Returns false if the panel is not placed yet
    bool GetUIPanelTransforms(float width, float height, Matrix3D (&pixelToClip)[2]) const;
    // The controller pointing at the panel is upstream's UI pointer (GetUIPointer, see UpdateUIPointer), on the panel placed by UpdateUIPanel.
@@ -675,6 +689,11 @@ private:
    bool m_uiPanelReplace = false; // Placed again at the next update
    bool m_uiPanelFollowsHead = false;
    vec3 m_uiPanelOrigin, m_uiPanelRight, m_uiPanelDown;
+   std::atomic<bool> m_menuPlacing { false };
+   std::atomic<bool> m_menuPlacementTracked { false }; // Both controllers located at the last update of the placement
+   std::atomic<float> m_menuPlacedScale { 1.f }; // Size of the placement at the menu distance, saved when it is fixed (render thread, read by the logic thread)
+   mutable std::mutex m_uiMenuRectMutex;
+   vec4 m_uiMenuRect { 0.125f, 0.1f, 0.875f, 0.9f }; // The window of the classic VR UI until the new one sets it (see ClassicPage.cpp)
    Matrix3D m_uiPanelViewProj[2]; // Reference space to each eye clip space
    // Pose (center, facing the viewer along +Z) and size of the panel, in the reference space, for upstream's pointer (see UpdateUIPointer)
    bool GetUIPanelPose(XrPosef& pose, float& width, float& height) const;
