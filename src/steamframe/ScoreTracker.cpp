@@ -354,6 +354,14 @@ void ScoreTracker::UpdateGame(const Reading& reading, std::optional<bool> inGame
 {
    const bool hasScore = reading.HasScore();
    const auto now = std::chrono::steady_clock::now();
+   // The scores of a game played from zero that get back to zero end it, as the next game reset them: its end signal was off for less
+   // than the polls needed to trust it (DUNE: Start enters the initials of a high score, the next press spends the credit it won on a
+   // new game), or the scores were reset while its end was being confirmed. The next game starts once the signal says so.
+   if (!hasScore && inGame && m_inGame && m_gameFromZero && !m_gameScores.empty())
+   {
+      EndGame(*inGame ? "the scores reset by the next game" : endSignal);
+      m_pendingInGame.reset();
+   }
    if (!hasScore)
    {
       m_lastNoScore = now;

@@ -82,6 +82,8 @@ A session can hold several games. The tracker runs a small state machine, *idle*
 
 **With an in game signal.** The signals are tried in an order that depends on the primary source (`pinmame`: machine flag, script variable, backglass light; `b2s`: light, variable; others: variable, light). A signal is only *trusted* once it has said that a game is running: tables often have a variable or a light with a usual name that they never use, which would otherwise read "no game" forever. Changes must last before they count, as signals bounce at ball changes and tilts: 2 polls (0.5 s) to start a game, 6 polls (1.5 s) to end one.
 
+A game played from zero whose scores get back to zero also ends there, as the next game reset them: the end signal was off for less than 1.5 s, or the scores were reset while the end was being confirmed. DUNE lost its games this way on the Frame: Start enters the initials of a high score, and the press after the last letter spends the credit the high score won on a new game, at once. The previous game's last values are recorded (log: `end of game from the scores reset by the next game`), and the next game starts once the signal says so.
+
 **Without signal**, a game starts when the scores go from none to some, and ends:
 - when the script saves a score while the game runs (most tables save their high scores at game over), or
 - when the scores are reset by the next game (the previous game's last values are kept).
