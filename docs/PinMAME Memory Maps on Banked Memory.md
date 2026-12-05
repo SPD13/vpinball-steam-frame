@@ -69,9 +69,9 @@ boots after it behave as in the table.
 
 ## What the fork does meanwhile
 
-The fork carries the patch: `steamframe/patches/pinmame/02-memmap-follow-banks.patch`, after the
-[patch of 4-bit memory](PinMAME%20Memory%20Maps%20on%204-bit%20Memory.md), with the cache tag `-memmap2`. How it is kept at each sync:
-`steamframe/README.md`, "Patches of the dependencies".
+Merged upstream as vpinball/pinmame#833 (2026-12-01, `MainCPUReadBase` in `libpinmame.cpp`). Visual Pinball's `PINMAME_SHA` (75e274c)
+has it, and the fork's patch (`steamframe/patches/pinmame/02-memmap-follow-banks.patch`, cache tag `-memmap2`) was dropped at the sync
+of 2026-12-05: the paragraphs below are the history.
 
 ## Draft of the PR
 

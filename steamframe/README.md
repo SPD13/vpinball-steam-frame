@@ -13,7 +13,6 @@ upstream's files only get small, guarded hooks into it.
 | Dependencies the fork adds (libarchive) | `steamframe/deps/*.sh`, run by one line of each `platforms/*/external.sh` |
 | Patches of bgfx (Steam Frame Vulkan driver, foveated rendering) | `steamframe/patches/bgfx/`, applied in order by `platforms/linux-aarch64/external.sh` |
 | Patches of libspatialaudio (soundfield rotation fade, see `docs/Spatial Audio Crackle When Turning the Head.md`) | `steamframe/patches/libspatialaudio/`, applied by the `external.sh` of macos-arm64, macos-x64, linux-aarch64, linux-x64 and windows-mingw-x64 |
-| Patches of libpinmame (memory maps of banked memory, see `docs/PinMAME Memory Maps on Banked Memory.md`) | `steamframe/patches/pinmame/`, applied by the same five `external.sh` |
 | Tools to sync with upstream and regenerate the shaders; offline test of the spatial audio rotator; `top-tables.py`, which builds `docs/steam-frame/Top Tables.md` | `steamframe/tools/` |
 | Lobby rooms: Blender scenes, bake and export to VPX tables, credits of their CC0 assets (the tables are `src/assets/lobby*.vpx`) | `steamframe/lobby-room/` |
 | README of the fork (shown by GitHub before the root one, which stays upstream's) | `.github/README.md` |
@@ -116,26 +115,32 @@ The workspace folder holds, side by side:
 
 ### Patches of the dependencies
 
-The fork patches three dependencies that upstream downloads and builds in `platforms/*/external.sh`: bgfx, libspatialaudio and
-libpinmame (table above). Each block applies the `*.patch` of its folder in `steamframe/patches/` after the download, and its cache key
-carries a tag (`-turnip5`, `-rotfix1`, `-memmap2`) so that existing dependency builds rebuild. At each sync:
+The fork patches dependencies that upstream downloads and builds in `platforms/*/external.sh`: bgfx and libspatialaudio (table
+above), and libpinmame until the sync of 2026-12-05. Each block applies the `*.patch` of its folder in `steamframe/patches/` after the download, and its cache key
+carries a tag (`-turnip5`, `-rotfix1`) so that existing dependency builds rebuild. At each sync:
 
 - **Upstream changed the block** (a conflict on the `Steam Frame Edition` lines): keep upstream's new lines and put our two lines back
   (the patch loop after the `cd` into the source, the tag at the end of the `*_EXPECTED_SHA`).
 - **Upstream moved to another version** (`platforms/config.sh`: `BGFX_CMAKE_VERSION`, `LIBSPATIALAUDIO_SHA`, `PINMAME_SHA`): the
   dependency scripts of steps 4 and 6 apply the patches to it. A patch that does not apply stops the script (`set -e`). Then:
-  - if upstream has the fix (the libpinmame loop uses `patch --forward`, which reports `Ignoring previously applied (or reversed)
-    patch`), drop the patch file, the two lines of each `external.sh` and the tag, and the entry of `.github/README.md`
+  - if upstream has the fix (`patch` reports a previously applied patch, or upstream merged it in another form: compare the code),
+    drop the patch file, the two lines of each `external.sh` and the tag, and the entry of `.github/README.md`
     ("Candidates for merge upstream");
   - otherwise make the patch again on the new version (download it like the script, apply the hunks by hand, `diff -u` from the
     source folder with `a/` and `b/` prefixes), and keep the tag.
-- **A patch of the fork changes**: increase its tag (`-memmap2`), or the dependency builds already made keep the old library.
+- **A patch of the fork changes**: increase its tag (`-rotfix2`), or the dependency builds already made keep the old library.
 
-libpinmame (`02-memmap-follow-banks.patch`, 2026-11-01): the memory maps and the main CPU reads follow the banks, for the Williams
-System 7 games (`docs/PinMAME Memory Maps on Banked Memory.md`); dropped once upstream merges vpinball/pinmame#833. Its first patch, the
-nibble of 4-bit memory before the mask (Bally AS-2518, Stern MPU-100), was merged upstream (vpinball/pinmame#838) and dropped at the sync
-of 2026-11-20: the script stops on a patch that is already applied (`patch --forward` returns an error), which is how it showed. After
-a sync that changes `PINMAME_SHA`, play Evel Knievel and TENACIOUSD (checklist).
+libpinmame: both patches of the fork are upstream's now, and the patch folder, the loop and the `-memmap` tag were dropped. The nibble
+of 4-bit memory before the mask (Bally AS-2518, Stern MPU-100, vpinball/pinmame#838) at the sync of 2026-11-20; the banks of the main
+CPU for the memory maps (Williams System 7, `docs/PinMAME Memory Maps on Banked Memory.md`, vpinball/pinmame#833, upstream's version is
+`MainCPUReadBase`, which does not reverse our patch exactly) at the sync of 2026-12-05. After a sync that changes `PINMAME_SHA`, play
+Evel Knievel and TENACIOUSD (checklist).
+
+bgfx 1.173 (sync of 2026-12-05): bgfx now resolves MSAA inside the render pass (resolve attachments, extra frame buffers per resolve
+mask in `FrameBufferVK::getFramebuffer`, render pass 2 for the depth resolve). Patches 02 and 03 were made again: the density map and
+the shading rate image come after the resolve attachments, in the main and the resolve frame buffers, and the shading rate attachment
+goes through bgfx's own render pass 2 path (with `VkFragmentShadingRateAttachmentInfoKHR` chained after the depth resolve); bgfx imports
+`vkCreateRenderPass2KHR` and `VK_KHR_create_renderpass2` itself now, so the patches no longer add them.
 
 ### When upstream builds what the fork has
 
