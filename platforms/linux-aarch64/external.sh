@@ -143,7 +143,7 @@ fi
 
 BGFX_EXPECTED_SHA="${BGFX_CMAKE_VERSION}-${BGFX_PATCH_SHA}"
 BGFX_FOUND_SHA="$([ -f bgfx/cache.txt ] && cat bgfx/cache.txt || echo "")"
-BGFX_EXPECTED_SHA="${BGFX_EXPECTED_SHA}-turnip5" # Steam Frame Edition: -turnip5 for the patches of steamframe/patches/bgfx
+BGFX_EXPECTED_SHA="${BGFX_EXPECTED_SHA}-turnip7" # Steam Frame Edition: -turnip7 for the patches of steamframe/patches/bgfx
 
 if [ "${BGFX_EXPECTED_SHA}" != "${BGFX_FOUND_SHA}" ]; then
    echo "Building BGFX. Expected: ${BGFX_EXPECTED_SHA}, Found: ${BGFX_FOUND_SHA}"
@@ -230,7 +230,6 @@ fi
 
 PINMAME_EXPECTED_SHA="${PINMAME_SHA}"
 PINMAME_FOUND_SHA="$([ -f pinmame/cache.txt ] && cat pinmame/cache.txt || echo "")"
-PINMAME_EXPECTED_SHA="${PINMAME_EXPECTED_SHA}-memmap2" # Steam Frame Edition: -memmap2 for the patches of steamframe/patches/pinmame
 
 if [ "${PINMAME_EXPECTED_SHA}" != "${PINMAME_FOUND_SHA}" ]; then
    echo "Building libpinmame. Expected: ${PINMAME_EXPECTED_SHA}, Found: ${PINMAME_FOUND_SHA}"
@@ -243,7 +242,6 @@ if [ "${PINMAME_EXPECTED_SHA}" != "${PINMAME_FOUND_SHA}" ]; then
    tar xzf pinmame-${PINMAME_SHA}.tar.gz
    mv pinmame-${PINMAME_SHA} pinmame
    cd pinmame
-   for p in ../../../../../steamframe/patches/pinmame/*.patch; do patch -p1 --forward < "$p"; done # Steam Frame Edition: memory maps, nibble of 4-bit memory before the mask, banks followed (scores)
    cp cmake/libpinmame/CMakeLists.txt .
    cmake \
       -DPLATFORM=linux \
@@ -497,6 +495,7 @@ fi
 # x264 is statically linked into the FFmpeg binaries to provide in-process H.264 encoding
 X264_EXPECTED_SHA="${X264_SHA}_002"
 X264_FOUND_SHA="$([ -f x264/cache.txt ] && cat x264/cache.txt || echo "")"
+X264_EXPECTED_SHA="${X264_EXPECTED_SHA}-lse1" # Steam Frame Edition: -lse1 for -mno-outline-atomics below
 
 if [ "${X264_EXPECTED_SHA}" != "${X264_FOUND_SHA}" ]; then
    echo "Building x264. Expected: ${X264_EXPECTED_SHA}, Found: ${X264_FOUND_SHA}"
@@ -514,6 +513,7 @@ if [ "${X264_EXPECTED_SHA}" != "${X264_FOUND_SHA}" ]; then
       --enable-static \
       --enable-pic \
       --disable-cli \
+      --extra-cflags="-mno-outline-atomics" `# Steam Frame Edition: built with $CC (gcc-14 in the Steam Runtime image) but linked into FFmpeg by gcc 10, whose libgcc has no __aarch64_*_sync helpers` \
       --disable-opencl
    make -j${NUM_PROCS}
    make install
