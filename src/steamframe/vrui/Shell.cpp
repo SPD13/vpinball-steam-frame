@@ -12,6 +12,7 @@
 #include "Widgets.h"
 
 #include "steamframe/fonts/IconsForkAwesome.h"
+#include "renderer/VRDevice.h"
 #include "imgui/imgui_internal.h"
 #include "renderer/Renderer.h"
 #include "steamframe/Launcher.h"
@@ -215,6 +216,11 @@ bool RenderPage(InGameUIPage& page, float elapsedS)
    const float railWidth = Theme::Px(Theme::kRailWidth);
    g_menuPos = pos;
    g_menuSize = size;
+   #ifdef ENABLE_XR
+   // The window the controllers place in the menu positioning mode (src/steamframe/vrui/Panel.cpp)
+   if (player->m_vrDevice && io.DisplaySize.x > 0.f && io.DisplaySize.y > 0.f)
+      player->m_vrDevice->SetUIMenuRect(vec4(pos.x / io.DisplaySize.x, pos.y / io.DisplaySize.y, (pos.x + size.x) / io.DisplaySize.x, (pos.y + size.y) / io.DisplaySize.y));
+   #endif
 
    // While an update is installed, nothing else than its progress is shown, and the buttons are blocked (see UpdateCheck::IsInstalling)
    if (const UpdateCheck::InstallStatus update = UpdateCheck::GetInstallStatus(); UpdateCheck::IsInstalling())

@@ -1330,6 +1330,8 @@ float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhi
       // The panel is placed again when the menu opens, as upstream anchors its UI quad (VRDevice::SetShowUILayer, see UpdateUIPanel)
       if (m_inGameUI.IsOpened() && !m_vrInGameUIWasOpened)
          m_player->m_vrDevice->CancelCabinetPlacement(); // Opening the menu cancels the cabinet positioning mode (src/steamframe/CabinetPlacement.cpp)
+      else if (!m_inGameUI.IsOpened() && m_vrInGameUIWasOpened)
+         m_player->m_vrDevice->CancelMenuPlacement(); // and closing it the menu positioning mode (src/steamframe/vrui/Panel.cpp)
       m_vrInGameUIWasOpened = m_inGameUI.IsOpened();
       // With the in-game UI closed, the panel stays in front of the head, so that a new notification appears in the middle of the view; it then
       // stays there in the room until it disappears, the panel following the head again for the next one

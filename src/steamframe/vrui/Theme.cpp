@@ -30,9 +30,11 @@ void BeginFrame()
       const float pxPerMeterAngle = io.DisplaySize.x / kVRPanelWidth * static_cast<float>(M_PI / 180.);
       g_pxPerDegree = pxPerMeterAngle * kVRReferenceDistance;
       // The eye views show about 20 pixels per degree at their center, more than the panel pixels at the menu distance: rasterize the
-      // glyphs at that density
+      // glyphs at that density. The menu size scales the panel, so its pixels: a smaller menu has smaller pixels (the saved size and distance
+      // only, not those of a menu being placed with the controllers, which would rasterize the glyphs again at each frame)
       const float distance = clamp(g_settingsService.GetAppSettings().GetStandalone_VRMenuDistance(), 0.3f, 3.f);
-      g_pixelDensity = clamp(22.f / (pxPerMeterAngle * distance), 1.f, 3.f);
+      const float scale = clamp(g_settingsService.GetAppSettings().GetStandalone_VRMenuScale(), 0.25f, 2.f);
+      g_pixelDensity = clamp(22.f / (pxPerMeterAngle * distance / scale), 1.f, 3.f);
    }
    else
    {

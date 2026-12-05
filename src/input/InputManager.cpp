@@ -758,6 +758,15 @@ void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_
                mapping->SetPressed(isPressed);
       }
    }
+#if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+   // Steam Frame Edition: the controller positioning button still works while a controller points at the menu: it sizes the menu (held in front of it)
+   else if (auto it = m_buttonMappings.find(id); it != m_buttonMappings.end() && !captureInputOnly && m_vrControllerViewCenteringActionId < m_inputActions.size())
+   {
+      for (ButtonMapping* mapping : it->second)
+         if (mapping->GetMappingHandler() == m_inputActions[m_vrControllerViewCenteringActionId].get())
+            mapping->SetPressed(isPressed);
+   }
+#endif
 
    // Special handling for keyboard events to trigger custom KeyDown/KeyUp events in the script based on Windows DirectInput key codes
    if (!captureInputOnly && deviceId == m_keyboardDeviceId)
@@ -1416,8 +1425,25 @@ void InputManager::CreateInputActions()
       {
 #if defined(VPX_STEAM_FRAME)
          // Steam Frame Edition: the cabinet positioning mode (src/steamframe/CabinetPlacement.cpp), started here or from the menu, fixed by the same
-         // button while the lockbar is inside the play area
-         if (isPressed && !wasPressed && m_player->IsVR())
+         // button while the lockbar is inside the play area. While the menu is open, the menu positioning mode instead, as upstream's controller
+         // positioning places its UI quad then (src/steamframe/vrui/Panel.cpp): fixed by the same button, its size saved, the distance kept
+         if (isPressed && !wasPressed && m_player->IsVR() && (m_player->m_vrDevice->IsPlacingMenu() || (m_player->m_liveUI->IsInGameUIOpened() && !m_player->m_vrDevice->IsPlacingCabinet())))
+         {
+            if (!m_player->m_vrDevice->IsPlacingMenu())
+            {
+               m_player->m_vrDevice->StartMenuPlacement();
+               m_player->m_liveUI->PushNotification("Spread the controllers to frame the menu, then press this button again"s, 4000);
+            }
+            else if (float scale; m_player->m_vrDevice->FinishMenuPlacement(scale))
+            {
+               g_settingsService.GetAppSettings().SetStandalone_VRMenuScale(scale, false);
+               m_player->m_liveUI->m_inGameUI.RequestRebuildAll(); // The Menu size option
+               m_player->m_liveUI->PushNotification("Menu placed"s, 2000);
+            }
+            else
+               m_player->m_liveUI->PushNotification("The controllers must be tracked to place the menu"s, 3000);
+         }
+         else if (isPressed && !wasPressed && m_player->IsVR())
          {
             if (!m_player->m_vrDevice->IsPlacingCabinet())
                m_player->m_vrDevice->StartCabinetPlacement();

@@ -230,6 +230,8 @@ private:
    void BuildPage() override
    {
       AddMenuDistanceItem(*this);
+      AddMenuSizeItem(*this);
+      AddMenuResetItem(*this);
       AddLobbyRoomItems(*this);
    }
 };

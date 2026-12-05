@@ -4,6 +4,8 @@
 // VRDevice members, defined here to keep the upstream file close to upstream's. The panel is placed here (our layout: as wide as the view, in
 // the table's forward direction, at the menu distance) and drawn by LiveUI with the scene; upstream's UI pointer (VRDevice::UpdateUIPointer)
 // points at it: ray cast of the aim poses, trigger click, and the trigger of the pointing hand kept from the game (InputManager).
+// Upstream's positioning of its UI quad applies to the panel too: while the menu is open, the view move actions nudge it and the center action
+// places it again; the controller positioning sets the size of the menu window from the two controllers (menu positioning mode), kept.
 
 #include "core/stdafx.h"
 #include "renderer/VRDevice.h"
@@ -43,9 +45,15 @@ void VRDevice::UpdateUIPanel(const std::vector<XrView>& views, XrTime time)
    if (views.size() < 2)
       return;
 
-   // Upstream anchors its UI quad in front of the head each time the UI becomes interactive (SetShowUILayer): ours is placed again then
+   // Upstream anchors its UI quad in front of the head each time the UI becomes interactive (SetShowUILayer) and when the center action asks
+   // for it (RecenterUILayer): ours is placed again then, and a menu positioning stops, as upstream's controller positioning does
    if (m_uiLayerInteractive && m_uiLayerReanchor.exchange(false))
+   {
       m_uiPanelPlaced = false;
+      m_menuPlacing = false;
+   }
+   // The size of the menu (Standalone.VRMenuScale, 1 by default) scales the whole panel, so the UI layout, laid out for its default size, is kept
+   const float scale = clamp(g_settingsService.GetAppSettings().GetStandalone_VRMenuScale(), 0.25f, 2.f);
 
    const auto rotate = [](const XrQuaternionf& q, const vec3& v)
    {
@@ -61,7 +69,7 @@ void VRDevice::UpdateUIPanel(const std::vector<XrView>& views, XrTime time)
    if (m_uiPanelFollowsHead && horizontal > 0.05f) // Looking straight up or down keeps the last placement
    {
       // Facing the head, without roll, its middle on the forward ray of the head
-      constexpr float width = 2.8f;
+      const float width = 2.8f * scale;
       const float distance = clamp(g_settingsService.GetAppSettings().GetStandalone_VRMenuDistance(), 0.3f, 3.f);
       const float height = width * static_cast<float>(m_eyeHeight) / static_cast<float>(m_eyeWidth);
       const vec3 right(-m_uiHeadForward.z / horizontal, 0.f, m_uiHeadForward.x / horizontal);
@@ -76,8 +84,9 @@ void VRDevice::UpdateUIPanel(const std::vector<XrView>& views, XrTime time)
    {
       // The panel covers the whole UI display area, most of it being transparent. The UI windows are laid out for the full field of view
       // of the headset: at 1m, 2.8m wide gives about 109 degrees (86 at the default distance of 1.5m).
-      // The player chooses the distance (Standalone.VRMenuDistance), keeping the size, so a closer window looks bigger.
-      constexpr float width = 2.8f, belowEyes = 0.1f; // meters
+      // The player chooses the distance (Standalone.VRMenuDistance), keeping the size, so a closer window looks bigger, and the size.
+      const float width = 2.8f * scale;
+      constexpr float belowEyes = 0.1f; // meters
       const float distance = clamp(g_settingsService.GetAppSettings().GetStandalone_VRMenuDistance(), 0.3f, 3.f);
       const float height = width * static_cast<float>(m_eyeHeight) / static_cast<float>(m_eyeWidth);
       // Upright panel in the forward direction of the table (the way the player faces it at the lockbar), wherever the head looks, so that
@@ -96,6 +105,74 @@ void VRDevice::UpdateUIPanel(const std::vector<XrView>& views, XrTime time)
       m_uiPanelReplace = false;
    }
 
+   // Upstream's view move actions, while the menu is open (OffsetUILayer): along the panel, vertically, and along its normal (front is towards the
+   // player), until the panel is placed again. Upstream consumes them in UpdateUIPointer, which runs after this, for its own quad
+   float rightCm, frontCm, upCm;
+   {
+      const std::lock_guard lock(m_uiLayerAdjustmentMutex);
+      rightCm = m_pendingUILayerOffsetRightCm;
+      frontCm = m_pendingUILayerOffsetFrontCm;
+      upCm = m_pendingUILayerOffsetUpCm;
+      m_pendingUILayerOffsetRightCm = m_pendingUILayerOffsetFrontCm = m_pendingUILayerOffsetUpCm = 0.f;
+   }
+   if (m_uiPanelPlaced && m_uiLayerInteractive && !m_menuPlacing && (rightCm != 0.f || frontCm != 0.f || upCm != 0.f))
+   {
+      const float width = m_uiPanelRight.Length();
+      if (width > 0.f)
+      {
+         const vec3 right = m_uiPanelRight * (1.f / width), up(0.f, 1.f, 0.f), towardsPlayer = CrossProduct(right, up);
+         m_uiPanelOrigin = m_uiPanelOrigin + right * (rightCm * 0.01f) + towardsPlayer * (frontCm * 0.01f) + up * (upCm * 0.01f);
+      }
+   }
+
+   // Menu positioning mode, from upstream's controller positioning of its quad (ComputeUILayerGeometryFromControllers) but setting the size only:
+   // the menu window stays where it is (at the menu distance, which the placement does not change, owner's choice), and its width follows the
+   // horizontal span of the two controllers as the player sees it: the edges of the window line up with the controllers (the span over its
+   // distance from the head, along the panel's normal, is the window width over the menu distance). The panel is scaled around the center of
+   // the window, keeping its orientation. While a controller is not tracked, or the controllers are not in front of the player, the size stays
+   if (m_menuPlacing && m_uiLayerInteractive && m_uiPanelPlaced)
+   {
+      const auto locate = [this, time](XrSpace space, vec3& position)
+      {
+         XrSpaceLocation location { XR_TYPE_SPACE_LOCATION };
+         if (space == XR_NULL_HANDLE || xrLocateSpace(space, m_referenceSpace, time, &location) != XR_SUCCESS || !(location.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT))
+            return false;
+         position = vec3(location.pose.position.x, location.pose.position.y, location.pose.position.z);
+         return true;
+      };
+      vec4 menu;
+      {
+         const std::lock_guard lock(m_uiMenuRectMutex);
+         menu = m_uiMenuRect;
+      }
+      const float panelWidth = m_uiPanelRight.Length(), panelHeight = m_uiPanelDown.Length();
+      const float menuWidth = menu.z - menu.x; // Fraction of the panel width
+      vec3 left(0.f, 0.f, 0.f), right(0.f, 0.f, 0.f);
+      bool tracked = panelWidth > 0.f && panelHeight > 0.f && menuWidth > 0.01f && locate(m_leftControllerSpace, left) && locate(m_rightControllerSpace, right);
+      if (tracked)
+      {
+         const vec3 rightDir = m_uiPanelRight * (1.f / panelWidth), downDir = m_uiPanelDown * (1.f / panelHeight);
+         const vec3 towardsPlayer = CrossProduct(rightDir, vec3(0.f, 1.f, 0.f));
+         const float span = fabsf((right - left).Dot(rightDir)); // Along the panel
+         const float handsDistance = -(((left + right) * 0.5f) - head).Dot(towardsPlayer);
+         tracked = span > 0.01f && handsDistance > 0.1f;
+         if (tracked)
+         {
+            const float menuDistance = clamp(g_settingsService.GetAppSettings().GetStandalone_VRMenuDistance(), 0.3f, 3.f);
+            const float scale = clamp(span * menuDistance / (handsDistance * 2.8f * menuWidth), 0.25f, 2.f);
+            const float width = 2.8f * scale;
+            const float height = width * static_cast<float>(m_eyeHeight) / static_cast<float>(m_eyeWidth);
+            const float cx = 0.5f * (menu.x + menu.z), cy = 0.5f * (menu.y + menu.w);
+            const vec3 menuCenter = m_uiPanelOrigin + m_uiPanelRight * cx + m_uiPanelDown * cy;
+            m_uiPanelRight = rightDir * width;
+            m_uiPanelDown = downDir * height;
+            m_uiPanelOrigin = menuCenter - m_uiPanelRight * cx - m_uiPanelDown * cy;
+            m_menuPlacedScale = scale; // Saved when the placement is fixed (FinishMenuPlacement), the panel staying as it is
+         }
+      }
+      m_menuPlacementTracked = tracked;
+   }
+
    // Depth is not used (the shader outputs a constant depth, the UI being drawn over the scene), so near and far planes do not matter
    for (int eye = 0; eye < 2; eye++)
    {
@@ -104,6 +181,23 @@ void VRDevice::UpdateUIPanel(const std::vector<XrView>& views, XrTime time)
       proj.SetPerspectiveFovRH(views[eye].fov.angleLeft, views[eye].fov.angleRight, views[eye].fov.angleDown, views[eye].fov.angleUp, 0.05f, 100.f);
       m_uiPanelViewProj[eye] = view * proj;
    }
+}
+
+void VRDevice::StartMenuPlacement()
+{
+   m_menuPlacementTracked = false;
+   m_menuPlacing = true;
+   PLOGI << "Menu positioning mode: started";
+}
+
+bool VRDevice::FinishMenuPlacement(float& scale)
+{
+   if (!m_menuPlacing || !m_menuPlacementTracked)
+      return false;
+   scale = m_menuPlacedScale;
+   m_menuPlacing = false; // The caller saves the size; the panel already has it, and stays where it is
+   PLOGI << std::format("Menu positioning mode: fixed, size {:.2f}", scale);
+   return true;
 }
 
 // The panel as upstream's UI quad: its center, X along its width, Y up, Z its normal towards the viewer (rotation from these axes)

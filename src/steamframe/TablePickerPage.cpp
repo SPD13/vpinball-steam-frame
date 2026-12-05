@@ -903,6 +903,8 @@ void AddLibraryItems(InGameUIPage& page)
       }));
 
    AddMenuDistanceItem(page);
+   AddMenuSizeItem(page);
+   AddMenuResetItem(page);
 
    page.AddItem(std::make_unique<InGameUIItem>(sortAscending ? "Sort: A to Z"s : "Sort: Z to A"s, "Change the sort order of the 'All' list"s,
       [&page, sortAscending]()
@@ -942,6 +944,51 @@ void AddMenuDistanceItem(InGameUIPage& page)
       },
       [](Settings&) { }, [](int, Settings&, bool) { }));
    item.m_excludeFromDefault = true;
+}
+
+// Size of the menu window in VR, by steps of 5 %, the window being placed again at once (a choice, not a slider, as the distance). Also set by
+// placing the menu with the controllers (menu positioning mode, src/steamframe/vrui/Panel.cpp). Kept in the settings at once (Standalone/VRMenuScale)
+void AddMenuSizeItem(InGameUIPage& page)
+{
+   if (page.m_player->m_vrDevice == nullptr)
+      return;
+   constexpr int minSteps = 5, maxSteps = 40; // 25 % to 200 %
+   vector<string> sizes;
+   for (int steps = minSteps; steps <= maxSteps; steps++)
+      sizes.push_back(std::format("{} %", steps * 5));
+   const auto toSteps = [](float scale) { return clamp(static_cast<int>(roundf(scale * 20.f)), minSteps, maxSteps); };
+   InGameUIItem& item = page.AddItem(std::make_unique<InGameUIItem>( //
+      VPX::Properties::EnumPropertyDef(""s, ""s, "Menu size"s, "Size of the menu window in VR. It is also set by placing the menu with the controllers: open the menu, press the 'Align VR view using controllers' button (left thumbstick click), spread the controllers so that the menu's edges follow them, and press it again"s, false, minSteps, 20, sizes), //
+      [toSteps]() { return toSteps(g_settingsService.GetAppSettings().GetStandalone_VRMenuScale()); }, //
+      [toSteps](const Settings&) { return toSteps(g_settingsService.GetAppSettings().GetStandalone_VRMenuScale()); }, // Kept at once: never modified
+      [&page](int, int v)
+      {
+         g_settingsService.GetAppSettings().SetStandalone_VRMenuScale(static_cast<float>(v) / 20.f, false);
+         #ifdef ENABLE_XR
+         page.m_player->m_vrDevice->ReplaceUIPanel();
+         #endif
+      },
+      [](Settings&) { }, [](int, Settings&, bool) { }));
+   item.m_excludeFromDefault = true;
+}
+
+// The default distance and size of the menu window in VR, the window placed again at once in front of the player (which also drops the moves of
+// upstream's view actions and stops a menu positioning). Kept in the settings at once, as the two options
+void AddMenuResetItem(InGameUIPage& page)
+{
+   if (page.m_player->m_vrDevice == nullptr)
+      return;
+   page.AddItem(std::make_unique<InGameUIItem>("Reset menu position and size"s, "Place the menu window back in front of you, at its default distance and size"s,
+      [&page]()
+      {
+         g_settingsService.GetAppSettings().SetStandalone_VRMenuDistance(Settings::GetStandalone_VRMenuDistance_Default(), false);
+         g_settingsService.GetAppSettings().SetStandalone_VRMenuScale(Settings::GetStandalone_VRMenuScale_Default(), false);
+         #ifdef ENABLE_XR
+         page.m_player->m_vrDevice->CancelMenuPlacement();
+         page.m_player->m_vrDevice->ReplaceUIPanel();
+         #endif
+         page.RequestRebuild(); // The Menu distance and Menu size options
+      }));
 }
 
 // A new room for the lobby applies when it is loaded again: at once from the lobby, otherwise when the table is closed
