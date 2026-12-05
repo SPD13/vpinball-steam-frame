@@ -150,5 +150,6 @@ private:
    std::map<Source, std::chrono::steady_clock::time_point> m_lastNoScoreBySource; // Last time each source showed no score
    string m_endSignal; // How the end of the last game was found
    int m_discardedGames = 0;
+   bool m_leaving = false; // The table is being left: no notification of a recorded game
    vector<string> m_recordedIds;
 };
