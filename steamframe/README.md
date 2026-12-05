@@ -171,9 +171,9 @@ test: add each one found to the checklist.
   a controller points at the UI since 2026-12-01).
 - Scores recorded after a game; sound.
 - Scores of a Bally table with a memory map on 4-bit memory (Evel Knievel, `evelknie`): the game ends and the score is recorded
-  (libpinmame patch, 2026-10-28). It can be checked on macOS too.
-- Scores of a Williams System 7 table (TENACIOUSD Flex Mod, `fpwr2_l2`): shown during the game and recorded at its end (libpinmame patch
-  of banks, 2026-11-01).
+  (libpinmame fix, upstream's since 2026-11-20). It can be checked on macOS too.
+- Scores of a Williams System 7 table (TENACIOUSD Flex Mod, `fpwr2_l2`): shown during the game and recorded at its end (libpinmame fix
+  of banks, upstream's since 2026-12-05).
 - Web upload of a table from a phone or a computer (table picker, "Add tables from a browser").
 - PuP tables (Albator, Blade Runner 2049): no magenta or scrambled areas, in the table or in the text of the panels, and no "GPU memory limit
   reached" message in the table or back in the lobby. A notification stays where it appeared in the room when the head turns.
@@ -201,6 +201,22 @@ upstream (528 commits). What changed in the fork with it:
   have maps added by the fork), then in the ones upstream ships along the plugin.
 
 ### Notes for the next sync
+
+- **Sync of 2026-12-05** (upstream 0df933ad1): upstream split `Player`'s table startup into `GameSession` (a step machine:
+  `ConfigureSession` ... `CompleteSession`, and `ShutdownTableSession`), `LoadingUIController` (loading page, frames pumped between the
+  steps and during the texture load) and `TexturePreloader` (its own thread pool). The fork's hooks moved there from `player.cpp`, under
+  `VPX_STEAM_FRAME`: low-CPU spatial audio and hard scatter in `ConfigureTableSession`; the default cabinet and the cabinet displays in
+  `CreateImplicitParts`; the script images, the mesh simplifier (`TexturePreloader::m_extraLoadWork`, run on the preloader's pool), its
+  stats and the light-map pruning in `PreloadTextures`; the launcher's script in `StartScript`; vibrations, score tracker and thread
+  placement in `CompleteSession` and `ShutdownTableSession`. Our loading message keeps the loading page closed when it shows
+  (`LoadingUIController::m_startupLoadingPage`). The fork's own `RenderLoadingFrame` calls during the startup were dropped: upstream pumps
+  a frame between the steps (`PumpLoadingFrame`), drawn with our message; only the first one, in the constructor, stays. `UpdateSceneSize`
+  is upstream's now (bounds of the visible parts), public on the fork's builds for the default cabinet, with our log line. Upstream's VR
+  UI quad follows the controllers (50dce3d85): with the in-game UI open, the recenter and move actions go to upstream's quad, which the
+  fork's panel replaces, so they do nothing there (before: they moved the room). Upstream's HDR output (scRGB and PQ in the tone mapper,
+  `SetBackBuffer(rt, colorspace)`) is off in VR. Dependencies: see "Patches of the dependencies" (bgfx 1.173, libpinmame patch dropped).
+  Upstream links x264 into FFmpeg (H.264 capture): on Linux ARM64 it is built with `-mno-outline-atomics` (tag `-lse1`), as the Steam
+  Runtime image compiles it with gcc-14 (`CC`) while FFmpeg's configure links with gcc 10, whose libgcc lacks `__aarch64_ldadd4_sync`.
 
 - **Sync of 2026-12-01** (upstream 42ab9223b): primitive culling is upstream's own variant of the fork's pull request #4508 (f585367c4,
   SIMD `ModelViewProj::IsBoxVisible` and `Mesh::UpdateBounds`); the fork's copy is dropped, its reflection checks and the culling by tiles stay
