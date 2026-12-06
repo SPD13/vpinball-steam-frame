@@ -139,6 +139,8 @@ private:
    vector<int64_t> m_gameScores;
    int m_gamePlayers = 0;
    std::chrono::steady_clock::time_point m_gameStart;
+   bool m_gameAssisted = false; // The outlane deflectors were on during the game (OutlaneDeflectors.h)
+   bool m_sessionAssisted = false; // ... during the session (scores only known from the high scores saved at its end)
    std::optional<std::chrono::steady_clock::time_point> m_lastNoScore; // Last time the scores were seen at zero
    bool m_gameFromZero = false; // The scores of the game were seen at zero: they are not the ones of an earlier game
    bool m_scoreSaveHint = false; // The script saved a score while a game was running: likely the end of the game

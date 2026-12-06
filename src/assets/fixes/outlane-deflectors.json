@@ -1,0 +1,11 @@
+{
+  "_comment": [
+    "Placements of the outlane deflectors for the tables whose outlanes the detection misses or gets wrong (see src/steamframe/OutlaneDeflectors.h).",
+    "Each recipe has its line in docs/steam-frame/Outlane Deflectors.md (section 4), which tells why it exists. A recipe replaces the detection for the tables it matches.",
+    "match: 'files' (parts of the table file name, ignoring case).",
+    "deflectors: one per outlane, 'side' (left or right), 'a' the high end of the top edge on the outer wall and 'b' its low end over the top of the post between the outlane and the inlane, in table units (the editor's coordinates), 'depth' (default 12) its thickness below that edge.",
+    "detect: false, without deflectors, leaves a table without deflectors (detection turned off).",
+    "Users can add or replace recipes with an outlane-deflectors.json in the preferences folder (same format), and turn a shipped one off with a recipe of the same id and \"disabled\": true."
+  ],
+  "recipes": []
+}

@@ -8,6 +8,7 @@
 #include "core/player.h"
 #include "parts/pintable.h"
 #include "ui/live/LiveUI.h"
+#include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/ScoreStore.h"
 #include "steamframe/TableFixes.h"
 #include "plugins/ScoreboardPlugin.h"
@@ -184,6 +185,8 @@ void ScoreTracker::Start()
 
 void ScoreTracker::Update()
 {
+   if (m_player->m_outlaneDeflectors && m_player->m_outlaneDeflectors->IsActive())
+      m_gameAssisted = m_sessionAssisted = true;
    const auto now = std::chrono::steady_clock::now();
    if (now - m_lastPoll < POLL_PERIOD)
       return;
@@ -386,6 +389,7 @@ void ScoreTracker::UpdateGame(const Reading& reading, std::optional<bool> inGame
             {
                m_inGame = true;
                m_gameStart = now;
+               m_gameAssisted = m_player->m_outlaneDeflectors && m_player->m_outlaneDeflectors->IsActive();
                // Games start from zero, unlike the state restored with the memory of a machine that was left in the middle of a game
                m_gameFromZero = m_lastNoScore && now - *m_lastNoScore < GAME_START_ZERO_WINDOW;
                m_gameScores.clear();
@@ -423,6 +427,7 @@ void ScoreTracker::UpdateGame(const Reading& reading, std::optional<bool> inGame
             return;
          m_inGame = true;
          m_gameStart = now;
+         m_gameAssisted = m_player->m_outlaneDeflectors && m_player->m_outlaneDeflectors->IsActive();
          m_gameFromZero = true;
          m_gamePlayers = 0;
          PLOGD << "[Scores] Game started (scores rising)";
@@ -504,16 +509,18 @@ void ScoreTracker::RecordGame(const vector<int64_t>& scores, int playerCount, So
       record.score = scores[slot - 1];
       record.durationSec = durationSec;
       record.source = source == Source::Scoreboard && !m_scoreboardSource.empty() ? m_scoreboardSource : GetSourceName(source);
+      record.assisted = source == Source::HighScore ? m_sessionAssisted : m_gameAssisted;
       records.push_back(record);
    }
    for (const VPinballLib::Score& record : store.AddScores(std::move(records)))
       m_recordedIds.push_back(record.id);
-   PLOGI << "[Scores] Game recorded from " << GetSourceName(source) << " (" << players << " player(s), " << durationSec << "s): " << FormatScores(scores)
+   const bool assisted = source == Source::HighScore ? m_sessionAssisted : m_gameAssisted;
+   PLOGI << "[Scores] Game recorded from " << GetSourceName(source) << " (" << players << " player(s), " << durationSec << "s" << (assisted ? ", assisted" : "") << "): " << FormatScores(scores)
          << (assigned.empty() ? " (no player has a profile)"s : " ("s + assigned + ')');
 
    // Shown for a few seconds, so the player sees the game was saved (not when the table is left: nobody would see it)
    if (!m_leaving && m_player->m_liveUI && shownCount > 0)
-      m_player->m_liveUI->PushNotification((shownCount == 1 ? "Score saved"s : "Scores saved"s) + shown, 3000);
+      m_player->m_liveUI->PushNotification((shownCount == 1 ? "Score saved"s : "Scores saved"s) + (assisted ? " (assisted)"s : ""s) + shown, 3000);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
