@@ -311,7 +311,7 @@ bool LiveUI::PlaceOnVRPanel(Matrix3D (&matView)[2])
       if (placingCabinet && !m_vrPlacingCabinet)
          m_player->m_vrDevice->ReplaceUIPanel();
       m_vrPlacingCabinet = placingCabinet;
-      m_player->m_vrDevice->SetUIPanelFollowsHead(!m_inGameUI.IsOpened() && !placingCabinet && (notification == 0 || notification != m_vrNotificationPlaced));
+      m_player->m_vrDevice->SetUIPanelFollowsHead(!m_inGameUI.IsOpened() && !placingCabinet && (m_overlayOnGlass || notification == 0 || notification != m_vrNotificationPlaced));
       m_vrNotificationPlaced = notification;
       onVRPanel = m_player->m_vrDevice->GetUIPanelTransforms(right, bottom, matView);
    }
