@@ -55,6 +55,7 @@ public:
    bool IsUINavigationActionId(unsigned int id) const { return id == m_uiUpActionId || id == m_uiDownActionId || id == m_uiLeftActionId || id == m_uiRightActionId; }
    unsigned int GetUIRowDownActionId() const { return m_uiRowDownActionId; }
    unsigned int GetPassthroughActionId() const { return m_passthroughActionId; } // Steam Frame Edition: passthrough on and off (src/steamframe/Passthrough.h)
+   unsigned int GetOutlaneDeflectorsActionId() const { return m_outlaneDeflectorsActionId; } // Steam Frame Edition: outlane deflectors on and off (src/steamframe/OutlaneDeflectors.h)
 #endif
    unsigned int GetExitGameActionId() const { return m_exitGameActionId; }
    unsigned int GetOpenInGameUIActionId() const { return m_openInGameUIActionId; }
@@ -298,7 +299,9 @@ private:
    unsigned int m_uiRowUpActionId;
    unsigned int m_uiRowDownActionId;
    unsigned int m_passthroughActionId;
+   unsigned int m_outlaneDeflectorsActionId;
    void CheckPassthroughDefaultMapping();
+   void CheckXRDefaultMapping(unsigned int actionId, unsigned int button, const string& buttonName);
 #endif
    unsigned int m_exitGameActionId;
    unsigned int m_openInGameUIActionId;
