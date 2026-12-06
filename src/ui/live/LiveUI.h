@@ -276,6 +276,11 @@ private:
    bool m_drawnOnVRPanel = false; // The last draw lists went to the VR UI panel (for the pointer ray, drawn after them)
    unsigned int m_vrNotificationPlaced = 0; // Newest notification the VR UI panel was placed for
    bool m_vrPlacingCabinet = false; // To place the VR UI panel when the cabinet positioning mode starts
+   // Steam Frame Edition: the overlay layer (FPS, plumb, notifications) lies on the table glass as upstream's (RenderOverlayVR), while a table is played
+   // with the menu closed; on the UI panel otherwise (lobby, loading, menu open: the menu window covers the back of the glass). Decided when the
+   // overlay frame starts (NewOverlayFrame), so that the layout and the drawing of a frame agree
+   bool m_overlayOnGlass = false;
+   bool IsOverlayOnGlassNow() const; // The conditions of m_overlayOnGlass at this time: when they no longer hold, the frame laid out for the glass is dropped
    ImFont *m_baseFont = nullptr;
    ImFont *m_overlayBoldFont = nullptr;
    ImFont *m_overlayFont = nullptr;
