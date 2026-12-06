@@ -2350,9 +2350,8 @@ void RenderView::Render()
          // The non interactive overlay layer is world space geometry resting on the table glass:
          // it is emitted inside the scene pass so it is physically depth tested against the scene
          // (not in the VR desktop mirror view: it is part of the player's headset experience)
-         #if !defined(VPX_STEAM_FRAME) // Steam Frame Edition: the overlays are drawn on the UI panel (LiveUI::RenderUI)
+         // Steam Frame Edition: also on the fork's builds, while a table is played with the menu closed (LiveUI::m_overlayOnGlass); on the UI panel otherwise
          g_pplayer->m_liveUI->RenderOverlayVR(playfieldMvp);
-         #endif
       }
 #endif
    }

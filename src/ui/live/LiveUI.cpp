@@ -667,6 +667,11 @@ static constexpr float kGlassOverlayInset = MMTOVPU(25.4f);
 // size of the overlay content (fonts are rasterized at the UI scale, their physical height on the
 // glass is inversely proportional to this value)
 static constexpr float kGlassOverlayPxPerInch = 200.f;
+#if defined(VPX_STEAM_FRAME)
+// Steam Frame Edition: upstream's density makes the overlay text about 3.6 mm high on the glass (13 px at the VR UI scale of 2.16 on the Frame),
+// a few pixels in the headset. The fork sizes the overlay surface so that a line of the overlay font is this high on the glass instead
+static constexpr float kGlassOverlayFontMM = 20.f;
+#endif
 
 // Inset glass rectangle in playfield space (x0..x1 across, y0..y1 back to front, z at the glass level,
 // linearly interpolated between the table's glass heights which may differ at the back and front edges)
@@ -683,6 +688,19 @@ static void GetGlassOverlayRect(const PinTable *const table, float &x0, float &y
 }
 #endif
 
+#if defined(VPX_STEAM_FRAME)
+bool LiveUI::IsOverlayOnGlassNow() const
+{
+#if defined(ENABLE_XR)
+   return m_player->m_vrDevice != nullptr && m_renderer->m_stereo3D == STEREO_VR && m_player->GetCloseState() == Player::CS_PLAYING
+      && m_player->m_playMode != Player::PlayMode::CaptureAttract && !m_player->m_isLoading && m_player->m_ptable != nullptr && !m_player->m_isLobby
+      && !m_inGameUI.IsOpened() && !IsLoadingScreenShown();
+#else
+   return false;
+#endif
+}
+#endif
+
 void LiveUI::NewOverlayFrame()
 {
    ImGuiContext *const prevContext = ImGui::GetCurrentContext();
@@ -694,16 +712,27 @@ void LiveUI::NewOverlayFrame()
    io.DisplayFramebufferScale = mainIO.DisplayFramebufferScale;
    // No input of its own: the main context's mouse position (same UI space) drives the hover tooltips (PerfUI)
    ImVec2 mousePos = mainIO.MousePos;
-#if defined(ENABLE_XR) && !defined(VPX_STEAM_FRAME) // Steam Frame Edition: the overlays are drawn on the UI panel, in the same space as the main context
+#if defined(ENABLE_XR)
    // In VR, outside of loading, the overlay is laid out on its own portrait surface matching the
    // aspect ratio of the inset glass footprint it is rendered onto (so text is not stretched)
+#if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: on the glass while a table is played with the menu closed (see m_overlayOnGlass), at a readable size (kGlassOverlayFontMM)
+   m_overlayOnGlass = IsOverlayOnGlassNow();
+   if (m_overlayOnGlass)
+#else
    if (m_player->m_vrDevice != nullptr && m_renderer->m_stereo3D == STEREO_VR && !m_player->m_isLoading && m_player->m_ptable != nullptr)
+#endif
    {
       mousePos = ImVec2(-FLT_MAX, -FLT_MAX); // Not pointable on the glass
       float x0, y0, x1, y1, zBack, zFront;
       GetGlassOverlayRect(m_player->m_ptable, x0, y0, x1, y1, zBack, zFront);
       const float widthInches = VPUTOMM(x1 - x0) / 25.4f;
+#if defined(VPX_STEAM_FRAME)
+      const float pxPerInch = m_overlayFont ? m_overlayFont->LegacySize * 25.4f / kGlassOverlayFontMM : kGlassOverlayPxPerInch;
+      io.DisplaySize.x = max(1.f, widthInches * pxPerInch);
+#else
       io.DisplaySize.x = max(1.f, widthInches * kGlassOverlayPxPerInch);
+#endif
       io.DisplaySize.y = io.DisplaySize.x * (y1 - y0) / max(1e-6f, x1 - x0);
       io.DisplayFramebufferScale = ImVec2(1.f, 1.f);
    }
@@ -909,7 +938,12 @@ void LiveUI::RenderUI()
       }
    }
    ImGui::SetCurrentContext(m_mainContext);
+#if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+   // Steam Frame Edition: the overlay layer is drawn on the table glass, in the scene pass, while a table is played with the menu closed (RenderOverlayVR)
+   RenderUIInternal(sdrWhite, !m_overlayOnGlass || !IsOverlayOnGlassNow());
+#else
    RenderUIInternal(sdrWhite, true);
+#endif
 }
 
 #ifdef ENABLE_XR
@@ -1011,6 +1045,10 @@ void LiveUI::RenderOverlayVR(const ModelViewProj &playfieldMVP)
       return;
    if (m_player->m_isLoading || m_player->m_ptable == nullptr)
       return; // While loading there is no scene pass: the overlay falls back to the UI panel (RenderUIVR)
+#if defined(VPX_STEAM_FRAME)
+   if (!m_overlayOnGlass || !IsOverlayOnGlassNow())
+      return; // Steam Frame Edition: on the UI panel this frame (RenderUI)
+#endif
 
    ImGuiContextScope scope(m_overlayContext);
 
@@ -1185,11 +1223,15 @@ void LiveUI::BuildOverlayUI()
          if (const float menuTop = m_inGameUI.GetActivePage()->GetWindowPos().y; menuTop > 0.1f * io.DisplaySize.y)
             notificationsAboveY = menuTop - 10.f * m_uiScale;
       #if defined(VPX_STEAM_FRAME)
-      // Steam Frame Edition: in VR, sized like the menu text and in the middle of the view (src/steamframe/vrui/VRUI.cpp)
-      if (m_player->m_vrDevice && m_rd->m_nEyes == 2)
+      // Steam Frame Edition: in VR, on the table glass as upstream's while a table is played with the menu closed (m_overlayOnGlass), otherwise on
+      // the UI panel, sized like the menu text and in the middle of the view, or above the menu (src/steamframe/vrui/VRUI.cpp)
+      if (m_player->m_vrDevice && m_rd->m_nEyes == 2 && !m_overlayOnGlass)
          VPX::VRUI::UpdateNotifications(m_player, m_notificationOverlay, m_overlayFont, notificationsAboveY);
       else
+      {
+         m_notificationOverlay.SetStyle({}); // Upstream's layout
          m_notificationOverlay.Update(true, m_overlayFont, notificationsAboveY);
+      }
       #else
       m_notificationOverlay.Update(true, m_overlayFont, notificationsAboveY);
       #endif
@@ -1341,7 +1383,7 @@ float LiveUI::EmitDrawListsOrtho(ImDrawData *const draw_data, const float sdrWhi
       if (placingCabinet && !m_vrPlacingCabinet)
          m_player->m_vrDevice->ReplaceUIPanel();
       m_vrPlacingCabinet = placingCabinet;
-      m_player->m_vrDevice->SetUIPanelFollowsHead(!m_inGameUI.IsOpened() && !placingCabinet && (notification == 0 || notification != m_vrNotificationPlaced));
+      m_player->m_vrDevice->SetUIPanelFollowsHead(!m_inGameUI.IsOpened() && !placingCabinet && (m_overlayOnGlass || notification == 0 || notification != m_vrNotificationPlaced));
       m_vrNotificationPlaced = notification;
       onVRPanel = m_player->m_vrDevice->GetUIPanelTransforms(right, bottom, matView);
    }
@@ -1459,6 +1501,9 @@ void LiveUI::RenderUIInternal(const float sdrWhite, const bool withOverlay)
       ImDrawData *const draw_data = ImGui::GetDrawData();
       UpdateImGuiTextures(draw_data);
       bool hasContent = false;
+      #if defined(VPX_STEAM_FRAME)
+      if (!m_overlayOnGlass) // Steam Frame Edition: a frame laid out for the glass is not drawn on the panel (the menu opened, a table loads)
+      #endif
       EmitDrawListsOrtho(draw_data, sdrWhite, depthSort, hasContent, m_overlayUIPool);
 
       NewOverlayFrame();
