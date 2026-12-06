@@ -9,6 +9,7 @@
 #include "steamframe/CabinetLauncherPage.h"
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/DefaultCabinet.h"
+#include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/Passthrough.h"
 #include "steamframe/PerfPanel.h"
 #include "steamframe/PupPacks.h"
@@ -903,6 +904,27 @@ void Launcher::AddHomePageTableItems(VPX::InGameUI::InGameUIPage& page)
 
    // Placement of the displays of PinUP Player on the cabinet
    CabinetDisplays::AddMenuItem(page);
+
+   // Outlane deflectors of this table, switched at once and saved for the table (src/steamframe/OutlaneDeflectors.h)
+   if (page.m_player->m_outlaneDeflectors)
+   {
+      Player* const player = page.m_player;
+      if (player->m_outlaneDeflectors->Count() > 0)
+         page.AddItem(std::make_unique<InGameUIItem>( //
+            Settings::m_propPlayer_OutlaneDeflectors, //
+            [player]() { return player->m_outlaneDeflectors && player->m_outlaneDeflectors->IsWanted(); }, //
+            [player](bool v)
+            {
+               if (player->m_outlaneDeflectors)
+                  player->m_outlaneDeflectors->SetWanted(v);
+            }));
+      page.AddItem(std::make_unique<InGameUIItem>("Outlane deflectors status"s, "Outlanes of this table that get a deflector; games played with them are marked as assisted"s,
+         [player](int, const InGameUIItem*)
+         {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(("Outlane deflectors: "s + (player->m_outlaneDeflectors ? player->m_outlaneDeflectors->GetStatus() : ""s)).c_str());
+         }));
+   }
 }
 
 

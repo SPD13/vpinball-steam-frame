@@ -1072,6 +1072,23 @@ Files: `src/steamframe/OpenVRInProcess.h/.cpp` (new), `src/steamframe/Compositor
 `src/core/Settings_properties.inl`, `src/ui/live/ingameui/VRSettingsPage.cpp`, `src/steamframe/PerfPanelLayer.cpp`, `src/steamframe/PerfPanel.h/.cpp`,
 `src/steamframe/vrui/Screens.cpp`, `steamframe/steamframe.cmake`, `steamframe/README.md`.
 
+## 43. Outlane deflectors (branch `outlane-deflectors`, 2026-12-06)
+
+- **What.** An optional aid, per table: small red wedges cap the top of the outer drain lanes (outlanes), sloped toward the inlane, so
+  that a ball heading into an outlane rolls or bounces into the inlane instead of draining. Off by default; switched live from the menu of
+  the table (*Outlane deflectors*, with a status line) or with the *Toggle Outlane Deflectors* action (X of the right controller by
+  default), saved as the table's override (`Player.OutlaneDeflectors`). Games played with them on are recorded as *assisted* in the scores.
+- **How.** The outlanes are found from the static colliders when the table starts, after its script's init: a grid of where a ball center
+  can be, the bottom flippers, the line between their tips and the shooter lane closed, then the lanes outside the flippers that lead down to
+  the drain are followed upward to where they join the inlane, above the separator post. The wedges are two primitives of the session,
+  hidden and not collidable while off. Recipes (`src/assets/fixes/outlane-deflectors.json`, and the same file in the preferences folder)
+  place them by hand on the tables the detection gets wrong. Details, checks and limits: `docs/steam-frame/Outlane Deflectors.md`.
+
+Files: `src/steamframe/OutlaneDeflectors.h/.cpp` (new), `src/assets/fixes/outlane-deflectors.json` (new), `src/core/GameSession.cpp`,
+`src/core/player.h/.cpp`, `src/core/Settings_properties.inl`, `src/input/InputManager.h/.cpp`, `src/steamframe/Launcher.cpp`,
+`src/steamframe/ScoreStore.h/.cpp`, `src/steamframe/ScoreTracker.h/.cpp`, `src/steamframe/ScoresPage.cpp`, `src/steamframe/WebServerLibrary.cpp`,
+`src/steamframe/Backup.cpp`, `src/assets/web/scores.js`, `src/assets/web/styles.css`, `steamframe/steamframe.cmake`.
+
 ## Effects on existing builds
 
 - Every build with the bgfx renderer: with Fast, Standard or Quality FXAA, the tonemap writes the luma of the image in the alpha channel of the post-processing target and FXAA reads it with texture gathers (`docs/Performance on the Steam Frame.md`, section 8.5; not guarded, a candidate for upstream): the same image, the FXAA pass 23 % cheaper on the Frame.

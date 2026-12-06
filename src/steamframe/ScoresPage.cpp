@@ -58,7 +58,8 @@ static void RenderScoreRow(int rank, const Score& score, const string& playerNam
    if (highlight)
       ImGui::PushStyleColor(ImGuiCol_Text, HIGHLIGHT_COLOR);
    ImGui::Text("%d.", rank);
-   const string value = ScoreStore::FormatScore(score.score);
+   // Played with the outlane deflectors on (OutlaneDeflectors.h): marked with an asterisk
+   const string value = ScoreStore::FormatScore(score.score) + (score.assisted ? "*" : "");
    ImGui::SameLine(x0 + width * 0.40f - ImGui::CalcTextSize(value.c_str()).x);
    ImGui::TextUnformatted(value.c_str());
    ImGui::SameLine(x0 + width * 0.46f);

@@ -236,6 +236,13 @@ function renderRows(scores) {
     const value = document.createElement('td');
     value.className = 'scores-value';
     value.textContent = formatScore(score.score);
+    if (score.assisted) {
+      const badge = document.createElement('span');
+      badge.className = 'assisted-badge';
+      badge.textContent = 'Assisted';
+      badge.title = 'Played with the outlane deflectors on';
+      value.appendChild(badge);
+    }
 
     const player = document.createElement('td');
     const name = document.createElement('div');
