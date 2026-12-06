@@ -197,6 +197,9 @@ Both in the preferences folder, next to `tables.json`. They are written to a `.t
 
 - Ids are 16 random hex digits. Dates are seconds since 1970 (UTC); `playedAt` is the end of the game.
 - `profileId` is empty for the scores that belong to nobody.
+- `assisted` (written only when true): the game was played with the outlane deflectors on at some time (`docs/steam-frame/Outlane
+  Deflectors.md`); for the scores read from the high scores a table saved, at some time of the session. The web page shows an *Assisted*
+  badge, the lobby an asterisk after the score, the notification "(assisted)". Assisted scores rank with the others.
 - `tablePath`, `tableName` and `rom` are kept so that scores can be matched again if a table is imported again under a new uuid, and so that the scores of a table removed from the library still show with its name ("(removed)" in the web page).
 - Entries without an id or a table are dropped when loading. A file that does not parse is logged and treated as empty, and is replaced at the next change.
 
@@ -245,7 +248,7 @@ Behind pairing like the other API routes; they answer 404 in the mobile library 
 
 | Route | Method | Parameters | Answer |
 |---|---|---|---|
-| `/scores` | GET | | `{revision, activeProfileId, players:[profile id of players 1 to 6, empty if unassigned], profiles:[{id, name, createdAt, scoreCount}], tables:[{uuid, name, inLibrary}], scores:[{id, tableUuid, profileId, playerSlot, playerCount, score, playedAt, durationSec, source, rank}]}`, scores best first, `rank` on their table; `tables` lists the library and the removed tables that still have scores |
+| `/scores` | GET | | `{revision, activeProfileId, players:[profile id of players 1 to 6, empty if unassigned], profiles:[{id, name, createdAt, scoreCount}], tables:[{uuid, name, inLibrary}], scores:[{id, tableUuid, profileId, playerSlot, playerCount, score, playedAt, durationSec, source, assisted, rank}]}`, scores best first, `rank` on their table; `tables` lists the library and the removed tables that still have scores |
 | `/score-delete` | POST | `id` | 200; 404 unknown score |
 | `/score-assign` | POST | `id`, `profile` (empty: nobody) | 200; 404 unknown score or profile |
 | `/scores-clear` | POST | `uuid` (a table) **or** `all=1` | `{"deleted": n}`; 400 with neither, both, or an empty `uuid` without `all=1`, so that a page which lost its table can never clear everything |

@@ -50,6 +50,7 @@ In the standalone builds (the Steam Frame app, and the standalone desktop builds
 - **VR**: the menu on a panel standing in the room, in the table's direction, at an adjustable distance and size, used with the controllers' pointer; notifications above the menu, or on the table glass while you play. The menu can also be sized with your hands: spread the controllers to frame it (see [Menu size and distance](#menu-size-and-distance)).
 - **Passthrough, exclusive to this fork**: play in your own room. The headset shows your real room around the cabinet instead of the virtual room of the table and of the lobby: the walls, floors and scenery of every table are left out, its cabinet and backglass stay. **Y** switches it on and off at any time, in a table or in the lobby, and the game starts again as you left it; also in **VR & Room > Passthrough**. The loading message between two tables floats in your room too. Tables without a cabinet model get the default cabinet, without its room ([see below](#passthrough)).
 - **Cabinet positioning mode, exclusive to this fork**: stand the cabinet against a real piece of furniture. The headset shows your room, a bar joins the two controllers with the lockbar drawn on it, and the lockbar follows them as you hold them on a real edge, a desk or a shelf; a press fixes the cabinet there, for every table. The cabinet keeps its size, and it can't be fixed outside the play area set in SteamVR: the lockbar turns orange near its edge and red outside ([see below](#cabinet-position)).
+- **Outlane deflectors, exclusive to this fork**: an optional aid for any table. Small red wedges cap the top of the outer drain lanes (outlanes), so that a ball heading into one bounces back into the inlane and reaches the flipper instead of draining. **X** switches them on and off during a game, also in the menu of the table; the choice is kept for each table, off by default. Games played with them are marked *Assisted* in the scores ([see below](#outlane-deflectors)).
 - **No "controller detected" prompt for the VR controllers**: Steam Input also presents the Frame controllers as an Xbox gamepad; in VR, VPX no longer asks to set up a layout for it, since the controllers already work through OpenXR.
 - **PinOne pinball controller**: by USB, or over Bluetooth in its Xbox mode, read directly with Steam Input on; **Set PinOne Mini mapping and DOF Config** in its page under **Controls** maps its flippers, magna-saves, buttons, plunger and nudge in one step. No pop-up offers a layout when a controller connects, so a mapping made by hand stays as it is ([PinOne pinball controller](#pinone-pinball-controller)).
 - **Vibrations on the controller that started the game**: when several controllers are connected (the VR controllers and a pinball controller), only the one you pressed Start on vibrates (**Controls** > *Send vibrations to the controller used to start the game*, on by default).
@@ -595,7 +596,7 @@ The Steam Frame controllers work out of the box. Each button has a default role,
 
 **▶ [See instructions](/docs/tutorials/Controller%20Buttons.md)**
 
-![The Steam Frame controllers with the role of each control: on the left controller, the view button opens the menu, the d-pad navigates the menu, the thumbstick nudges and its click starts the cabinet positioning mode, the grip is the left magna-save; on the right controller, the menu button quits the table, B inserts a coin, A starts a game, Y switches the passthrough on and off, X is free, the thumbstick is the plunger, the grip is the right magna-save; the Steam buttons stay with SteamOS; underneath, the triggers are the flippers and the bumpers nudge](/docs/img/steam-frame-controllers.svg)
+![The Steam Frame controllers with the role of each control: on the left controller, the view button opens the menu, the d-pad navigates the menu, the thumbstick nudges and its click starts the cabinet positioning mode, the grip is the left magna-save; on the right controller, the menu button quits the table, B inserts a coin, A starts a game, Y switches the passthrough on and off, X switches the outlane deflectors on and off, the thumbstick is the plunger, the grip is the right magna-save; the Steam buttons stay with SteamOS; underneath, the triggers are the flippers and the bumpers nudge](/docs/img/steam-frame-controllers.svg)
 
 | Control | Controller | During a game | In the menu |
 | --- | --- | --- | --- |
@@ -613,8 +614,18 @@ The Steam Frame controllers work out of the box. Each button has a default role,
 | A | Right | Start a game | Settings pages: save the changes |
 | B | Right | Insert a coin | Settings pages: undo the changes |
 | Y | Right | Passthrough on / off: your own room around the cabinet (see [Passthrough](#passthrough)) | Also in the lobby |
-| X | Right | Not used: free to map to another action | |
+| X | Right | Outlane deflectors on / off for the table being played (see [Outlane deflectors](#outlane-deflectors)) | |
 | Steam button | Left / right | Kept by SteamOS, not used by the game | |
+
+## Outlane deflectors
+
+Draining down an outlane, the lane on the far left or right of the flippers, ends many balls. Press **X** during a game to put a small red wedge at the top of each outlane: a ball heading into it rolls or bounces along the wedge into the inlane, next to it, and comes down to the flipper. Press **X** again to remove them: the table plays exactly as it was made. The same switch is in the menu of the table, **Outlane deflectors**, with a line telling how many outlanes were found.
+
+- The wedges are red, so that nobody takes them for a part of the table.
+- The outlanes are found by the game from the shape of the table, when it starts. On a table where none was found, X tells it and does nothing; tables where they are placed wrongly can be fixed with a placement file (see [Outlane Deflectors](/docs/steam-frame/Outlane%20Deflectors.md)).
+- When a ball is in the way, the wedges appear as soon as it has left.
+- Games played with them on, even for a moment, are recorded as *Assisted*: a badge in the browser's Scores page, an asterisk in the lobby.
+- If you had already given **X** another action, X keeps it and the deflectors have no button: give them one in **Controls**, "Toggle Outlane Deflectors".
 
 ## Passthrough
 

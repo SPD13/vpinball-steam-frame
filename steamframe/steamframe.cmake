@@ -19,6 +19,8 @@ target_sources(vpinball PRIVATE
    src/steamframe/CabinetFit.cpp
    src/steamframe/DefaultCabinet.h
    src/steamframe/DefaultCabinet.cpp
+   src/steamframe/OutlaneDeflectors.h
+   src/steamframe/OutlaneDeflectors.cpp
    src/steamframe/CabinetLauncherPage.h
    src/steamframe/CabinetLauncherPage.cpp
    src/steamframe/Launcher.h

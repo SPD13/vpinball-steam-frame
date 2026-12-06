@@ -77,6 +77,7 @@ static Score ParseScore(const nlohmann::json& entry)
    score.playedAt = entry.value("playedAt", int64_t(0));
    score.durationSec = entry.value("durationSec", 0);
    score.source = entry.value("source", ""s);
+   score.assisted = entry.value("assisted", false);
    return score;
 }
 
@@ -158,6 +159,9 @@ void ScoreStore::SaveScores() const
       scores.push_back({ { "id", score.id }, { "tableUuid", score.tableUuid }, { "tablePath", score.tablePath }, { "tableName", score.tableName }, { "rom", score.rom },
          { "profileId", score.profileId }, { "playerSlot", score.playerSlot }, { "playerCount", score.playerCount }, { "score", score.score },
          { "playedAt", score.playedAt }, { "durationSec", score.durationSec }, { "source", score.source } });
+   for (size_t i = 0; i < m_scores.size(); i++)
+      if (m_scores[i].assisted)
+         scores[i]["assisted"] = true;
    string error;
    if (!SaveJson(m_config.scoresPath, { { "scores", scores } }, error))
       Log(LogLevel::Error, error);

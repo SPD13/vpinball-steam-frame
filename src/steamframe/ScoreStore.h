@@ -35,6 +35,7 @@ struct Score {
    int64_t playedAt = 0; // End of the game, seconds since epoch
    int durationSec = 0;
    std::string source; // How the score was captured (see ScoreTracker)
+   bool assisted = false; // Played with the outlane deflectors on (OutlaneDeflectors.h)
 };
 
 // Position of a score in the leaderboard of its table
@@ -52,7 +53,7 @@ struct ScoreRank {
 // several players, and players without profile are unassigned (their scores belong to nobody). The active profile is the one of player 1.
 //
 // profiles.json: {"activeProfileId":"...","players":["profile id of player 1, or empty",...],"profiles":[{id,name,createdAt}]}
-// scores.json: {"scores":[{id,tableUuid,tablePath,tableName,rom,profileId,playerSlot,playerCount,score,playedAt,durationSec,source}]}
+// scores.json: {"scores":[{id,tableUuid,tablePath,tableName,rom,profileId,playerSlot,playerCount,score,playedAt,durationSec,source,assisted (only when true)}]}
 class ScoreStore final
 {
 public:

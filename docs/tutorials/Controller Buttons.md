@@ -32,7 +32,7 @@ Jurassic Park (Sega 1997)*.
 | A | Right | Start a game | Settings pages: save the changes |
 | B | Right | Insert a coin | Settings pages: undo the changes |
 | Y | Right | Passthrough on / off: your own room around the cabinet | Also in the lobby |
-| X | Right | Not used: free for the action you want | |
+| X | Right | Outlane deflectors on / off for the table being played (red wedges that keep the ball out of the outlanes) | |
 | Steam button | Left / right | Kept by SteamOS, not used by the game | |
 
 ### Triggers: the flippers
@@ -98,13 +98,15 @@ The menu button, the small button below Y on the right controller, quits the tab
 ### Steam buttons, X and Y
 
 The Steam buttons are kept by SteamOS: the game does not use them. Y switches the passthrough on and off: the headset shows your own room around
-the cabinet instead of the virtual room of the table and of the lobby (also in VR & Room > Passthrough). X does nothing by default: give it the
-action you want (step 2). If you had already given Y another action, Y keeps it and the passthrough has no button: give it one in Controls
-("Toggle Passthrough").
+the cabinet instead of the virtual room of the table and of the lobby (also in VR & Room > Passthrough). X switches the outlane deflectors
+of the table being played on and off: small red wedges at the top of the outer drain lanes, which send the ball back into the inlane (also
+in the menu of the table; games played with them are marked as assisted in the scores). If you had already given Y or X another action,
+the button keeps it and the passthrough or the deflectors have no button: give them one in Controls ("Toggle Passthrough", "Toggle Outlane
+Deflectors").
 
 ![The Steam buttons](img/controls-12-steam.jpg)
 
-![X, free, and Y, passthrough](img/controls-13-xy.jpg)
+![X and Y, the outlane deflectors and the passthrough](img/controls-13-xy.jpg)
 
 ## 2. Give a button another action
 
@@ -117,7 +119,8 @@ right thumbstick.
 ### Example: X as the fire button
 
 Some tables have a fire button on the lockbar, the front rail of the cabinet, in front of the player. In Visual Pinball it is the
-**Lockbar** action, which no controller button does by default. To give it the free X button:
+**Lockbar** action, which no controller button does by default. To give it the X button (by default the outlane deflectors switch,
+which leaves X to the lockbar from the next start of a table; give it another button in Controls if you use it):
 
 1. Scroll to **Lockbar** and select its buttons.
 2. A window asks for the new button: press **X** on the right controller. A combination of buttons works too. The window shows

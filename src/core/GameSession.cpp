@@ -25,6 +25,7 @@
 #ifdef VPX_STEAM_FRAME
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/DefaultCabinet.h"
+#include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/MeshSimplifier.h"
 #include "steamframe/LightMapPruning.h"
@@ -609,6 +610,9 @@ void GameSession::CompleteSession(Player &host)
    if (host.m_playMode == Player::PlayMode::Play && !host.m_isLobby)
       VPX::ThreadPlacement::Start(host.m_ptable->GetSettings());
 #endif
+   // Outlane deflectors: found once the script has set the table up (its options may switch the outlane posts), play suspended
+   if (host.m_playMode == Player::PlayMode::Play && !host.m_isLobby)
+      host.m_outlaneDeflectors = OutlaneDeflectors::Create(&host, m_physics);
 #endif
 
    // Update the play statistics of the frontend info file along the table (see docs/FileLayout.md)
@@ -718,6 +722,11 @@ void GameSession::ShutdownTableSession(Player& host)
    m_vball.clear();
 
 #ifdef VPX_STEAM_FRAME
+   if (host.m_outlaneDeflectors)
+   {
+      host.m_outlaneDeflectors->Remove();
+      host.m_outlaneDeflectors.reset();
+   }
    if (host.m_defaultCabinet)
    {
       host.m_defaultCabinet->Remove();

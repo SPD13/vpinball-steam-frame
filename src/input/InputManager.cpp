@@ -16,6 +16,7 @@
 #ifdef VPX_STEAM_FRAME
 #include "steamframe/ControllerLayouts.h"
 #include "steamframe/Launcher.h"
+#include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/Passthrough.h"
 #include "steamframe/PinOneLayoutPopup.h"
 #include "steamframe/Vibrations.h"
@@ -1041,22 +1042,29 @@ void InputManager::PushTouchEvent(float relativeX, float relativeY, uint64_t tim
 #pragma region Action Management
 
 #if defined(VPX_STEAM_FRAME)
-// Steam Frame Edition: the Passthrough action comes mapped to Y of the right controller (its default mapping), unless the player already gave Y to
-// another action (docs/tutorials/Controller Buttons.md suggests it): it then starts unmapped, saved as such, so that Y does not do both
+// Steam Frame Edition: the Passthrough action comes mapped to Y of the right controller (its default mapping), and the Outlane Deflectors action to
+// X, unless the player already gave the button to another action (docs/tutorials/Controller Buttons.md suggests it): it then starts unmapped, saved
+// as such, so that the button does not do both
 void InputManager::CheckPassthroughDefaultMapping()
 {
-   InputAction* const passthrough = m_inputActions[m_passthroughActionId].get();
-   if (!passthrough->IsMapped() || passthrough->GetMappingString() != passthrough->GetDefaultMappingString())
+   CheckXRDefaultMapping(m_passthroughActionId, 33, "Y"s);
+   CheckXRDefaultMapping(m_outlaneDeflectorsActionId, 32, "X"s);
+}
+
+void InputManager::CheckXRDefaultMapping(unsigned int actionId, unsigned int button, const string& buttonName)
+{
+   InputAction* const defaulted = m_inputActions[actionId].get();
+   if (!defaulted->IsMapped() || defaulted->GetMappingString() != defaulted->GetDefaultMappingString())
       return;
    const uint16_t xrId = GetDeviceId("OpenXR"s);
-   const vector<ButtonMapping> y = ButtonMapping::Create(xrId, 33);
+   const vector<ButtonMapping> mapping = ButtonMapping::Create(xrId, button);
    for (const auto& action : m_inputActions)
    {
-      if (action.get() != passthrough && action->HasMapping(y))
+      if (action.get() != defaulted && action->HasMapping(mapping))
       {
-         PLOGI << "Y of the right controller is mapped to '" << action->GetLabel() << "': the Passthrough action is left unmapped";
-         passthrough->ClearMapping();
-         passthrough->SaveMapping(m_appSettings);
+         PLOGI << buttonName << " of the right controller is mapped to '" << action->GetLabel() << "': the " << defaulted->GetLabel() << " action is left unmapped";
+         defaulted->ClearMapping();
+         defaulted->SaveMapping(m_appSettings);
          m_appSettings.Save();
          return;
       }
@@ -1260,6 +1268,22 @@ void InputManager::CreateInputActions()
             VPX::Passthrough::Toggle();
             static unsigned int notificationId = 0;
             notificationId = m_player->m_liveUI->PushNotification("Passthrough: "s + VPX::Passthrough::GetStatus(), 2000, notificationId);
+         }))->GetActionId();
+   // Steam Frame Edition: outlane deflectors on and off for the played table (src/steamframe/OutlaneDeflectors.h). X of the Steam Frame's right
+   // controller by default, which is free (see XRInputHandler::Bind, and CheckPassthroughDefaultMapping); no key by default
+   m_outlaneDeflectorsActionId = AddAction(
+      std::make_unique<InputAction>(this, "OutlaneDeflectors"s, "Toggle Outlane Deflectors"s,
+   #ifdef ENABLE_XR
+         "OpenXR;32"s,
+   #else
+         ""s,
+   #endif
+         [this](const InputAction&, bool, bool isPressed)
+         {
+            if (!isPressed || m_player->m_isLobby)
+               return;
+            if (m_player->m_outlaneDeflectors)
+               m_player->m_outlaneDeflectors->Toggle();
          }))->GetActionId();
 #endif
 
