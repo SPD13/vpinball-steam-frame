@@ -492,6 +492,7 @@ void WebServer::Scores(struct mg_connection *c, struct mg_http_message* hm)
          { "playedAt", score.playedAt },
          { "durationSec", score.durationSec },
          { "source", score.source },
+         { "assisted", score.assisted }, // Played with the outlane deflectors on
          { "rank", ++ranks[score.tableUuid] } });
    }
    const string response = json {
