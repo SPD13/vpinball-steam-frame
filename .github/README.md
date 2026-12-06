@@ -619,13 +619,54 @@ The Steam Frame controllers work out of the box. Each button has a default role,
 
 ## Outlane deflectors
 
-Draining down an outlane, the lane on the far left or right of the flippers, ends many balls. Press **X** during a game to put a small red wedge at the top of each outlane: a ball heading into it rolls or bounces along the wedge into the inlane, next to it, and comes down to the flipper. Press **X** again to remove them: the table plays exactly as it was made. The same switch is in the menu of the table, **Outlane deflectors**, with a line telling how many outlanes were found.
+Draining down an outlane, the lane on the far left or right of the flippers, ends many balls. The outlane deflectors are an optional aid, exclusive to this fork, that works on any table: a small red wedge caps the top of each outlane, sloped toward the inlane next to it. A ball heading into the outlane rolls or bounces along the wedge, over the post between the two lanes, into the inlane, and comes down to the flipper instead of draining.
 
-- The wedges are red, so that nobody takes them for a part of the table.
-- The outlanes are found by the game from the shape of the table, when it starts. On a table where none was found, X tells it and does nothing; tables where they are placed wrongly can be fixed with a placement file (see [Outlane Deflectors](/docs/steam-frame/Outlane%20Deflectors.md)).
-- When a ball is in the way, the wedges appear as soon as it has left.
-- Games played with them on, even for a moment, are recorded as *Assisted*: a badge in the browser's Scores page, an asterisk in the lobby.
-- If you had already given **X** another action, X keeps it and the deflectors have no button: give them one in **Controls**, "Toggle Outlane Deflectors".
+The wedges are red, so that nobody takes them for a part of the table. They are off by default. Switched off, they are hidden and the ball goes through them: the table plays exactly as it was made.
+
+### Switching them on and off
+
+- **During a game**: press **X** on the right controller. A notice says *Outlane deflectors on (games are marked as assisted)* or *Outlane deflectors off*.
+- **In the menu**: while playing the table, open the menu: **Outlane deflectors** switches them, and the line under it tells what the game found: *2 outlanes found*, *placed by recipe ...*, or *no outlane found on this table* with the reason.
+- The choice is kept **for each table**: a table you turned them on for starts with them on next time, the others stay off.
+- When a ball is on the spot of a wedge as you switch them on, the notice says *waiting for the ball to leave*, and the wedges appear as soon as it has left: a ball is never trapped in one.
+- If you had already given **X** another action, X keeps it and the deflectors have no button: give them one in **Controls**, "Toggle Outlane Deflectors". X can also be given to another action there.
+
+### Scores
+
+A game during which they were on, even for a moment, is recorded as **assisted**: the notice of the saved score says *Score saved (assisted)*, the browser's **Scores** page shows an *Assisted* badge next to the score, and the lobby an asterisk after it. Assisted scores stay in the leaderboard of the table, with the others.
+
+### Which tables
+
+The game finds the outlanes by itself from the shape of the table, each time a table starts (in a few milliseconds): it follows the lanes outside the two bottom flippers that lead down to the drain, up to where they meet the inlane, and places each wedge on the post between them. Kickback lanes get one too (their kickback then cannot be reached while the wedges are on). The shooter lane never gets one.
+
+It needs a pair of flippers at the bottom of the playfield, one on each side. On tables with an unusual layout (lanes that do not meet an inlane, a single flipper, outlanes walled into a kicker), it may find nothing: X then shows *no outlane found on this table* and does nothing. A table where the wedges stand in the wrong place, or where none is found, can be given a placement by hand (below), and such placements can ship with the game.
+
+### Placing them by hand
+
+Write the placement in `outlane-deflectors.json` in the game's settings folder (`~/.local/share/VPinballX/10.9/` on the Frame); it is read each time a table starts:
+
+```json
+{
+  "recipes": [
+    {
+      "id": "my-table",
+      "match": { "files": ["my table"] },
+      "deflectors": [
+        { "side": "left", "a": [ -3, 1424 ], "b": [ 73, 1477 ] },
+        { "side": "right", "a": [ 867, 1419 ], "b": [ 787, 1475 ] }
+      ]
+    }
+  ]
+}
+```
+
+- `match.files`: a part of the table's file name, ignoring case.
+- Each deflector is the top edge of a wedge, in the coordinates of the table editor: `a` its high end, against the outer wall of the outlane, `b` its low end, just above the top of the post between the outlane and the inlane. `"depth"` (12 by default) is its thickness below that edge.
+- The log (`~/.local/share/VPinballX/10.9/vpinball.log`) has a line for each table started, beginning with `[OutlaneDeflectors]`, with the outlanes found and the coordinates of their wedges: a starting point to move them.
+- `"detect": false` without deflectors leaves a table without them; a placement with the `id` of a shipped one replaces it, and `"disabled": true` turns a shipped one off.
+- The file is saved by the **Backup** page, with the settings.
+
+How the outlanes are found, and the details of the format: [Outlane Deflectors](/docs/steam-frame/Outlane%20Deflectors.md).
 
 ## Passthrough
 
@@ -734,7 +775,7 @@ The table picker shows each table under the name of its file, with a screenshot 
 
 ## Players and scores
 
-The score of every game played on a table of the library is recorded for the player who played it, and each table keeps a leaderboard. Create your profile under **Scores** in the menu, where **Who is playing?** also gives a profile to each of the players 1 to 6 of the games. Scores are saved when a game ends, and the lobby then shows your score and its rank. A game left while it runs is not saved. From a browser, the **Scores** page lists every score, gives a score to another player, manages the players and resets the scores of a table.
+The score of every game played on a table of the library is recorded for the player who played it, and each table keeps a leaderboard. Create your profile under **Scores** in the menu, where **Who is playing?** also gives a profile to each of the players 1 to 6 of the games. Scores are saved when a game ends, and the lobby then shows your score and its rank. A game left while it runs is not saved. A game played with the [outlane deflectors](#outlane-deflectors) on is marked *Assisted*. From a browser, the **Scores** page lists every score, gives a score to another player, manages the players and resets the scores of a table.
 
 **▶ [See this in video](https://youtu.be/bmA_Hl-xeLc)**
 
