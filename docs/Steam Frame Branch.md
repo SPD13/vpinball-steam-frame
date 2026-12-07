@@ -1077,7 +1077,10 @@ Files: `src/steamframe/OpenVRInProcess.h/.cpp` (new), `src/steamframe/Compositor
 - **What.** An optional aid, per table: small red wedges cap the top of the outer drain lanes (outlanes), sloped toward the inlane, so
   that a ball heading into an outlane rolls or bounces into the inlane instead of draining. Off by default; switched live from the menu of
   the table (*Outlane deflectors*, with a status line) or with the *Toggle Outlane Deflectors* action (X of the right controller by
-  default), saved as the table's override (`Player.OutlaneDeflectors`). Games played with them on are recorded as *assisted* in the scores.
+  default), saved as the table's override (`Player.OutlaneDeflectors`). Only while the *Cheats* switch of the table's menu is on
+  (`Player.Cheats`, application-wide, off by default): off, the action does nothing and the wedges never appear; the line under it names the
+  button as it is mapped ("Pressing Right X button makes drain bumpers appear to avoid draining on the sides"). Games played with them on
+  are recorded as *assisted* in the scores.
 - **How.** The outlanes are found from the static colliders when the table starts, after its script's init: a grid of where a ball center
   can be, the bottom flippers, the line between their tips and the shooter lane closed, then the lanes outside the flippers that lead down to
   the drain are followed upward to where they join the inlane, above the separator post. The wedges are two primitives of the session,
