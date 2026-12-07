@@ -43,7 +43,9 @@
 ## 3. Detection
 
 All in table units (VPU), on a grid of 2 VPU over the width of the table, from about 800 VPU above the flippers to the bottom. A cell is
-closed when a ball (radius 25) whose center is there, on the playfield, would touch something: the grid is the space of the ball's center.
+closed when a ball whose center is there, on the playfield, would touch something: the grid is the space of the ball's center. The parts of
+the table count with a ball of radius 23 (one cell less than the default 25): outlanes are often barely wider than the ball, and with the
+exact size the cells along them closed here and there. The flippers count with the full radius.
 
 1. **Bottom flippers.** The lowest pair in the lower half of the table, one on each side of the center pointing toward it at rest, at
    about the same height and mirrored (tables may hide other flippers: Medieval Madness has one under the apron). No pair: no deflectors.
@@ -52,14 +54,18 @@ closed when a ball (radius 25) whose center is there, on the playfield, would to
    distance in the plane, with their height range against the ball's; mesh triangles (`HitTriangle`) by their 3D distance to the ball
    center, the near horizontal ones left out (floors, tops). The outer walls of the cabinet are included.
 3. **Added blockers.** The two flippers wherever they swing, the line between their tips at rest (the drain between the flippers), and
-   the lowest plunger down to the bottom (the shooter lane). The playfield is then cut from the drain except through the lanes outside the
+   the shooter lane: the lowest plunger below the flipper pivots and right of the right flipper, over its own width, down to the bottom
+   (other plungers are kickbacks at the bottom of an outlane: Terminator 2, Getaway, Lethal Weapon 3). The playfield is then cut from the drain except through the lanes outside the
    flippers.
 4. **Drain.** A flood fill below the higher flipper pivot, from under the middle of the line between the tips.
 5. **Upward sweep.** Row by row upward, the free runs reached from a marked cell of the row below are marked: a lane connected to the drain
    is marked up to where it joins something else; an inlane is not (it ends on the flipper), until it joins the outlane.
 6. **Outlanes.** On each side, the lowest marked run narrower than 3 ball radii outside the flipper pivots (lanes may run diagonally
    toward the drain at the height of the flippers, where they look wide) is followed upward until its run takes in free cells that the row
-   below had unmarked: the inlane. The closed cells between them in the row below are the top of the separator (the post). One outlane per
+   below had unmarked: the inlane, or, 150 VPU or more above the flippers, until its run reaches half a ball beyond the lane on its inner
+   side (the outlane opens onto the playfield above the end of the inlane, which the other outlane has already marked: Judge Dredd, Addams
+   Family, most VPW tables; nearer the flippers that is a lane from the drain widening into a wide outlane, where a wedge would sit at its
+   bottom). The closed cells between them in the row below are the top of the separator (the post). One outlane per
    side. Not joining an inlane within 600 VPU (the shooter lane joins the marked playfield), joining on the outer side, or an outer wall
    more than 160 VPU away: left out, with the reason in the log.
 7. **Wedge.** Top edge from the outer wall (8 VPU into it, found again at the height of the high end) down to the top of the separator,
@@ -101,8 +107,20 @@ Shipped recipes: none yet.
   above each wedge at rest and thrown fast into the outlane: on, every ball rolls along the wedge into the inlane and down to the flipper;
   off, the same drops drain down the outlanes. Switched on while a ball was crossing the wedge: the wedge appeared once the ball was clear,
   and the choice was saved in the table's ini. Screenshot: the red wedge at the top of each outlane.
-- **Library sweep** (the Mac copy of the Frame library, debug images): 2001, Ghostbusters, Street Fighter 2, The Lost World found; Diablo 2
-  and James Bond 007 not found yet (lanes closed at the top, a leak past the flippers): being tuned, recipes as the fallback.
+- **Frame library sweep** (2026-12-06, the 143 tables of the owner's Frame, headless with the dev slot build, `VPX_OUTLANE_DEBUG`, each
+  table stopped by its PID once the result was logged, about 15 s per table): the first detection found both outlanes on 71 tables, one
+  on 52, none on 20. With the three fixes above (inner opening, ball one cell smaller, kickback plungers): both on 127, one on 7, none on 9;
+  no table lost a wedge, and the 25 tables of the Mac copy keep or gain theirs. Debug images checked for the wedges far from the usual
+  height: Alice, Futurama (now level with the left one), JAWS and Indiana Jones (the right inlane ends lower) look right; Fathom and Kings of
+  Steel get theirs just above the flippers, where their outlane narrows into a lane: to be checked in the headset.
+- **Left for recipes** (16 tables):
+  - one side only: Andromeda (left: the left side seems to have no separate outlane), Goldeneye (right), Harry Potter (right), Mass Effect
+    (right: a plunger inside the outlane is taken for the shooter lane), Masters of the Universe (left), Star Wars Empire Strikes Back
+    (right), Evel Knievel (right);
+  - none: Evel Knievel's family of tables whose outlanes drain by a path of their own instead of the drain between the flippers
+    (Rocky, Super Mario Bros. Mushroom World, World Poker Tour, World JOKER Tour, Sonic The Hedgehog), lanes that never join an inlane
+    (Robot Invasion, TOTAN, Stranger Things, whose `DebugWall` parts close both outlanes), and Tron Legacy VPW (no pair of bottom
+    flippers found).
 - **Cheats** (2026-12-06): off, the table's choice on and X pressed: no wedge, X ignored; turned on during the game, the wedges
   appeared, X switched them off, and the menu showed the deflectors switch and "Pressing 'X' makes drain bumpers appear..." (X mapped to
   the X key on the Mac); `Cheats = 1` saved in VPinballX.ini.
