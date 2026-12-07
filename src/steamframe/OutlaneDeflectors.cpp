@@ -477,17 +477,23 @@ std::vector<OutlaneDeflectors::Wedge> OutlaneDeflectors::Detect(PinTable* table,
    const float sealReach = max(flippers[0]->m_d.m_EndRadius, flippers[1]->m_d.m_EndRadius) + R;
    grid.Fill(min(tipL.x, tipR.x) - sealReach, min(tipL.y, tipR.y) - sealReach, max(tipL.x, tipR.x) + sealReach, max(tipL.y, tipR.y) + sealReach, BLOCKER,
       [&](float x, float y) { return SegmentDistance2D(x, y, tipL.x, tipL.y, tipR.x, tipR.y) < sealReach; });
+   // The shooter lane: the lowest plunger below the flipper pivots and right of the right flipper (others are kickbacks, at the bottom of an outlane), closed from
+   // its tip down over its own width (wider, it would close the outlane next to the shooter lane when the wall between them is thin)
    Plunger* shooter = nullptr;
    for (IEditable* part : table->GetParts())
-      if (part->GetItemType() == eItemPlunger && (shooter == nullptr || static_cast<Plunger*>(part)->m_d.m_v.y > shooter->m_d.m_v.y))
+      if (part->GetItemType() == eItemPlunger && static_cast<Plunger*>(part)->m_d.m_v.y > max(pivotL.y, pivotR.y) && static_cast<Plunger*>(part)->m_d.m_v.x > pivotR.x
+         && (shooter == nullptr || static_cast<Plunger*>(part)->m_d.m_v.y > shooter->m_d.m_v.y))
          shooter = static_cast<Plunger*>(part);
    if (shooter)
    {
       const PlungerData& d = shooter->m_d;
-      grid.Fill(d.m_v.x - d.m_width - R, d.m_v.y - d.m_stroke - R, d.m_v.x + d.m_width + R, table->m_bottom, BLOCKER, [](float, float) { return true; });
+      grid.Fill(d.m_v.x - d.m_width, d.m_v.y - d.m_stroke - R, d.m_v.x + d.m_width, table->m_bottom, BLOCKER, [](float, float) { return true; });
    }
 
-   RasterizeColliders(grid, colliders, R);
+   // The parts of the table with a ball one cell smaller: outlanes are often barely wider than the ball, and the cells along a channel of the exact
+   // ball size would close it here and there (the flippers keep the full radius: the gaps around them stay closed)
+   const float Rg = R - CELL;
+   RasterizeColliders(grid, colliders, Rg);
 
    // The drain: what is reached below the higher pivot from under the middle of the line between the tips
    const int cutRow = clamp(grid.J(cutY), 1, grid.h - 1);
@@ -601,6 +607,11 @@ std::vector<OutlaneDeflectors::Wedge> OutlaneDeflectors::Detect(PinTable* table,
          for (int k = next->s; k <= next->e && mergeX < 0; k++)
             if (grid.Free(k, j + 1) && !grid.Drain(k, j + 1))
                mergeX = k;
+         // Or opens on its inner side onto the playfield above the inlane (the inlane ends lower, below the area the other outlane marked):
+         // the run there reaches at least half a ball beyond the lane toward the flippers
+         const int open = static_cast<int>(ceilf(R / CELL));
+         if (mergeX < 0 && (left ? next->e > cur.e + open : next->s < cur.s - open))
+            mergeX = left ? cur.e + open : cur.s - open;
          if (mergeX >= 0)
          {
             mergeRow = j;
@@ -646,7 +657,7 @@ std::vector<OutlaneDeflectors::Wedge> OutlaneDeflectors::Detect(PinTable* table,
       while (topRow - 1 >= 0 && !grid.Free(apexI, topRow - 1))
          topRow--;
       const float apexX = grid.X(apexI);
-      const float sepTopY = grid.y0 + static_cast<float>(topRow) * CELL + R; // Real top of the separator (its cells are grown by the ball radius)
+      const float sepTopY = grid.y0 + static_cast<float>(topRow) * CELL + Rg; // Real top of the separator (its cells are grown by the ball radius)
 
       Wedge w;
       w.left = left;
@@ -655,7 +666,7 @@ std::vector<OutlaneDeflectors::Wedge> OutlaneDeflectors::Detect(PinTable* table,
       w.depth = WEDGE_DEPTH;
       const float tanSlope = tanf(ANGTORAD(SLOPE_DEG));
       // The outer wall, at the height of the high end (looked for again as the high end moves up)
-      float wallX = left ? grid.X(cur.s) - 0.5f * CELL - R : grid.X(cur.e) + 0.5f * CELL + R;
+      float wallX = left ? grid.X(cur.s) - 0.5f * CELL - Rg : grid.X(cur.e) + 0.5f * CELL + Rg;
       bool found = true;
       for (int iter = 0; iter < 4; iter++)
       {
@@ -671,7 +682,7 @@ std::vector<OutlaneDeflectors::Wedge> OutlaneDeflectors::Detect(PinTable* table,
          const int step = left ? -1 : 1;
          while (grid.In(k, rowA) && grid.Free(k, rowA))
             k += step;
-         const float wallAtA = left ? grid.X(k) + 0.5f * CELL - R : grid.X(k) - 0.5f * CELL + R;
+         const float wallAtA = left ? grid.X(k) + 0.5f * CELL - Rg : grid.X(k) - 0.5f * CELL + Rg;
          if (left ? wallAtA >= wallX - 0.5f : wallAtA <= wallX + 0.5f)
             break;
          wallX = wallAtA;
