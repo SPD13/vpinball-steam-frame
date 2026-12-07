@@ -117,8 +117,7 @@ Shipped recipes: none yet.
   - one side only: Andromeda (left: the left side seems to have no separate outlane), Goldeneye (right), Harry Potter (right), Mass Effect
     (right: a plunger inside the outlane is taken for the shooter lane), Masters of the Universe (left), Star Wars Empire Strikes Back
     (right), Evel Knievel (right);
-  - none: Evel Knievel's family of tables whose outlanes drain by a path of their own instead of the drain between the flippers
-    (Rocky, Super Mario Bros. Mushroom World, World Poker Tour, World JOKER Tour, Sonic The Hedgehog), lanes that never join an inlane
+  - none: tables whose outlanes drain by a path of their own instead of the drain between the flippers (Rocky, Super Mario Bros. Mushroom World, World Poker Tour, World JOKER Tour, Sonic The Hedgehog), lanes that never join an inlane
     (Robot Invasion, TOTAN, Stranger Things, whose `DebugWall` parts close both outlanes), and Tron Legacy VPW (no pair of bottom
     flippers found).
 - **Cheats** (2026-12-06): off, the table's choice on and X pressed: no wedge, X ignored; turned on during the game, the wedges
