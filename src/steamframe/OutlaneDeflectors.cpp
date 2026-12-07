@@ -29,6 +29,7 @@ namespace
 {
 
 constexpr float CELL = 2.f; // Grid step, in VPU
+constexpr float MIN_OPEN_HEIGHT = 150.f; // An outlane opening on its inner side is only taken this far above the flippers
 constexpr float SLOPE_DEG = 35.f; // Slope of the top edge of the wedges
 constexpr float WEDGE_DEPTH = 12.f;
 constexpr float WEDGE_HEIGHT = 40.f;
@@ -608,9 +609,10 @@ std::vector<OutlaneDeflectors::Wedge> OutlaneDeflectors::Detect(PinTable* table,
             if (grid.Free(k, j + 1) && !grid.Drain(k, j + 1))
                mergeX = k;
          // Or opens on its inner side onto the playfield above the inlane (the inlane ends lower, below the area the other outlane marked):
-         // the run there reaches at least half a ball beyond the lane toward the flippers
+         // the run there reaches at least half a ball beyond the lane toward the flippers. Not near the flippers, where a lane coming from the
+         // drain may widen into a wide outlane (a wedge there would be at its bottom)
          const int open = static_cast<int>(ceilf(R / CELL));
-         if (mergeX < 0 && (left ? next->e > cur.e + open : next->s < cur.s - open))
+         if (mergeX < 0 && grid.Y(cutRow) - grid.Y(j) >= MIN_OPEN_HEIGHT && (left ? next->e > cur.e + open : next->s < cur.s - open))
             mergeX = left ? cur.e + open : cur.s - open;
          if (mergeX >= 0)
          {
