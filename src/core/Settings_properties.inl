@@ -214,6 +214,8 @@ PropEnum(Player, ReflectionSize, "Reflection size"s, "Size of the reflections, t
 PropBool(Player, SimplifiedReflections, "Simplified reflections"s, "The parts drawn in the reflections at their most simplified mesh (with Simplified meshes on). The reflection is small and blurred, so it changes little on screen, and leaning in over the playfield costs less (0.95 ms per frame on Medieval Madness over the middle of the playfield). Off draws them at the level picked from their distance, often the full mesh up close"s, true);
 // Red wedges capping the outlanes, see src/steamframe/OutlaneDeflectors.h; off by default, saved for each table (menu and button)
 PropBool(Player, OutlaneDeflectors, "Outlane deflectors"s, "Red slanted pieces at the top of the outer drain lanes (outlanes): the ball bounces back into the inlane instead of draining. Games played with them are marked as assisted in the scores"s, false);
+// Cheats, for all tables, off by default (menu of the table): only when on does the Toggle Outlane Deflectors action do anything, and can the wedges appear
+PropBool(Player, Cheats, "Cheats"s, "Allow the aids that change how the game plays, such as the drain bumpers (outlane deflectors) switched with their button. Off, the button does nothing and the drain bumpers never appear. Games played with an aid are marked as assisted in the scores"s, false);
 #endif
 PropBool(Player, UseNVidiaAPI, "Alternative Depth Buffer"s, "Use NVidia API to manage Depth Buffer on DirectX 9 only. May solve some rendering issues"s, false);
 PropBool(Player, SoftwareVertexProcessing, "Software Vertex Processing"s, "Activate this on DirectX 9 only, if you have issues using an old Intel graphics chip"s, false);

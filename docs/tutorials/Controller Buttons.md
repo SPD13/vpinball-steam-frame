@@ -32,7 +32,7 @@ Jurassic Park (Sega 1997)*.
 | A | Right | Start a game | Settings pages: save the changes |
 | B | Right | Insert a coin | Settings pages: undo the changes |
 | Y | Right | Passthrough on / off: your own room around the cabinet | Also in the lobby |
-| X | Right | Outlane deflectors on / off for the table being played (red wedges that keep the ball out of the outlanes) | |
+| X | Right | Outlane deflectors on / off for the table being played (red wedges that keep the ball out of the outlanes), once Cheats is on in the menu of the table | |
 | Steam button | Left / right | Kept by SteamOS, not used by the game | |
 
 ### Triggers: the flippers
@@ -100,7 +100,8 @@ The menu button, the small button below Y on the right controller, quits the tab
 The Steam buttons are kept by SteamOS: the game does not use them. Y switches the passthrough on and off: the headset shows your own room around
 the cabinet instead of the virtual room of the table and of the lobby (also in VR & Room > Passthrough). X switches the outlane deflectors
 of the table being played on and off: small red wedges at the top of the outer drain lanes, which send the ball back into the inlane (also
-in the menu of the table; games played with them are marked as assisted in the scores). If you had already given Y or X another action,
+in the menu of the table; games played with them are marked as assisted in the scores). X does nothing until Cheats is turned on in the
+menu of the table (off by default). If you had already given Y or X another action,
 the button keeps it and the passthrough or the deflectors have no button: give them one in Controls ("Toggle Passthrough", "Toggle Outlane
 Deflectors").
 

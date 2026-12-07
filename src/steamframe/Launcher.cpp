@@ -10,6 +10,7 @@
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/DefaultCabinet.h"
 #include "steamframe/OutlaneDeflectors.h"
+#include "input/InputAction.h"
 #include "steamframe/Passthrough.h"
 #include "steamframe/PerfPanel.h"
 #include "steamframe/PupPacks.h"
@@ -874,6 +875,21 @@ void Launcher::AddHomePageLauncherItems(VPX::InGameUI::InGameUIPage& page)
    page.AddItem(std::make_unique<InGameUIItem>("Tables"s, "Play another table"s, "tables/picker"s));
 }
 
+// The button of the Toggle Outlane Deflectors action as it is mapped now: "Right X button" (the device name of the VR controllers left
+// out), "'X'" for a key, or a hint when nothing is mapped
+static string GetOutlaneDeflectorsKeyLabel(Player* player)
+{
+   const auto& actions = player->m_pininput.GetInputActions();
+   const unsigned int id = player->m_pininput.GetOutlaneDeflectorsActionId();
+   if (id >= actions.size() || !actions[id]->IsMapped())
+      return "the Toggle Outlane Deflectors button (not mapped: set one in Controls)"s;
+   string label = actions[id]->GetMappingLabel();
+   const string vrDevice = "VR Controller - "s;
+   for (size_t pos = label.find(vrDevice); pos != string::npos; pos = label.find(vrDevice, pos))
+      label.erase(pos, vrDevice.size());
+   return label;
+}
+
 void Launcher::AddHomePageTableItems(VPX::InGameUI::InGameUIPage& page)
 {
    using namespace VPX::InGameUI;
@@ -905,25 +921,44 @@ void Launcher::AddHomePageTableItems(VPX::InGameUI::InGameUIPage& page)
    // Placement of the displays of PinUP Player on the cabinet
    CabinetDisplays::AddMenuItem(page);
 
-   // Outlane deflectors of this table, switched at once and saved for the table (src/steamframe/OutlaneDeflectors.h)
+   // Cheats, for all tables (off by default), and the outlane deflectors of this table, which only they allow: switched at once, the
+   // deflectors saved for the table (src/steamframe/OutlaneDeflectors.h)
    if (page.m_player->m_outlaneDeflectors)
    {
       Player* const player = page.m_player;
-      if (player->m_outlaneDeflectors->Count() > 0)
-         page.AddItem(std::make_unique<InGameUIItem>( //
-            Settings::m_propPlayer_OutlaneDeflectors, //
-            [player]() { return player->m_outlaneDeflectors && player->m_outlaneDeflectors->IsWanted(); }, //
-            [player](bool v)
-            {
-               if (player->m_outlaneDeflectors)
-                  player->m_outlaneDeflectors->SetWanted(v);
-            }));
-      page.AddItem(std::make_unique<InGameUIItem>("Outlane deflectors status"s, "Outlanes of this table that get a deflector; games played with them are marked as assisted"s,
+      page.AddItem(std::make_unique<InGameUIItem>( //
+         Settings::m_propPlayer_Cheats, //
+         []() { return OutlaneDeflectors::AreCheatsOn(); }, //
+         [&page](bool v)
+         {
+            OutlaneDeflectors::SetCheatsOn(v);
+            page.RequestRebuild();
+         }));
+      // What the button does, named as it is mapped now (the Controls page may change it)
+      page.AddItem(std::make_unique<InGameUIItem>("Drain bumpers button"s, "The button is the Toggle Outlane Deflectors action of the Controls page"s,
          [player](int, const InGameUIItem*)
          {
             ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(("Outlane deflectors: "s + (player->m_outlaneDeflectors ? player->m_outlaneDeflectors->GetStatus() : ""s)).c_str());
+            ImGui::TextUnformatted(("Pressing "s + GetOutlaneDeflectorsKeyLabel(player) + " makes drain bumpers appear to avoid draining on the sides"s).c_str());
          }));
+      if (OutlaneDeflectors::AreCheatsOn())
+      {
+         if (player->m_outlaneDeflectors->Count() > 0)
+            page.AddItem(std::make_unique<InGameUIItem>( //
+               Settings::m_propPlayer_OutlaneDeflectors, //
+               [player]() { return player->m_outlaneDeflectors && player->m_outlaneDeflectors->IsWanted(); }, //
+               [player](bool v)
+               {
+                  if (player->m_outlaneDeflectors)
+                     player->m_outlaneDeflectors->SetWanted(v);
+               }));
+         page.AddItem(std::make_unique<InGameUIItem>("Outlane deflectors status"s, "Outlanes of this table that get a deflector; games played with them are marked as assisted"s,
+            [player](int, const InGameUIItem*)
+            {
+               ImGui::AlignTextToFramePadding();
+               ImGui::TextUnformatted(("Outlane deflectors: "s + (player->m_outlaneDeflectors ? player->m_outlaneDeflectors->GetStatus() : ""s)).c_str());
+            }));
+      }
    }
 }
 

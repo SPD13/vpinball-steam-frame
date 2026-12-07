@@ -1271,6 +1271,7 @@ void InputManager::CreateInputActions()
          }))->GetActionId();
    // Steam Frame Edition: outlane deflectors on and off for the played table (src/steamframe/OutlaneDeflectors.h). X of the Steam Frame's right
    // controller by default, which is free (see XRInputHandler::Bind, and CheckPassthroughDefaultMapping); no key by default
+   // Does nothing while the cheats are off (Player.Cheats, a switch of the menu, off by default: OutlaneDeflectors::Toggle)
    m_outlaneDeflectorsActionId = AddAction(
       std::make_unique<InputAction>(this, "OutlaneDeflectors"s, "Toggle Outlane Deflectors"s,
    #ifdef ENABLE_XR
