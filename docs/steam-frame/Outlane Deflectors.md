@@ -13,6 +13,10 @@
 - **Optional, live, per table.** Off by default. Switched in the menu of the table (This table › *Outlane deflectors*, with a status
   line) or with the *Toggle Outlane Deflectors* action (X of the right controller by default), and saved for the table. Off, the wedges
   are hidden and not collidable: the table plays as without the feature. On, a wedge only appears once no ball is in its way.
+- **A cheat.** All of this only while *Cheats* is on (This table › *Cheats*, `Player.Cheats`, for all tables, off by default). Off, the
+  action does nothing, the wedges never appear whatever the table's choice, and the switch of the deflectors is not in the menu. Under
+  *Cheats*, a line names the button as it is mapped now: "Pressing Right X button makes drain bumpers appear to avoid draining on the
+  sides" (`'X'` for a key; a hint to map one in Controls when none is).
 - **Scores.** A game during which they were on is recorded as *assisted* (`"assisted": true` in `scores.json`): an *Assisted* badge on
   the web Scores page, an asterisk after the score in the lobby, "(assisted)" in the notification of the saved score. Assisted scores stay
   in the leaderboard of the table.
@@ -27,10 +31,11 @@
   `ShutdownTableSession` with the default cabinet. Only in Play mode, not in the lobby or the editor.
 - `src/core/player.h/.cpp`: the member, and `Update()` each frame (logic thread), next to the default cabinet's.
 - `src/core/Settings_properties.inl`: `Player.OutlaneDeflectors` (bool, off); the menu and the action save it as the table's override.
+  `Player.Cheats` (bool, off), saved in the application settings by the menu (`OutlaneDeflectors::SetCheatsOn`).
 - `src/input/InputManager.h/.cpp`: the action `OutlaneDeflectors` ("Toggle Outlane Deflectors"), `OpenXR;32` (X of the right controller)
   by default, left unmapped when X is already given to another action (as the passthrough's Y, `CheckXRDefaultMapping`).
-- `src/steamframe/Launcher.cpp` (`AddHomePageTableItems`): the switch and the status line in the table's menu (classic home page and the
-  new menu's *This table*).
+- `src/steamframe/Launcher.cpp` (`AddHomePageTableItems`): *Cheats*, the line naming the button, and with the cheats on the switch and
+  the status line, in the table's menu (classic home page and the new menu's *This table*).
 - `src/steamframe/ScoreStore.h/.cpp`, `ScoreTracker.h/.cpp`, `ScoresPage.cpp`, `WebServerLibrary.cpp`, `src/assets/web/scores.js`,
   `styles.css`: the `assisted` flag.
 - `src/assets/fixes/outlane-deflectors.json`: the shipped recipes; `src/steamframe/Backup.cpp` backs up the local one.
@@ -98,5 +103,8 @@ Shipped recipes: none yet.
   and the choice was saved in the table's ini. Screenshot: the red wedge at the top of each outlane.
 - **Library sweep** (the Mac copy of the Frame library, debug images): 2001, Ghostbusters, Street Fighter 2, The Lost World found; Diablo 2
   and James Bond 007 not found yet (lanes closed at the top, a leak past the flippers): being tuned, recipes as the fallback.
+- **Cheats** (2026-12-06): off, the table's choice on and X pressed: no wedge, X ignored; turned on during the game, the wedges
+  appeared, X switched them off, and the menu showed the deflectors switch and "Pressing 'X' makes drain bumpers appear..." (X mapped to
+  the X key on the Mac); `Cheats = 1` saved in VPinballX.ini.
 - **Quit with wedges**: the first builds aborted when a table with wedges quit (the script engine released a reference the wedges never
   gave it, see `OutlaneDeflectors::AddPart`); fixed, the same tables quit cleanly.
