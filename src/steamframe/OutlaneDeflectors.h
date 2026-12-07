@@ -19,7 +19,8 @@ class HitObject;
 //
 // An optional aid, saved for each table: a small red wedge caps the top of each outer drain lane (outlane), sloped toward the inlane, so
 // that a ball heading into the outlane rolls or bounces into the inlane instead of draining. Switched live from the menu of the table
-// or with its input action (X of the right controller by default).
+// or with its input action (X of the right controller by default), only while the cheats are on (Player.Cheats, a switch of the menu,
+// off by default, for all tables): with the cheats off, the action does nothing and the wedges never appear.
 //
 // The outlanes are found from the collision geometry once the script has initialized the table (its options may switch the outlane
 // posts): a grid of where a ball center can be at playfield level, the two bottom flippers and the shooter lane closed, then the lanes
@@ -54,6 +55,10 @@ public:
    bool IsActive() const { return m_active; }
    size_t Count() const { return m_wedges.size(); }
    std::string GetStatus() const;
+
+   // Cheats, for all tables, off by default (menu): only when on does the input action switch the wedges, and can they appear
+   static bool AreCheatsOn();
+   static void SetCheatsOn(bool on);
 
    // Whether they were active at some time since the given time (games played with them are marked as assisted in the scores)
    bool WasActiveSince(std::chrono::steady_clock::time_point time) const;

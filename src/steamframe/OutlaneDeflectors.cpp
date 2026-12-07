@@ -715,10 +715,25 @@ std::vector<OutlaneDeflectors::Wedge> OutlaneDeflectors::Detect(PinTable* table,
    return wedges;
 }
 
+// Player.Cheats of the application settings, read at each table start and written by the menu; read each frame on the logic thread
+static std::atomic<bool> s_cheatsOn { false };
+
+bool OutlaneDeflectors::AreCheatsOn() { return s_cheatsOn; }
+
+void OutlaneDeflectors::SetCheatsOn(bool on)
+{
+   s_cheatsOn = on;
+   Settings& settings = g_settingsService.GetAppSettings();
+   settings.SetPlayer_Cheats(on, false);
+   settings.Save();
+   PLOGI << "[OutlaneDeflectors] Cheats " << (on ? "on" : "off");
+}
+
 std::unique_ptr<OutlaneDeflectors> OutlaneDeflectors::Create(Player* player, PhysicsEngine* physics)
 {
    if (player == nullptr || physics == nullptr || player->IsEditorMode())
       return nullptr;
+   s_cheatsOn = g_settingsService.GetAppSettings().GetPlayer_Cheats();
    PinTable* const table = player->m_ptable;
    std::unique_ptr<OutlaneDeflectors> deflectors(new OutlaneDeflectors(player));
    const auto start = std::chrono::steady_clock::now();
@@ -777,7 +792,7 @@ std::unique_ptr<OutlaneDeflectors> OutlaneDeflectors::Create(Player* player, Phy
    }
 
    deflectors->m_wanted = table->GetSettings().GetPlayer_OutlaneDeflectors();
-   if (deflectors->m_wanted)
+   if (deflectors->m_wanted && s_cheatsOn)
       deflectors->Apply(true); // No ball yet
    return deflectors;
 }
@@ -943,7 +958,7 @@ void OutlaneDeflectors::Update()
       return;
    if (m_active)
       m_lastActive = std::chrono::steady_clock::now();
-   const bool wanted = m_wanted;
+   const bool wanted = m_wanted && s_cheatsOn; // Cheats off: never there, whatever the choice of the table
    if (wanted == m_active)
    {
       m_waitingNotified = false;
@@ -969,6 +984,8 @@ void OutlaneDeflectors::SetWanted(bool wanted)
 
 void OutlaneDeflectors::Toggle()
 {
+   if (!s_cheatsOn)
+      return; // Only with the cheats on (menu)
    if (m_parts.empty())
    {
       if (m_player->m_liveUI)
