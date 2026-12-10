@@ -50,7 +50,7 @@ In the standalone builds (the Steam Frame app, and the standalone desktop builds
 - **VR**: the menu on a panel standing in the room, in the table's direction, at an adjustable distance and size, used with the controllers' pointer; notifications above the menu, or on the table glass while you play. The menu can also be sized with your hands: spread the controllers to frame it (see [Menu size and distance](#menu-size-and-distance)).
 - **Passthrough, exclusive to this fork**: play in your own room. The headset shows your real room around the cabinet instead of the virtual room of the table and of the lobby: the walls, floors and scenery of every table are left out, its cabinet and backglass stay. **Y** switches it on and off at any time, in a table or in the lobby, and the game starts again as you left it; also in **VR & Room > Passthrough**. The loading message between two tables floats in your room too. Tables without a cabinet model get the default cabinet, without its room ([see below](#passthrough)).
 - **Cabinet positioning mode, exclusive to this fork**: stand the cabinet against a real piece of furniture. The headset shows your room, a bar joins the two controllers with the lockbar drawn on it, and the lockbar follows them as you hold them on a real edge, a desk or a shelf; a press fixes the cabinet there, for every table. The cabinet keeps its size, and it can't be fixed outside the play area set in SteamVR: the lockbar turns orange near its edge and red outside ([see below](#cabinet-position)).
-- **Outlane deflectors, exclusive to this fork**: an optional aid for any table. Small red wedges cap the top of the outer drain lanes (outlanes), so that a ball heading into one bounces back into the inlane and reaches the flipper instead of draining. They are a cheat: turn on **Cheats** in the menu of the table first (off by default), then **X** switches them on and off during a game; the choice is kept for each table. Games played with them are marked *Assisted* in the scores ([see below](#outlane-deflectors)).
+- **Outlane deflectors, exclusive to this fork**: an optional aid for any table. Small red wedges cap the top of the outer drain lanes (outlanes), so that a ball heading into one bounces back into the inlane and reaches the flipper instead of draining. They are a cheat: turn on [**Cheats**](#cheats) in the menu of the table first (off by default), then **X** switches them on and off during a game; the choice is kept for each table. Games played with them are marked *Assisted* in the scores ([see below](#outlane-deflectors)).
 - **No "controller detected" prompt for the VR controllers**: Steam Input also presents the Frame controllers as an Xbox gamepad; in VR, VPX no longer asks to set up a layout for it, since the controllers already work through OpenXR.
 - **PinOne pinball controller**: by USB, or over Bluetooth in its Xbox mode, read directly with Steam Input on; **Set PinOne Mini mapping and DOF Config** in its page under **Controls** maps its flippers, magna-saves, buttons, plunger and nudge in one step. No pop-up offers a layout when a controller connects, so a mapping made by hand stays as it is ([PinOne pinball controller](#pinone-pinball-controller)).
 - **Vibrations on the controller that started the game**: when several controllers are connected (the VR controllers and a pinball controller), only the one you pressed Start on vibrates (**Controls** > *Send vibrations to the controller used to start the game*, on by default).
@@ -614,8 +614,27 @@ The Steam Frame controllers work out of the box. Each button has a default role,
 | A | Right | Start a game | Settings pages: save the changes |
 | B | Right | Insert a coin | Settings pages: undo the changes |
 | Y | Right | Passthrough on / off: your own room around the cabinet (see [Passthrough](#passthrough)) | Also in the lobby |
-| X | Right | Outlane deflectors on / off for the table being played, once **Cheats** is on in the menu (see [Outlane deflectors](#outlane-deflectors)) | |
+| X | Right | Drain bumpers (outlane deflectors) on / off for the table being played, only once [**Cheats**](#cheats) is on in the menu; does nothing otherwise (see [Outlane deflectors](#outlane-deflectors)) | |
 | Steam button | Left / right | Kept by SteamOS, not used by the game | |
+
+## Cheats
+
+**Cheats** is a switch in the menu of the table being played (**This table**, or the first page of the classic menu), **off by default**. It allows the aids that change how a game plays, which are otherwise out of reach: today the drain bumpers, the [outlane deflectors](#outlane-deflectors) below.
+
+- **Off** (the default): the game plays as the table was made. The drain-bumper button does nothing, and the bumpers never appear, even on a table where they were switched on before.
+- **On**: the drain-bumper button works during a game, and the switch of the outlane deflectors and their status line appear in the menu, under **Cheats**. Turning **Cheats** off again during a game takes the bumpers away at once.
+- The choice holds for **every table** and is kept from one start of the game to the next.
+- Games played with an aid on are recorded as *Assisted* in the scores (see [Scores](#scores)).
+
+Under **Cheats**, a line tells which button does what, named after the button it is mapped to at that moment: *Pressing Right X button makes drain bumpers appear to avoid draining on the sides*. When the button is mapped to something else, the line follows (*Pressing 'X' makes...* for the X key of a keyboard); when no button is mapped, it says so and points to the controls.
+
+### The button
+
+| Action | Default | Effect | Change it |
+| --- | --- | --- | --- |
+| **Toggle Outlane Deflectors** | **X** of the right controller on the Steam Frame; no key on a keyboard | With **Cheats** on, during a game: the drain bumpers appear, or go away, on the table being played (the choice is kept for that table), with a notice; with **Cheats** off: nothing | Menu › **Controls** (the gamepad icon), or **Input Settings** in the classic menu: pick *Toggle Outlane Deflectors* and press the new button |
+
+If X was already given to another action before this version (the controller guide suggests it for the lockbar), X keeps that action and *Toggle Outlane Deflectors* starts without a button: give it one in **Controls**. X can likewise be given to another action, and the drain bumpers to any other button or key.
 
 ## Outlane deflectors
 
@@ -623,7 +642,7 @@ Draining down an outlane, the lane on the far left or right of the flippers, end
 
 The wedges are red, so that nobody takes them for a part of the table. They are off by default. Switched off, they are hidden and the ball goes through them: the table plays exactly as it was made.
 
-They are a cheat, and only work once **Cheats** is turned on in the menu of the table (off by default, then on for every table). With **Cheats** off, X does nothing and the wedges never appear, whatever was chosen for the table. The line under **Cheats** names the button that makes them appear, as it is mapped now: *Pressing Right X button makes drain bumpers appear to avoid draining on the sides*.
+They are a cheat, and only work once [**Cheats**](#cheats) is turned on in the menu (off by default, then on for every table). With **Cheats** off, X does nothing and the wedges never appear, whatever was chosen for the table. The menu calls them *drain bumpers*.
 
 ### Switching them on and off
 
@@ -631,7 +650,7 @@ They are a cheat, and only work once **Cheats** is turned on in the menu of the 
 - **In the menu**: while playing the table, open the menu and turn on **Cheats**: **Outlane deflectors** appears under it and switches them, and the line under it tells what the game found: *2 outlanes found*, *placed by recipe ...*, or *no outlane found on this table* with the reason.
 - The choice is kept **for each table**: a table you turned them on for starts with them on next time, the others stay off.
 - When a ball is on the spot of a wedge as you switch them on, the notice says *waiting for the ball to leave*, and the wedges appear as soon as it has left: a ball is never trapped in one.
-- If you had already given **X** another action, X keeps it and the deflectors have no button: give them one in **Controls**, "Toggle Outlane Deflectors". X can also be given to another action there.
+- The button and how to give them another one: see [The button](#the-button).
 
 ### Scores
 
