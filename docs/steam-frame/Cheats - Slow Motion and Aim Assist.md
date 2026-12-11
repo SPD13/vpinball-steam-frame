@@ -303,3 +303,29 @@ Work on a branch `cheats-slowmo` in its own worktree, as for the drain bumpers; 
 - A visual cue while slowed (a slight vignette or desaturation) on top of the sound: not planned unless the sound alone is not enough.
 - Upper flippers in the zone and the aim assist (tables such as Twilight Zone, Attack from Mars): the same code with more flippers.
 - A "duck to -18 dB" setting instead of the mute, if the mute dips feel too frequent.
+
+## 7. Rewind (added 2026-12-10)
+
+Asked after the first headset test: a button that runs time backward to recover a missed shot, up to 10 seconds, and, with slow motion
+on, a slowdown as a ball heads for the drain, to leave time to choose to rewind.
+
+- **What goes back.** Only the balls (position, speed, spin, orientation) and the flippers (angle, speed). The ROM has no save state and
+  the script's state cannot be restored, so points, lights, modes, dropped targets and toys stay as they are.
+- **Recording.** `Rewind::Update`, on the logic thread before slow motion and `UpdatePhysics`, records a snapshot every 4 ms of game
+  time on a timeline that leaves out the time spent rewinding; 10 s are kept. Balls held in a kicker are not recorded. The history is
+  cleared whenever a ball is caught or released by a kicker (a lock, a scoop, the drain, the trough), or created or destroyed: the balls
+  cannot go back past a moment the table has counted.
+- **Holding the button.** The game clock is frozen (the real time skipped with `SkipTime`, so the physics, the script's timers and
+  PinMAME stop), and the balls and flippers are shown at the recorded moments, blended between snapshots, going back at the game's pace,
+  then up to 3x after 2 s of holding. Their speed is shown as zero (rolling sounds of the script stay quiet). The flippers' Animate event
+  is fired, since tables that draw their own flippers (VPW) do it from there and the game time does not move. The table's sounds are
+  muted (by slow motion when the table has it, otherwise by the rewind) and `rewind-loop.wav` plays, its pitch rising with the speed.
+- **Letting go.** The balls and flippers take the recorded snapshot at or just before the moment shown, speed included; the later
+  history is dropped and the game clock starts again (`rewind-end.wav`). A ball change while frozen (by a script timer) stops the rewind
+  and puts the balls back as they were.
+- **Drain watch.** With the rewind and slow motion on, a ball below the flipper pivots going down (faster than 0.3 VPU/VPT), outside the
+  shooter lanes (plunger x range grown by the ball), keeps the game slowed, until the drain catches it or it stops.
+- **Limits.** A table whose drain is a plain switch (no kicker catching the ball) lets a drained ball be rewound after the ROM has
+  counted it: the ROM then has a ball in play it believes drained. Toys moved by the ball meanwhile (a spinning disc, a magnet's hold)
+  are not rewound. Checked on the Mac with Medieval Madness: the ball went back along its path with the game time frozen, and resumed
+  with its recorded speed; the drain watch held the slowdown down the middle until the ball stopped.

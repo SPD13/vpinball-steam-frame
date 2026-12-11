@@ -1092,7 +1092,7 @@ Files: `src/steamframe/OutlaneDeflectors.h/.cpp` (new), `src/assets/fixes/outlan
 `src/steamframe/ScoreStore.h/.cpp`, `src/steamframe/ScoreTracker.h/.cpp`, `src/steamframe/ScoresPage.cpp`, `src/steamframe/WebServerLibrary.cpp`,
 `src/steamframe/Backup.cpp`, `src/assets/web/scores.js`, `src/assets/web/styles.css`, `steamframe/steamframe.cmake`.
 
-## 44. Slow motion near the flippers and aim assist (branch `cheats-slowmo`, 2026-12-10)
+## 44. Slow motion near the flippers, aim assist and rewind (branch `cheats-slowmo`, 2026-12-10)
 
 - **What.** Two more cheats, for all tables, off by default, only while *Cheats* is on (`Player.SlowMotion`, `Player.SlowMotionSpeed`,
   `Player.AimAssist`, `Player.AimAssistDelay`, application-wide): the game slows down (half speed by default) while a ball comes down to the bottom flippers, with
@@ -1114,6 +1114,16 @@ Files: `src/steamframe/SlowMotion.h/.cpp`, `AimAssist.h/.cpp`, `BottomFlippers.h
 `steamframe/tools/slowmo-sounds.py` (new), `src/core/GameSession.cpp`, `src/core/player.h/.cpp`, `src/core/Settings_properties.inl`,
 `src/input/InputManager.h/.cpp`, `src/parts/flipper.h`, `src/parts/primitive.h`, `src/physics/hitflipper.h/.cpp`, `src/steamframe/Launcher.cpp`,
 `src/steamframe/OutlaneDeflectors.cpp`, `src/steamframe/ScoreTracker.h/.cpp`, `steamframe/steamframe.cmake`.
+
+- **Rewind.** A third cheat (`Player.Rewind`, off by default, only with *Cheats* on), held with the *Rewind (hold)* action (left of the left
+  d-pad by default): the balls go back along their path, up to 10 s, and the game goes on from where the button is let go. The balls'
+  state (position, speed, spin, orientation) and the flippers' are recorded every 4 ms of game time; while held, the game clock is frozen
+  (the whole real time skipped with `SkipTime`) and the recorded states are shown backward, 1x then up to 3x; on release the balls and
+  flippers take the recorded state of that moment and the later history is dropped. The table keeps its points, lights and modes. The
+  history starts again whenever a ball is caught or released by a kicker, or created or destroyed (a locked or drained ball cannot come
+  back). With slow motion on, the game also slows down while a ball below the flipper pivots heads down toward the drain (shooter lanes
+  left out). Sounds: `rewind-loop.wav` and `rewind-end.wav`, from the same tool. Files: `src/steamframe/Rewind.h/.cpp` (new), the same
+  hooks as above.
 
 ## Effects on existing builds
 

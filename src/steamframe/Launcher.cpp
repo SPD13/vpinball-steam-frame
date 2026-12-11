@@ -12,6 +12,7 @@
 #include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/SlowMotion.h"
 #include "steamframe/AimAssist.h"
+#include "steamframe/Rewind.h"
 #include "input/InputAction.h"
 #include "steamframe/Passthrough.h"
 #include "steamframe/PerfPanel.h"
@@ -1004,6 +1005,21 @@ void Launcher::AddHomePageTableItems(VPX::InGameUI::InGameUIPage& page)
                   ImGui::AlignTextToFramePadding();
                   ImGui::TextUnformatted("No pair of bottom flippers found on this table: slow motion and aim assist are not available");
                }));
+         // Rewind, for all tables (src/steamframe/Rewind.h)
+         if (player->m_rewind)
+         {
+            page.AddItem(std::make_unique<InGameUIItem>( //
+               Settings::m_propPlayer_Rewind, //
+               []() { return Rewind::IsOn(); }, //
+               [](bool v) { Rewind::SetOn(v); }));
+            page.AddItem(std::make_unique<InGameUIItem>("Rewind button"s, "The button is the Rewind (hold) action of the Controls page"s,
+               [player](int, const InGameUIItem*)
+               {
+                  ImGui::AlignTextToFramePadding();
+                  ImGui::TextUnformatted(("Holding "s + GetActionKeyLabel(player, player->m_pininput.GetRewindActionId(), "Rewind (hold)"s)
+                     + " takes the balls back up to 10 seconds; let go to play on from there"s).c_str());
+               }));
+         }
       }
    }
 }
@@ -1102,10 +1118,10 @@ static void BuildLobby(PinTable* table, const Launcher::LobbyRoom* room, bool is
       {
          // Cabinet launcher: nothing of the room is seen. The window layout turns the view (and the UI with it) like the tables on a cabinet
          // screen lying flat, as the settings of the cabinet view do (their global overrides apply to the lobby too).
-         viewSetup.mMode = VLM_WINDOW;
+         viewSetup.mMode = ViewLayoutMode::Window;
          continue;
       }
-      viewSetup.mMode = VLM_CAMERA;
+      viewSetup.mMode = ViewLayoutMode::Camera;
       // In percent of the table length: look a few meters ahead instead of down at a playfield, to see the floor up to its far edge, or
       // the far wall of the lobby room at eye level, with a wider view
       viewSetup.mLookAt = isLobbyRoom ? 1000.f : 300.f;
