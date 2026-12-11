@@ -16,6 +16,7 @@
 #include "physics/PhysicsEngine.h"
 #include "renderer/Renderer.h"
 #include "steamframe/OutlaneDeflectors.h"
+#include "steamframe/SlowMotion.h"
 #include "ui/live/LiveUI.h"
 
 #include <nlohmann/json.hpp>
@@ -42,6 +43,7 @@ constexpr float MAX_MEASURED_ERROR_DEG = 20.f; // A larger error is something el
 constexpr uint32_t MAX_MEASURE_MS = 300; // Game time after a flip to see the ball leave the flipper
 
 std::atomic<bool> s_on { false };
+std::atomic<float> s_delayMs { 100.f };
 
 bool PassesThrough(const IEditable* editable)
 {
@@ -75,6 +77,16 @@ std::filesystem::path CalibrationPath() { return g_app->m_fileLocator.GetAppPath
 
 bool AimAssist::IsOn() { return s_on; }
 
+float AimAssist::GetDelay() { return s_delayMs; }
+
+void AimAssist::SetDelay(float ms)
+{
+   s_delayMs = clamp(ms, 0.f, 200.f);
+   Settings& settings = g_settingsService.GetAppSettings();
+   settings.SetPlayer_AimAssistDelay(s_delayMs, false);
+   settings.Save();
+}
+
 void AimAssist::SetOn(bool on)
 {
    s_on = on;
@@ -89,6 +101,7 @@ std::unique_ptr<AimAssist> AimAssist::Create(Player* player)
    if (player == nullptr || player->IsEditorMode() || player->m_isLobby || player->m_renderer == nullptr)
       return nullptr;
    s_on = g_settingsService.GetAppSettings().GetPlayer_AimAssist();
+   s_delayMs = g_settingsService.GetAppSettings().GetPlayer_AimAssistDelay();
    std::unique_ptr<AimAssist> aim(new AimAssist(player));
    PinTable* const table = player->m_ptable;
    aim->m_flippers = VPX::SteamFrame::FindBottomFlippers(table, aim->m_reason);
@@ -372,27 +385,80 @@ bool AimAssist::Predict(Side& side, const Ball* realBall, Prediction& out)
    const BallS& rb = realBall->m_hitBall.m_d;
    if (rb.m_lockedInKicker || rb.m_pos.z > 2.5f * rb.m_radius)
       return false;
+   out.ball = realBall;
 
-   // On the flipper or close to it: distance to its axis at rest, and where along it
+   // A flip now: what the calibration compares the real flips with
+   Vertex3Ds pos, vel;
+   int bin = 0;
+   if (DryFlip(side, realBall, 0, pos, vel, bin))
+   {
+      out.measurable = true;
+      out.measureBin = bin;
+      out.measureRawAngle = atan2f(vel.y, vel.x);
+   }
+
+   // The flip shown: after the reaction time, in game time (slow motion stretches the real time the player has)
+   const float speedOfGame = m_player->m_slowMotion ? m_player->m_slowMotion->GetSpeed() : 1.f;
+   const int leadSteps = static_cast<int>(lroundf(s_delayMs * speedOfGame * 1000.f / static_cast<float>(PHYSICS_STEPTIME)));
+   if (leadSteps > 0 && !DryFlip(side, realBall, leadSteps, pos, vel, bin))
+      return out.measurable;
+   if (leadSteps == 0 && !out.measurable)
+      return false;
+
+   // The direction, turned by the error measured on the real flips of this position along the flipper
+   out.bin = bin;
+   out.rawAngle = atan2f(vel.y, vel.x);
+   const Bin& b = side.bins[out.bin];
+   float coneDeg = DEFAULT_CONE_DEG;
+   if (b.n > 0)
+   {
+      const double mean = b.sum / b.n;
+      out.correction = ANGTORAD(static_cast<float>(mean * b.n / (b.n + 2.)));
+      if (b.n >= CALIBRATED_FLIPS)
+         coneDeg = clamp(static_cast<float>(sqrt(max(0., b.sumSq / b.n - mean * mean))) + 0.5f, 1.f, 6.f);
+   }
+   out.coneHalfAngle = ANGTORAD(coneDeg);
+   const float speed = sqrtf(sqrf(vel.x) + sqrf(vel.y));
+   const float angle = out.rawAngle + out.correction;
+   const Vertex3Ds velocity(speed * cosf(angle), speed * sinf(angle), 0.f);
+   if (!Trace(pos, velocity, rb.m_radius, out))
+      return out.measurable;
+   // The line starts at the ball, then where the flipper releases it
+   out.path.insert(out.path.begin(), Vertex3Ds(rb.m_pos.x, rb.m_pos.y, rb.m_pos.z + LINE_LIFT));
+   out.valid = true;
+   return true;
+}
+
+bool AimAssist::DryFlip(const Side& side, const Ball* realBall, int leadSteps, Vertex3Ds& releasePos, Vertex3Ds& releaseVel, int& bin) const
+{
+   Flipper* const flipper = side.flipper;
+   HitFlipper* const hf = flipper->GetHitFlipper();
+   const BallS& rb = realBall->m_hitBall.m_d;
    const Vertex2D& c = flipper->m_d.m_Center;
    const VPX::SteamFrame::FlipperPoint tip = VPX::SteamFrame::GetFlipperTip(flipper, flipper->m_d.m_StartAngle);
    const float ax = tip.x - c.x, ay = tip.y - c.y;
-   const float dx = rb.m_pos.x - c.x, dy = rb.m_pos.y - c.y;
-   const float u = (dx * ax + dy * ay) / (ax * ax + ay * ay);
-   if (u < -0.05f || u > 1.05f)
+   // On the lowered flipper or close to it: where along it, or false
+   const auto onFlipper = [&](const Vertex3Ds& p, int& b)
+   {
+      const float dx = p.x - c.x, dy = p.y - c.y;
+      const float u = (dx * ax + dy * ay) / (ax * ax + ay * ay);
+      if (u < -0.05f || u > 1.05f)
+         return false;
+      const float uc = clamp(u, 0.f, 1.f);
+      const float rubber = flipper->m_d.m_BaseRadius + (flipper->m_d.m_EndRadius - flipper->m_d.m_BaseRadius) * uc;
+      if (sqrtf(sqrf(dx - uc * ax) + sqrf(dy - uc * ay)) > rubber + rb.m_radius + NEAR_FLIPPER)
+         return false;
+      b = clamp(static_cast<int>(uc * BINS), 0, BINS - 1);
+      return true;
+   };
+   if (!onFlipper(rb.m_pos, bin))
       return false;
-   const float uc = clamp(u, 0.f, 1.f);
-   const float rubber = flipper->m_d.m_BaseRadius + (flipper->m_d.m_EndRadius - flipper->m_d.m_BaseRadius) * uc;
-   if (sqrtf(sqrf(dx - uc * ax) + sqrf(dy - uc * ay)) > rubber + rb.m_radius + NEAR_FLIPPER)
-      return false;
-   out.bin = clamp(static_cast<int>(uc * BINS), 0, BINS - 1);
-   out.ball = realBall;
 
-   // Dry run of the flip, on copies (no event, no rumble: HitFlipper::m_dryRun)
+   // Dry run on copies (no event, no rumble: HitFlipper::m_dryRun): the ball rolls on the lowered flipper for leadSteps, then it is fired
    HitFlipper sim(*hf);
    sim.m_dryRun = true;
    sim.m_flipperMover.m_enableRotateEvent = 0;
-   sim.m_flipperMover.m_solState = true;
+   sim.m_flipperMover.m_solState = leadSteps <= 0;
    HitBall ball;
    ball.m_physics = realBall->m_hitBall.m_physics;
    ball.m_d.m_pos = rb.m_pos;
@@ -411,8 +477,16 @@ bool AimAssist::Predict(Side& side, const Ball* realBall, Prediction& out)
    };
    int hits = 0;
    bool left = false;
-   for (int step = 0; step < MAX_FLIP_STEPS && !left; step++)
+   for (int step = 0; step < leadSteps + MAX_FLIP_STEPS && !left; step++)
    {
+      if (step == leadSteps && leadSteps > 0)
+      {
+         // Fired: the ball must still be on the flipper (it may have rolled off its tip or away during the reaction time)
+         if (!onFlipper(ball.m_d.m_pos, bin))
+            return false;
+         sim.m_flipperMover.m_solState = true;
+         hits = 0;
+      }
       sim.m_flipperMover.UpdateVelocities();
       ball.m_d.m_vel.x += g.x * dt; // No floor in the dry run: the ball stays at its height
       ball.m_d.m_vel.y += g.y * dt;
@@ -431,32 +505,16 @@ bool AimAssist::Predict(Side& side, const Ball* realBall, Prediction& out)
          hits++;
       }
       advance(remaining);
-      const float ex = ball.m_d.m_pos.x - c.x, ey = ball.m_d.m_pos.y - c.y;
-      left = hits > 0 && ex * ex + ey * ey > reach * reach;
+      if (step >= leadSteps)
+      {
+         const float ex = ball.m_d.m_pos.x - c.x, ey = ball.m_d.m_pos.y - c.y;
+         left = hits > 0 && ex * ex + ey * ey > reach * reach;
+      }
    }
    if (!left || ball.m_d.m_vel.y > -1.f)
       return false; // Still on the flipper (a cradle), or not up the table
-
-   // The direction, turned by the error measured on the real flips of this position along the flipper
-   out.rawAngle = atan2f(ball.m_d.m_vel.y, ball.m_d.m_vel.x);
-   const Bin& bin = side.bins[out.bin];
-   float coneDeg = DEFAULT_CONE_DEG;
-   if (bin.n > 0)
-   {
-      const double mean = bin.sum / bin.n;
-      out.correction = ANGTORAD(static_cast<float>(mean * bin.n / (bin.n + 2.)));
-      if (bin.n >= CALIBRATED_FLIPS)
-         coneDeg = clamp(static_cast<float>(sqrt(max(0., bin.sumSq / bin.n - mean * mean))) + 0.5f, 1.f, 6.f);
-   }
-   out.coneHalfAngle = ANGTORAD(coneDeg);
-   const float speed = sqrtf(sqrf(ball.m_d.m_vel.x) + sqrf(ball.m_d.m_vel.y));
-   const float angle = out.rawAngle + out.correction;
-   const Vertex3Ds velocity(speed * cosf(angle), speed * sinf(angle), 0.f);
-   if (!Trace(ball.m_d.m_pos, velocity, rb.m_radius, out))
-      return false;
-   // The line starts at the ball, then where the flipper releases it
-   out.path.insert(out.path.begin(), Vertex3Ds(rb.m_pos.x, rb.m_pos.y, rb.m_pos.z + LINE_LIFT));
-   out.valid = true;
+   releasePos = ball.m_d.m_pos;
+   releaseVel = ball.m_d.m_vel;
    return true;
 }
 
@@ -540,11 +598,11 @@ void AimAssist::MeasureFlips(Side& side)
       return;
    const bool solenoid = hf->m_flipperMover.m_solState;
    // Fired while a line was shown: its ball is followed until it leaves the flipper
-   if (solenoid && !side.solenoid && side.prediction.valid)
+   if (solenoid && !side.solenoid && side.prediction.measurable)
    {
       side.measure.ball = side.prediction.ball;
-      side.measure.bin = side.prediction.bin;
-      side.measure.rawAngle = side.prediction.rawAngle;
+      side.measure.bin = side.prediction.measureBin;
+      side.measure.rawAngle = side.prediction.measureRawAngle;
       side.measure.startMs = m_player->m_time_msec;
    }
    side.solenoid = solenoid;
@@ -591,7 +649,7 @@ void AimAssist::Update()
       if (!active)
       {
          Hide(side);
-         side.prediction.valid = false;
+         side.prediction = Prediction();
          side.measure.ball = nullptr;
          side.solenoid = false;
          continue;
@@ -608,13 +666,16 @@ void AimAssist::Update()
          }
       if (found)
       {
-         Show(side, prediction);
+         if (prediction.valid)
+            Show(side, prediction);
+         else
+            Hide(side); // A flip now has a dry run (measured), the delayed one has no shot
          side.prediction = std::move(prediction);
       }
       else
       {
          Hide(side);
-         side.prediction.valid = false;
+         side.prediction = Prediction();
       }
    }
 }

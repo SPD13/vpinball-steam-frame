@@ -31,6 +31,9 @@ class HitObject;
 // average error, per flipper and per position along it, turns the next lines; kept per table in aim-assist.json (preferences folder).
 // A faint cone around the line shows the expected error, narrowing as the flips add up.
 //
+// The flip is delayed by a reaction time (Player.AimAssistDelay, 100 ms of real time by default, game time scaled by slow motion): the
+// dry run first lets the ball roll on the lowered flipper for that time, then fires it. The calibration measures flips without delay.
+//
 // For all tables (Player.AimAssist), off by default, only while the cheats are on (Player.Cheats); switched from the menu or with the
 // Toggle Aim Assist input action. Games played with it are marked as assisted in the scores.
 class AimAssist final
@@ -47,6 +50,8 @@ public:
 
    static bool IsOn();
    static void SetOn(bool on);
+   static float GetDelay(); // Reaction time the line accounts for [ms of real time]
+   static void SetDelay(float ms);
    void Toggle(); // With a notification (input action); nothing while the cheats are off
 
    bool IsAvailable() const { return m_flippers.Found(); }
@@ -69,7 +74,10 @@ private:
       bool valid = false;
       const Ball* ball = nullptr;
       int bin = 0;
-      float rawAngle = 0.f; // Direction of the ball leaving the flipper, from the dry run [rad]
+      float rawAngle = 0.f; // Direction of the ball leaving the flipper, from the dry run of the delayed flip [rad]
+      bool measurable = false; // A flip now has a dry run, for the calibration (measureBin, measureRawAngle)
+      int measureBin = 0;
+      float measureRawAngle = 0.f; // Direction of a flip now, from the dry run [rad]
       float correction = 0.f; // Applied from the calibration [rad]
       float coneHalfAngle = 0.f; // [rad]
       std::vector<Vertex3Ds> path; // From where the ball leaves the flipper to its first hit (ball centers)
@@ -97,6 +105,7 @@ private:
    explicit AimAssist(Player* player);
    Primitive* AddPart(const std::string& name, Material* material, int vertexCount, std::vector<unsigned int>&& indices);
    bool Predict(Side& side, const Ball* ball, Prediction& out);
+   bool DryFlip(const Side& side, const Ball* ball, int leadSteps, Vertex3Ds& releasePos, Vertex3Ds& releaseVel, int& bin) const;
    bool Trace(const Vertex3Ds& pos, const Vertex3Ds& vel, float radius, Prediction& out);
    void BuildColliderGrid();
    void Show(Side& side, const Prediction& prediction);

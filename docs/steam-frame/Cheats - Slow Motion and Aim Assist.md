@@ -247,6 +247,13 @@ each measured flip (`[AimAssist] Left flip at 55% of the flipper: 0.73 degrees f
 `aim-assist.json` in the preferences folder, keyed by the table's file name; the line starts at the ball. The release delay of slow
 motion is 80 ms (150 ms kept the game slow after a ball had clearly left the flippers).
 
+*Added after the first headset test:* **Aim assist delay** (`Player.AimAssistDelay`, menu slider 0 to 200 ms, 100 ms by default). The
+line was the shot of a flip at the very moment it is drawn, but the press comes later (reaction, input, ROM, coil) while the ball keeps
+rolling. The dry run now lets the ball roll on the lowered flipper for the delay, then fires: the line is the shot of a press that
+long after it is seen. The delay is real time, turned into game time by the current slow-motion speed. The calibration still
+compares the real flips with a dry run without delay (made each frame alongside), so it keeps measuring the script's corrections only.
+Checked on the Mac (MM, slow motion 50 %): the line at each moment matched the undelayed shot 50 ms of game later within about 1°.
+
 ### 3.4 Limits
 
 - Bottom pair of flippers only (as slow motion); upper flippers later (6).
