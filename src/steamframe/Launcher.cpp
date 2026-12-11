@@ -1183,6 +1183,7 @@ void Launcher::OnTableClosed(const Player* player)
 void Launcher::OnPlayerCreated(Player* player, bool isLobby)
 {
    VPX::VRUI::OnPlayerCreated(player, isLobby);
+   VPX::PerfPanel::Get().SetHiddenForCapture(false); // Hidden by the previous table while it captured its pictures (Player::CaptureTableImageBeforeClosing)
    m_playingInVR = player->m_vrDevice != nullptr;
    // The performance panel outside VR (the VR device starts it with the table in VR, see VRDevice): on or off, history and rating started again
    if (player->m_vrDevice == nullptr)

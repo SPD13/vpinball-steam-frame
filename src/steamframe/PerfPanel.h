@@ -49,6 +49,9 @@ public:
    // Panel shown or not. Read from the settings when the application starts, changed by the menu
    void SetEnabled(bool enabled);
    bool IsEnabled() const { return m_enabled; }
+   // Left out of the frames while the player captures the pictures of its table (they would show it, the cabinet launcher even as the
+   // backglass of tables without one): set by the capture, cleared by the next table (Launcher::OnPlayerCreated)
+   void SetHiddenForCapture(bool hidden) { m_hiddenForCapture = hidden; }
 
    // Size of the panel image, in pixels, and of the panel standing in the room, in meters (about 18 pixels per degree, seen from the lockbar)
    static constexpr int kWidth = 900;
@@ -122,6 +125,7 @@ private:
    PerfPanel();
 
    std::atomic<bool> m_enabled = false;
+   std::atomic<bool> m_hiddenForCapture = false;
    std::atomic<bool> m_dirty = false;
 
    // Sampling thread
