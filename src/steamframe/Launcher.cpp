@@ -985,6 +985,10 @@ void Launcher::AddHomePageTableItems(VPX::InGameUI::InGameUIPage& page)
                Settings::m_propPlayer_AimAssist, //
                []() { return AimAssist::IsOn(); }, //
                [](bool v) { AimAssist::SetOn(v); }));
+            page.AddItem(std::make_unique<InGameUIItem>( //
+               Settings::m_propPlayer_AimAssistDelay, 1.f, "%3.0f ms"s, //
+               []() { return AimAssist::GetDelay(); }, //
+               [](float, float v) { AimAssist::SetDelay(v); }));
             page.AddItem(std::make_unique<InGameUIItem>("Aim assist button"s, "The button is the Toggle Aim Assist action of the Controls page"s,
                [player](int, const InGameUIItem*)
                {

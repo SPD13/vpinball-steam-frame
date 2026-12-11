@@ -623,7 +623,7 @@ The Steam Frame controllers work out of the box. Each button has a default role,
 **Cheats** is a switch in the menu of the table being played (**This table**, or the first page of the classic menu), **off by default**. It allows the aids that change how a game plays, which are otherwise out of reach: the drain bumpers (the [outlane deflectors](#outlane-deflectors) below), [slow motion near the flippers](#slow-motion-near-the-flippers) and the [aim assist](#aim-assist).
 
 - **Off** (the default): the game plays as the table was made. The drain-bumper button does nothing, and the bumpers never appear, even on a table where they were switched on before.
-- **On**: the buttons of the aids work during a game, and their switches appear in the menu under **Cheats**: the outlane deflectors and their status line, **Slow motion near the flippers** with its **Slow motion speed**, **Aim assist**. Turning **Cheats** off again during a game stops them all at once.
+- **On**: the buttons of the aids work during a game, and their switches appear in the menu under **Cheats**: the outlane deflectors and their status line, **Slow motion near the flippers** with its **Slow motion speed**, **Aim assist** with its **Aim assist delay**. Turning **Cheats** off again during a game stops them all at once.
 - The choice holds for **every table** and is kept from one start of the game to the next.
 - Games played with an aid on are recorded as *Assisted* in the scores (see [Scores](#scores)).
 
@@ -654,6 +654,7 @@ Turned on under **Cheats** (**Slow motion near the flippers**, or down on the le
 
 Turned on under **Cheats** (**Aim assist**, or up on the left d-pad): while a ball is on a lowered flipper, a cyan line goes from the ball to where it would go if you fired that flipper now, up to the first thing it would hit, marked by a ring. As the ball rolls down the flipper, the line sweeps across the playfield: fire when it points at your shot. A faint cyan cone around the line shows how far off it may be.
 
+- **Aim assist delay** (menu, 0 to 200 ms, 100 ms by default): the line shows the shot of a flip pressed that long after you see it, the ball rolling on meanwhile, so that it accounts for your reaction time and the time the press takes to reach the flipper. At 0, the line is the shot of a flip at this very moment. The delay counts in real time: in slow motion at half speed, 100 ms of yours is 50 ms of the game. Near the tip the line goes away a little before the ball leaves the flipper: pressed after the delay, the ball would be gone.
 - The shot is worked out with the game's own physics, on a copy of the ball and the flipper: nothing of the game is touched.
 - Many tables correct the flippers' shots in their script, which the copy does not see. So the game measures each real flip of a ball that had a line, and corrects the next lines for that table; the cone narrows as the flips add up. The measures are kept in `aim-assist.json`, in the game's settings folder.
 - No line while the flipper is held up (firing it does nothing): drop it, and the line appears as the ball rolls. With slow motion on, there is time to read it.
