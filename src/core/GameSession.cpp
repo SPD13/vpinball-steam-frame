@@ -28,6 +28,7 @@
 #include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/SlowMotion.h"
 #include "steamframe/AimAssist.h"
+#include "steamframe/Rewind.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/MeshSimplifier.h"
 #include "steamframe/LightMapPruning.h"
@@ -610,6 +611,7 @@ void GameSession::CompleteSession(Player &host)
       // Slow motion near the flippers and aim assist, cheats (src/steamframe/SlowMotion.h, AimAssist.h)
       host.m_slowMotion = SlowMotion::Create(&host);
       host.m_aimAssist = AimAssist::Create(&host);
+      host.m_rewind = Rewind::Create(&host);
    }
 #endif
 
@@ -726,6 +728,11 @@ void GameSession::ShutdownTableSession(Player& host)
    m_vball.clear();
 
 #ifdef VPX_STEAM_FRAME
+   if (host.m_rewind)
+   {
+      host.m_rewind->Stop();
+      host.m_rewind.reset();
+   }
    if (host.m_slowMotion)
    {
       host.m_slowMotion->Stop();

@@ -27,6 +27,8 @@ target_sources(vpinball PRIVATE
    src/steamframe/SlowMotion.cpp
    src/steamframe/AimAssist.h
    src/steamframe/AimAssist.cpp
+   src/steamframe/Rewind.h
+   src/steamframe/Rewind.cpp
    src/steamframe/CabinetLauncherPage.h
    src/steamframe/CabinetLauncherPage.cpp
    src/steamframe/Launcher.h

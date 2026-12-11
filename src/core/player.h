@@ -43,6 +43,7 @@ class DefaultCabinet;
 class OutlaneDeflectors;
 class SlowMotion;
 class AimAssist;
+class Rewind;
 class BaseTexture;
 class CaptureProgressScreen;
 class Flasher;
@@ -153,6 +154,7 @@ public:
    std::unique_ptr<OutlaneDeflectors> m_outlaneDeflectors; // Red wedges capping the outlanes, optional (src/steamframe/OutlaneDeflectors.h)
    std::unique_ptr<SlowMotion> m_slowMotion; // Slow motion near the flippers, a cheat (src/steamframe/SlowMotion.h)
    std::unique_ptr<AimAssist> m_aimAssist; // Line of the shot of a ball on a flipper, a cheat (src/steamframe/AimAssist.h)
+   std::unique_ptr<Rewind> m_rewind; // The balls back along their path, a cheat (src/steamframe/Rewind.h)
 #endif
 
    // Request to replace the played table with a new one. The given reference on the table is adopted by

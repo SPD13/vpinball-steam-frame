@@ -11,6 +11,7 @@
 #include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/SlowMotion.h"
 #include "steamframe/AimAssist.h"
+#include "steamframe/Rewind.h"
 #include "steamframe/ScoreStore.h"
 #include "steamframe/TableFixes.h"
 #include "plugins/ScoreboardPlugin.h"
@@ -189,7 +190,7 @@ void ScoreTracker::Start()
 bool ScoreTracker::AnyCheatActive() const
 {
    return (m_player->m_outlaneDeflectors && m_player->m_outlaneDeflectors->IsActive()) || (m_player->m_slowMotion && m_player->m_slowMotion->IsActive())
-      || (m_player->m_aimAssist && m_player->m_aimAssist->IsActive());
+      || (m_player->m_aimAssist && m_player->m_aimAssist->IsActive()) || (m_player->m_rewind && m_player->m_rewind->IsActive());
 }
 
 void ScoreTracker::Update()
