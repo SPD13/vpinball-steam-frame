@@ -329,7 +329,8 @@ bool SlowMotion::IsWanted()
             m_restingSinceGameUs[i] = 0.;
          continue; // Held, too far up, or above the playfield (on a ramp)
       }
-      bool near = IsInZone(d.m_pos.x, d.m_pos.y) || (drainWatch && IsDraining(d.m_pos.x, d.m_pos.y, d.m_vel.y));
+      // (until the table counts it as drained: it can no longer be rewound)
+      bool near = IsInZone(d.m_pos.x, d.m_pos.y) || (drainWatch && IsDraining(d.m_pos.x, d.m_pos.y, d.m_vel.y) && !m_player->m_rewind->IsDrained(ball));
       // Where its speed and the gravity take it within the lead time, walls ignored (one deflected toward the flippers is caught by the
       // next frames)
       for (float t = 1.f; !near && t <= static_cast<float>(LEAD_US / DEFAULT_STEPTIME); t += 1.f) // VPT steps (10 ms)
