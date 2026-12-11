@@ -19,6 +19,7 @@
 #include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/SlowMotion.h"
 #include "steamframe/AimAssist.h"
+#include "steamframe/Rewind.h"
 #include "steamframe/Passthrough.h"
 #include "steamframe/PinOneLayoutPopup.h"
 #include "steamframe/Vibrations.h"
@@ -1073,6 +1074,7 @@ void InputManager::CheckPassthroughDefaultMapping()
    // The d-pad of the left controller navigates the menu, and has no role during a game: slow motion and the aim assist take it then
    CheckXRDefaultMapping(m_slowMotionActionId, 35, "Left d-pad down"s, true);
    CheckXRDefaultMapping(m_aimAssistActionId, 34, "Left d-pad up"s, true);
+   CheckXRDefaultMapping(m_rewindActionId, 36, "Left d-pad left"s, true);
 }
 
 void InputManager::CheckXRDefaultMapping(unsigned int actionId, unsigned int button, const string& buttonName, bool sharedWithMenu)
@@ -1340,6 +1342,21 @@ void InputManager::CreateInputActions()
                return;
             if (m_player->m_aimAssist)
                m_player->m_aimAssist->Toggle();
+         }))->GetActionId();
+   // Rewind, held: left of the left controller's d-pad by default. A press is ignored while the menu is open, a release never is
+   m_rewindActionId = AddAction(
+      std::make_unique<InputAction>(this, "Rewind"s, "Rewind (hold)"s,
+   #ifdef ENABLE_XR
+         "OpenXR;36"s,
+   #else
+         ""s,
+   #endif
+         [this](const InputAction&, bool, bool isPressed)
+         {
+            if (isPressed && (m_player->m_isLobby || (m_player->m_liveUI && m_player->m_liveUI->IsOpened())))
+               return;
+            if (m_player->m_rewind)
+               m_player->m_rewind->OnButton(isPressed);
          }))->GetActionId();
 #endif
 

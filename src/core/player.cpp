@@ -25,6 +25,7 @@
 #include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/SlowMotion.h"
 #include "steamframe/AimAssist.h"
+#include "steamframe/Rewind.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/MeshSimplifier.h"
 #include "steamframe/LightMapPruning.h"
@@ -1850,6 +1851,9 @@ void Player::UpdateGameLogic()
          if (m_physics->IsStarted() && now > m_physics->GetCurrentTime() + maxCatchUp)
             m_physics->SkipTime(now - (m_physics->GetCurrentTime() + maxCatchUp));
 #ifdef VPX_STEAM_FRAME
+         // Rewind: the balls are recorded, or while rewinding the game clock is frozen (src/steamframe/Rewind.h)
+         if (m_rewind)
+            m_rewind->Update(now);
          // Slow motion near the flippers: the part of the real time the game does not live is skipped (src/steamframe/SlowMotion.h)
          if (m_slowMotion)
             m_slowMotion->Update(now);
@@ -2173,6 +2177,8 @@ void Player::PrepareFrame()
       m_defaultCabinet->Update();
    if (m_outlaneDeflectors)
       m_outlaneDeflectors->Update();
+   if (m_rewind)
+      m_rewind->UpdateFrame(IsPlaying());
    if (m_slowMotion)
       m_slowMotion->UpdateFrame(IsPlaying());
    if (m_aimAssist)

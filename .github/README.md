@@ -51,7 +51,7 @@ In the standalone builds (the Steam Frame app, and the standalone desktop builds
 - **Passthrough, exclusive to this fork**: play in your own room. The headset shows your real room around the cabinet instead of the virtual room of the table and of the lobby: the walls, floors and scenery of every table are left out, its cabinet and backglass stay. **Y** switches it on and off at any time, in a table or in the lobby, and the game starts again as you left it; also in **VR & Room > Passthrough**. The loading message between two tables floats in your room too. Tables without a cabinet model get the default cabinet, without its room ([see below](#passthrough)).
 - **Cabinet positioning mode, exclusive to this fork**: stand the cabinet against a real piece of furniture. The headset shows your room, a bar joins the two controllers with the lockbar drawn on it, and the lockbar follows them as you hold them on a real edge, a desk or a shelf; a press fixes the cabinet there, for every table. The cabinet keeps its size, and it can't be fixed outside the play area set in SteamVR: the lockbar turns orange near its edge and red outside ([see below](#cabinet-position)).
 - **Outlane deflectors, exclusive to this fork**: an optional aid for any table. Small red wedges cap the top of the outer drain lanes (outlanes), so that a ball heading into one bounces back into the inlane and reaches the flipper instead of draining. They are a cheat: turn on [**Cheats**](#cheats) in the menu of the table first (off by default), then **X** switches them on and off during a game; the choice is kept for each table. Games played with them are marked *Assisted* in the scores ([see below](#outlane-deflectors)).
-- **Slow motion and aim assist, exclusive to this fork**: two more cheats for any table. Slow motion slows the whole game down (to half speed by default) while a ball comes down to the flippers, with the table's sounds muted and a slow-motion sound instead; the aim assist draws a line from a ball on a lowered flipper to where it would go if the flipper were fired now. Both are under [**Cheats**](#cheats), on the d-pad of the left controller.
+- **Slow motion and aim assist, exclusive to this fork**: two more cheats for any table. Slow motion slows the whole game down (to half speed by default) while a ball comes down to the flippers, with the table's sounds muted and a slow-motion sound instead; the aim assist draws a line from a ball on a lowered flipper to where it would go if the flipper were fired now. Both are under [**Cheats**](#cheats), on the d-pad of the left controller. And a [**rewind**](#rewind): hold a button and the balls go back along their path, up to 10 seconds, to play a missed shot again.
 - **No "controller detected" prompt for the VR controllers**: Steam Input also presents the Frame controllers as an Xbox gamepad; in VR, VPX no longer asks to set up a layout for it, since the controllers already work through OpenXR.
 - **PinOne pinball controller**: by USB, or over Bluetooth in its Xbox mode, read directly with Steam Input on; **Set PinOne Mini mapping and DOF Config** in its page under **Controls** maps its flippers, magna-saves, buttons, plunger and nudge in one step. No pop-up offers a layout when a controller connects, so a mapping made by hand stays as it is ([PinOne pinball controller](#pinone-pinball-controller)).
 - **Vibrations on the controller that started the game**: when several controllers are connected (the VR controllers and a pinball controller), only the one you pressed Start on vibrates (**Controls** > *Send vibrations to the controller used to start the game*, on by default).
@@ -609,7 +609,7 @@ The Steam Frame controllers work out of the box. Each button has a default role,
 | Thumbstick click | Left | Cabinet positioning mode: press to start, press again to fix the cabinet (see [Cabinet position](#cabinet-position)) | Size the menu with the controllers: press, spread them to frame the menu, press again (see [Menu size and distance](#menu-size-and-distance)) |
 | Thumbstick | Right | Plunger: pull the stick down (towards you) and let go | Left / right: change a value |
 | Thumbstick click | Right | Launch ball (tables with a launch button) | Settings pages: reset to the defaults |
-| D-pad | Left | Down: slow motion near the flippers on / off; up: aim assist on / off, once [**Cheats**](#cheats) is on in the menu | Move the selection; left / right changes a value |
+| D-pad | Left | Down: slow motion near the flippers on / off; up: aim assist on / off; left (hold): rewind, once [**Cheats**](#cheats) is on in the menu | Move the selection; left / right changes a value |
 | View button | Left | Open the menu | |
 | Menu button | Right | Quit the table, back to the lobby | |
 | A | Right | Start a game | Settings pages: save the changes |
@@ -620,10 +620,10 @@ The Steam Frame controllers work out of the box. Each button has a default role,
 
 ## Cheats
 
-**Cheats** is a switch in the menu of the table being played (**This table**, or the first page of the classic menu), **off by default**. It allows the aids that change how a game plays, which are otherwise out of reach: the drain bumpers (the [outlane deflectors](#outlane-deflectors) below), [slow motion near the flippers](#slow-motion-near-the-flippers) and the [aim assist](#aim-assist).
+**Cheats** is a switch in the menu of the table being played (**This table**, or the first page of the classic menu), **off by default**. It allows the aids that change how a game plays, which are otherwise out of reach: the drain bumpers (the [outlane deflectors](#outlane-deflectors) below), [slow motion near the flippers](#slow-motion-near-the-flippers), the [aim assist](#aim-assist) and the [rewind](#rewind).
 
 - **Off** (the default): the game plays as the table was made. The drain-bumper button does nothing, and the bumpers never appear, even on a table where they were switched on before.
-- **On**: the buttons of the aids work during a game, and their switches appear in the menu under **Cheats**: the outlane deflectors and their status line, **Slow motion near the flippers** with its **Slow motion speed**, **Aim assist** with its **Aim assist delay**. Turning **Cheats** off again during a game stops them all at once.
+- **On**: the buttons of the aids work during a game, and their switches appear in the menu under **Cheats**: the outlane deflectors and their status line, **Slow motion near the flippers** with its **Slow motion speed**, **Aim assist** with its **Aim assist delay**, **Rewind**. Turning **Cheats** off again during a game stops them all at once.
 - The choice holds for **every table** and is kept from one start of the game to the next.
 - Games played with an aid on are recorded as *Assisted* in the scores (see [Scores](#scores)).
 
@@ -636,8 +636,9 @@ Under **Cheats**, a line tells which button does what, named after the button it
 | **Toggle Outlane Deflectors** | **X** of the right controller on the Steam Frame; no key on a keyboard | With **Cheats** on, during a game: the drain bumpers appear, or go away, on the table being played (the choice is kept for that table), with a notice; with **Cheats** off: nothing | Menu › **Controls** (the gamepad icon), or **Input Settings** in the classic menu: pick *Toggle Outlane Deflectors* and press the new button |
 | **Toggle Slow Motion** | **Down** on the d-pad of the left controller; no key on a keyboard | With **Cheats** on, during a game: slow motion near the flippers on or off, for all tables, with a notice; ignored while the menu is open (the d-pad then moves in the menu); with **Cheats** off: nothing | The same, *Toggle Slow Motion* |
 | **Toggle Aim Assist** | **Up** on the d-pad of the left controller; no key on a keyboard | With **Cheats** on, during a game: the aim assist on or off, for all tables, with a notice; ignored while the menu is open; with **Cheats** off: nothing | The same, *Toggle Aim Assist* |
+| **Rewind (hold)** | **Left** on the d-pad of the left controller; no key on a keyboard | With **Cheats** and **Rewind** on, during a game: held, the balls go back; let go, the game goes on from there; ignored while the menu is open; otherwise nothing | The same, *Rewind (hold)* |
 
-If X was already given to another action before this version (the controller guide suggests it for the lockbar), X keeps that action and *Toggle Outlane Deflectors* starts without a button: give it one in **Controls**. X can likewise be given to another action, and the drain bumpers to any other button or key. The same holds for the d-pad: if you gave its down or up to another action, that action keeps it and slow motion or the aim assist starts without a button.
+If X was already given to another action before this version (the controller guide suggests it for the lockbar), X keeps that action and *Toggle Outlane Deflectors* starts without a button: give it one in **Controls**. X can likewise be given to another action, and the drain bumpers to any other button or key. The same holds for the d-pad: if you gave its down, up or left to another action, that action keeps it and slow motion, the aim assist or the rewind starts without a button.
 
 ## Slow motion near the flippers
 
@@ -659,6 +660,16 @@ Turned on under **Cheats** (**Aim assist**, or up on the left d-pad): while a ba
 - Many tables correct the flippers' shots in their script, which the copy does not see. So the game measures each real flip of a ball that had a line, and corrects the next lines for that table; the cone narrows as the flips add up. The measures are kept in `aim-assist.json`, in the game's settings folder.
 - No line while the flipper is held up (firing it does nothing): drop it, and the line appears as the ball rolls. With slow motion on, there is time to read it.
 - Bottom flippers only; the line ends at the first hit.
+
+## Rewind
+
+Turned on under **Cheats** (**Rewind**), then **held** with its button (left on the d-pad of the left controller): the game stops, and the balls go back along the path they took, with the flippers, faster the longer you hold, up to 10 seconds back. Let go, and the game goes on from that moment, each ball with the speed it had then: play the shot again.
+
+- **Only the balls go back.** Points, lights, modes and dropped targets stay as they are: a ball that goes through a switch again scores it again.
+- **A ball the table has caught cannot come back**: once a ball falls in the drain, a lock or a scoop, the game has counted it, and the rewind starts over from the moment the table lets a ball go. The same when a ball is added (a multiball) or taken away.
+- **To save a ball going down**: turn slow motion on too. With the rewind on, slow motion also slows the game down while a ball heads for the drain, below the flippers or down an outlane, which leaves time to press the button before the drain catches it.
+- While rewinding, the table's sounds are muted and a rewind sound plays; the notice at the top counts the seconds.
+- For every table; games played with the rewind on are marked *Assisted*.
 
 ## Outlane deflectors
 
