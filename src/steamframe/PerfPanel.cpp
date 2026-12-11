@@ -6,6 +6,7 @@
 #include "core/player.h"
 #include "renderer/IndexBuffer.h"
 #include "renderer/MeshBuffer.h"
+#include "renderer/RenderCommand.h"
 #include "renderer/RenderDevice.h"
 #include "renderer/RenderPass.h"
 #include "renderer/Renderer.h"
@@ -1041,6 +1042,20 @@ void PerfPanel::SubmitDrawList(RenderDevice* rd, const ImDrawList* drawList, std
    const unsigned int numIndices = drawList->IdxBuffer.size();
    if (numVertices == 0 || numIndices == 0)
       return;
+#if defined(ENABLE_BGFX)
+   // A snapshot uploaded by the render thread into BGFX's transient buffers, as LiveUI does (upstream ec409eb9c). A persistent dynamic
+   // buffer locked here each frame raced with the render thread uploading the previous frame's (SharedVertexBuffer::m_pendingUploads is
+   // not locked): access violation in bgfx::update on the cabinet PC (Medieval Madness, panel on screen). A new snapshot each frame, so
+   // that a frame still being rendered keeps its own.
+   auto geo = std::make_shared<UIListGeometry>();
+   geo->numVertices = numVertices;
+   geo->numIndices = numIndices;
+   geo->vtx.resize(numVertices * sizeof(ImDrawVert));
+   geo->idx.resize(numIndices * sizeof(ImDrawIdx));
+   memcpy(geo->vtx.data(), drawList->VtxBuffer.Data, geo->vtx.size());
+   memcpy(geo->idx.data(), drawList->IdxBuffer.Data, geo->idx.size());
+   meshBuffer.reset();
+#else
    if (meshBuffer == nullptr || meshBuffer->m_ib->m_count < numIndices || meshBuffer->m_vb->m_count < numVertices)
    {
       auto ib = std::make_shared<IndexBuffer>(rd, max(meshBuffer ? meshBuffer->m_ib->m_count : 0, numIndices), true, IndexBuffer::Format::FMT_INDEX32);
@@ -1056,6 +1071,7 @@ void PerfPanel::SubmitDrawList(RenderDevice* rd, const ImDrawList* drawList, std
    meshBuffer->m_ib->Lock(ib);
    memcpy(ib, drawList->IdxBuffer.begin(), numIndices * sizeof(ImDrawIdx));
    meshBuffer->m_ib->Unlock();
+#endif
 
    rd->m_uiShader->SetMatrix(ShaderUniform::matWorldView, &matView, 1);
    rd->ResetRenderState();
@@ -1077,7 +1093,11 @@ void PerfPanel::SubmitDrawList(RenderDevice* rd, const ImDrawList* drawList, std
       // UI shader parameters: x = no stereo offset, y = texture is sRGB decoded, w = HDR white level (see LiveUI::RenderUI)
       const vec4 uiParams(0.f, (cmd->GetTexID() != nullptr && cmd->GetTexID()->IsSRGB()) ? 1.f : 0.f, 0.f, sdrWhitePQ);
       rd->m_uiShader->SetVector(ShaderUniform::staticColor_Alpha, &uiParams);
+#if defined(ENABLE_BGFX)
+      rd->DrawTransientMesh(rd->m_uiShader, true, static_cast<float>(depthSort), geo, RenderDevice::TRIANGLELIST, cmd->IdxOffset, cmd->ElemCount);
+#else
       rd->DrawMesh(rd->m_uiShader, true, Vertex3Ds(0.f, 0.f, 0.f), static_cast<float>(depthSort), meshBuffer, RenderDevice::TRIANGLELIST, cmd->IdxOffset, cmd->ElemCount);
+#endif
       depthSort--;
    }
 }
