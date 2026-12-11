@@ -312,9 +312,13 @@ on, a slowdown as a ball heads for the drain, to leave time to choose to rewind.
 - **What goes back.** Only the balls (position, speed, spin, orientation) and the flippers (angle, speed). The ROM has no save state and
   the script's state cannot be restored, so points, lights, modes, dropped targets and toys stay as they are.
 - **Recording.** `Rewind::Update`, on the logic thread before slow motion and `UpdatePhysics`, records a snapshot every 4 ms of game
-  time on a timeline that leaves out the time spent rewinding; 10 s are kept. Balls held in a kicker are not recorded. The history is
-  cleared whenever a ball is caught or released by a kicker (a lock, a scoop, the drain, the trough), or created or destroyed: the balls
-  cannot go back past a moment the table has counted.
+  time on a timeline that leaves out the time spent rewinding; 10 s are kept. Only the balls the table has not counted are recorded:
+  a ball leaves the history (removed from every snapshot) when it is caught by a kicker, enters a trigger or a kicker below the bottom
+  flippers' tips (outside the shooter lanes: the drain switch, whose Hit event tells the script and the ROM; on Medieval Madness the
+  kicker sw35), or rests past the tips for a second (a table that reads its trough otherwise). A ball past the tips that has not reached
+  the drain switch can still be brought back (owner's request after the first version, which stopped at the tips). The history is
+  cleared when the table releases or creates a ball: the balls cannot go back past a moment the table has counted. A press with only a
+  drained ball says "the ball has drained".
 - **Holding the button.** The game clock is frozen (the real time skipped with `SkipTime`, so the physics, the script's timers and
   PinMAME stop), and the balls and flippers are shown at the recorded moments, blended between snapshots, going back at the game's pace,
   then up to 3x after 2 s of holding. Their speed is shown as zero (rolling sounds of the script stay quiet). The flippers' Animate event
@@ -324,8 +328,9 @@ on, a slowdown as a ball heads for the drain, to leave time to choose to rewind.
   history is dropped and the game clock starts again (`rewind-end.wav`). A ball change while frozen (by a script timer) stops the rewind
   and puts the balls back as they were.
 - **Drain watch.** With the rewind and slow motion on, a ball below the flipper pivots going down (faster than 0.3 VPU/VPT), outside the
-  shooter lanes (plunger x range grown by the ball), keeps the game slowed, until the drain catches it or it stops.
-- **Limits.** A table whose drain is a plain switch (no kicker catching the ball) lets a drained ball be rewound after the ROM has
-  counted it: the ROM then has a ball in play it believes drained. Toys moved by the ball meanwhile (a spinning disc, a magnet's hold)
+  shooter lanes (plunger x range grown by the ball), keeps the game slowed, until it reaches the drain switch or stops.
+- **Limits.** A table that tells the ROM about the drain other than through a trigger or kicker below the flippers (a switch set from
+  a script timer reading the ball's position) could let a ball be rewound in the second before it rests: the ROM would then have a ball
+  in play it believes drained. Toys moved by the ball meanwhile (a spinning disc, a magnet's hold)
   are not rewound. Checked on the Mac with Medieval Madness: the ball went back along its path with the game time frozen, and resumed
   with its recorded speed; the drain watch held the slowdown down the middle until the ball stopped.

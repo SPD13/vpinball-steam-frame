@@ -8,9 +8,13 @@
 #include "audio/AudioPlayer.h"
 #include "parts/ball.h"
 #include "parts/flipper.h"
+#include "parts/plunger.h"
+#include "parts/kicker.h"
+#include "parts/trigger.h"
 #include "physics/hitball.h"
 #include "physics/hitflipper.h"
 #include "physics/PhysicsEngine.h"
+#include "steamframe/BottomFlippers.h"
 #include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/SlowMotion.h"
 #include "ui/live/LiveUI.h"
@@ -31,6 +35,8 @@ constexpr double RATE_MAX = 3.; // reached after RATE_RAMP_US of holding
 constexpr double RATE_RAMP_US = 2e6;
 constexpr uint64_t NOTIFICATION_PERIOD_US = 100000;
 constexpr int MAX_LOGGED = 200; // Log lines per table
+constexpr float RESTING_SPEED = 0.5f; // A ball slower than this past the flippers' tips is resting [VPU/VPT]
+constexpr double RESTED_US = 1e6; // Resting there this long: drained
 
 std::atomic<bool> s_on { false };
 
@@ -131,6 +137,52 @@ std::unique_ptr<Rewind> Rewind::Create(Player* player)
       return nullptr;
    s_on = g_settingsService.GetAppSettings().GetPlayer_Rewind();
    std::unique_ptr<Rewind> rewind(new Rewind(player));
+   // Drain: the triggers and kickers below the lower tip of the bottom flippers at rest, the shooter lanes left out (see IsDrained)
+   std::string reason;
+   const VPX::SteamFrame::BottomFlippers bottom = VPX::SteamFrame::FindBottomFlippers(player->m_ptable, reason);
+   if (bottom.Found())
+   {
+      const float tipL = VPX::SteamFrame::GetFlipperTip(bottom.left, bottom.left->m_d.m_StartAngle).y;
+      const float tipR = VPX::SteamFrame::GetFlipperTip(bottom.right, bottom.right->m_d.m_StartAngle).y;
+      rewind->m_tipY = max(tipL, tipR);
+   }
+   for (IEditable* editable : player->m_ptable->GetParts())
+      if (editable->GetItemType() == eItemPlunger)
+      {
+         const Plunger* const plunger = static_cast<const Plunger*>(editable);
+         const float margin = plunger->m_d.m_width + DEFAULT_BALL_SIZE;
+         rewind->m_shooterLanes.emplace_back(plunger->m_d.m_v.x - margin, plunger->m_d.m_v.x + margin);
+      }
+   const auto inShooterLane = [&](float x)
+   {
+      for (const auto& [x0, x1] : rewind->m_shooterLanes)
+         if (x >= x0 && x <= x1)
+            return true;
+      return false;
+   };
+   std::string drainNames;
+   for (IEditable* editable : player->m_ptable->GetParts())
+   {
+      Vertex2D c;
+      const void* part = nullptr;
+      if (editable->GetItemType() == eItemTrigger)
+      {
+         Trigger* const trigger = static_cast<Trigger*>(editable);
+         c = trigger->m_d.m_vCenter;
+         part = static_cast<const IFireEvents*>(trigger);
+      }
+      else if (editable->GetItemType() == eItemKicker)
+      {
+         Kicker* const kicker = static_cast<Kicker*>(editable);
+         c = kicker->m_d.m_vCenter;
+         part = static_cast<const IFireEvents*>(kicker);
+      }
+      if (part && c.y > rewind->m_tipY && !inShooterLane(c.x))
+      {
+         rewind->m_drainParts.push_back(part);
+         drainNames += (drainNames.empty() ? "" : ", ") + editable->GetName();
+      }
+   }
    for (IEditable* editable : player->m_ptable->GetParts())
       if (editable->GetItemType() == eItemFlipper)
       {
@@ -149,7 +201,8 @@ std::unique_ptr<Rewind> Rewind::Create(Player* player)
       if (engine)
          rewind->m_sound = std::make_unique<RewindSound>(engine, 0.6f);
    }
-   PLOGI << "[Rewind] " << rewind->m_flippers.size() << " flippers; " << (s_on ? "on" : "off");
+   PLOGI << "[Rewind] " << rewind->m_flippers.size() << " flippers; drain " << (bottom.Found() ? "switches: "s + (drainNames.empty() ? "none, a ball resting past the flippers"s : drainNames) : "not watched ("s + reason + ')')
+         << "; " << (s_on ? "on" : "off");
    return rewind;
 }
 
@@ -202,30 +255,103 @@ void Rewind::SetMuted(bool muted)
       m_player->m_audioPlayer->SetMainVolume(0.f, 0.f, 0.f);
 }
 
-bool Rewind::BallsChanged()
+bool Rewind::IsDrained(const Ball* ball) const
+{
+   const BallS& d = ball->m_hitBall.m_d;
+   if (d.m_lockedInKicker)
+      return true;
+   if (d.m_vpVolObjs)
+      for (const IFireEvents* part : *d.m_vpVolObjs)
+         if (std::find(m_drainParts.begin(), m_drainParts.end(), static_cast<const void*>(part)) != m_drainParts.end())
+            return true;
+   return std::find(m_restedPastTips.begin(), m_restedPastTips.end(), ball) != m_restedPastTips.end();
+}
+
+bool Rewind::IsTracked(const Ball* ball) const { return !IsDrained(ball); }
+
+void Rewind::UpdateTracking()
+{
+   // Balls resting past the tips (outside the shooter lanes): drained after a second, for tables without a drain trigger or kicker
+   std::vector<std::pair<const Ball*, double>> resting;
+   for (const Ball* ball : m_player->m_vball)
+   {
+      const BallS& d = ball->m_hitBall.m_d;
+      bool past = d.m_pos.y > m_tipY + DEFAULT_BALL_SIZE && d.m_vel.x * d.m_vel.x + d.m_vel.y * d.m_vel.y < RESTING_SPEED * RESTING_SPEED;
+      for (const auto& [x0, x1] : m_shooterLanes)
+         past = past && (d.m_pos.x < x0 || d.m_pos.x > x1);
+      if (!past)
+         continue;
+      double since = m_timelineUs;
+      for (const auto& [b, t] : m_restingPastTips)
+         if (b == ball)
+            since = t;
+      resting.emplace_back(ball, since);
+      if (m_timelineUs - since >= RESTED_US && std::find(m_restedPastTips.begin(), m_restedPastTips.end(), ball) == m_restedPastTips.end())
+         m_restedPastTips.push_back(ball);
+   }
+   m_restingPastTips = std::move(resting);
+   m_restedPastTips.erase(std::remove_if(m_restedPastTips.begin(), m_restedPastTips.end(), [this](const Ball* b)
+      { return std::find_if(m_restingPastTips.begin(), m_restingPastTips.end(), [b](const auto& r) { return r.first == b; }) == m_restingPastTips.end(); }),
+      m_restedPastTips.end());
+
+   std::vector<const Ball*> tracked;
+   for (const Ball* ball : m_player->m_vball)
+      if (IsTracked(ball))
+         tracked.push_back(ball);
+   if (tracked == m_tracked)
+      return;
+   const auto contains = [](const std::vector<const Ball*>& v, const Ball* b) { return std::find(v.begin(), v.end(), b) != v.end(); };
+   bool added = false;
+   for (const Ball* ball : tracked)
+      added |= !contains(m_tracked, ball);
+   if (added)
+   {
+      // A ball released by the table (a new ball, a lock or scoop letting go, a multiball): the balls cannot go back past this moment
+      m_history.clear();
+      m_drained = false;
+   }
+   else
+   {
+      // A ball caught by the table or drained: it leaves the history, the others can still go back
+      for (const Ball* ball : m_tracked)
+         if (!contains(tracked, ball))
+         {
+            const auto& balls = m_player->m_vball;
+            const bool present = std::find(balls.begin(), balls.end(), ball) != balls.end();
+            if (present && ball->m_hitBall.m_d.m_pos.y > m_tipY)
+            {
+               m_drained = true;
+               if (m_logged < MAX_LOGGED)
+               {
+                  m_logged++;
+                  PLOGI << "[Rewind] A ball drained at (" << ball->m_hitBall.m_d.m_pos.x << ", " << ball->m_hitBall.m_d.m_pos.y << "): it cannot be rewound ("
+                        << (ball->m_hitBall.m_d.m_lockedInKicker ? "caught by a kicker" : std::find(m_restedPastTips.begin(), m_restedPastTips.end(), ball) != m_restedPastTips.end() ? "resting past the flippers" : "drain switch") << ')';
+               }
+            }
+            for (Snapshot& snapshot : m_history)
+               snapshot.balls.erase(std::remove_if(snapshot.balls.begin(), snapshot.balls.end(), [ball](const BallState& b) { return b.ball == ball; }), snapshot.balls.end());
+         }
+   }
+   m_tracked = std::move(tracked);
+}
+
+bool Rewind::HistoryBallsGone() const
 {
    const auto& balls = m_player->m_vball;
-   bool changed = balls.size() != m_lastBalls.size();
-   for (size_t i = 0; !changed && i < balls.size(); i++)
-      changed = m_lastBalls[i].first != balls[i] || m_lastBalls[i].second != balls[i]->m_hitBall.m_d.m_lockedInKicker;
-   if (changed)
-   {
-      m_lastBalls.clear();
-      for (const Ball* ball : balls)
-         m_lastBalls.emplace_back(ball, ball->m_hitBall.m_d.m_lockedInKicker);
-   }
-   return changed;
+   for (const BallState& b : m_history.back().balls)
+      if (std::find(balls.begin(), balls.end(), b.ball) == balls.end() || b.ball->m_hitBall.m_d.m_lockedInKicker)
+         return true;
+   return false;
 }
 
 void Rewind::Record()
 {
    Snapshot snapshot;
    snapshot.timeUs = m_timelineUs;
-   for (Ball* ball : m_player->m_vball)
+   for (const Ball* tracked : m_tracked)
    {
+      Ball* const ball = const_cast<Ball*>(tracked);
       const HitBall& hb = ball->m_hitBall;
-      if (hb.m_d.m_lockedInKicker)
-         continue; // Never moved: the history starts again when it is released
       BallState s;
       s.ball = ball;
       s.pos[0] = hb.m_d.m_pos.x, s.pos[1] = hb.m_d.m_pos.y, s.pos[2] = hb.m_d.m_pos.z;
@@ -266,9 +392,9 @@ void Rewind::Update(uint64_t nowUs)
       if (nowUs > gameUs)
          physics->SkipTime(nowUs - gameUs);
       m_lastGameUs = physics->GetCurrentTime();
-      if (BallsChanged())
+      if (HistoryBallsGone())
       {
-         Abort("a ball was created, destroyed or caught by a kicker"); // By the script, while the game was frozen
+         Abort("a ball was destroyed or caught by a kicker"); // By the script, while the game was frozen
          return;
       }
       if (m_pressed)
@@ -302,8 +428,7 @@ void Rewind::Update(uint64_t nowUs)
       m_pressHandled = false;
       return;
    }
-   if (BallsChanged())
-      m_history.clear(); // The table caught or released a ball: the balls cannot go back past this moment
+   UpdateTracking();
    if (m_history.empty() || m_timelineUs - m_history.back().timeUs >= RECORD_PERIOD_US)
       Record();
 
@@ -318,10 +443,11 @@ void Rewind::Update(uint64_t nowUs)
 
 void Rewind::StartRewind()
 {
-   if (m_history.size() < 2 || m_history.back().timeUs - m_history.front().timeUs < MIN_HISTORY_US)
+   if (m_history.size() < 2 || m_history.back().timeUs - m_history.front().timeUs < MIN_HISTORY_US || m_history.back().balls.empty())
    {
       if (m_player->m_liveUI)
-         m_notificationId = m_player->m_liveUI->PushNotification("Rewind: nothing to rewind since the ball was released"s, 2000, m_notificationId);
+         m_notificationId = m_player->m_liveUI->PushNotification(m_drained && (m_history.empty() || m_history.back().balls.empty())
+            ? "Rewind: the ball has drained, it cannot come back"s : "Rewind: nothing to rewind since the ball was released"s, 2000, m_notificationId);
       return;
    }
    Record(); // The present, as the first moment shown
