@@ -1120,8 +1120,9 @@ Files: `src/steamframe/SlowMotion.h/.cpp`, `AimAssist.h/.cpp`, `BottomFlippers.h
   state (position, speed, spin, orientation) and the flippers' are recorded every 4 ms of game time; while held, the game clock is frozen
   (the whole real time skipped with `SkipTime`) and the recorded states are shown backward, 1x then up to 3x; on release the balls and
   flippers take the recorded state of that moment and the later history is dropped. The table keeps its points, lights and modes. The
-  history starts again whenever a ball is caught or released by a kicker, or created or destroyed (a locked or drained ball cannot come
-  back). With slow motion on, the game also slows down while a ball below the flipper pivots heads down toward the drain (shooter lanes
+  history keeps the balls the table has not counted: a ball leaves it when it is caught by a kicker, enters a trigger or kicker below
+  the flippers' tips (the drain switch, whose Hit event tells the ROM), or rests past the tips for a second; it is cleared when the table
+  releases or creates a ball. A ball past the tips can be brought back until it reaches the drain switch. With slow motion on, the game also slows down while a ball below the flipper pivots heads down toward the drain (shooter lanes
   left out). Sounds: `rewind-loop.wav` and `rewind-end.wav`, from the same tool. Files: `src/steamframe/Rewind.h/.cpp` (new), the same
   hooks as above.
 
