@@ -1105,7 +1105,7 @@ Files: `src/steamframe/OutlaneDeflectors.h/.cpp` (new), `src/assets/fixes/outlan
   0.35 s; ramps of 120/250 ms; a ball resting for 150 ms (cradled) left out. The table's sounds go through `AudioPlayer::SetMainVolume`
   scaled by the ramp (`Player::UpdateVolume` restores them); the effect is three generated WAVs (`steamframe/tools/slowmo-sounds.py`)
   played on the backglass engine with miniaudio. The aim assist simulates copies of the flipper collider (`HitFlipper::m_dryRun`: no
-  events, rumble or ball control in `Collide`) and of the ball in 1 ms steps, after letting the ball roll on the lowered flipper for the aim delay (100 ms of real time by default, scaled by the slow-motion speed),
+  events, rumble or ball control in `Collide`) and of the ball in 1 ms steps, after letting the ball roll on the lowered flipper for the aim delay (10 ms of real time by default, scaled by the slow-motion speed),
   then traces the path against the static colliders (a grid
   of their bounds, their `HitTest`); the line is a primitive with a dynamic vertex buffer (`Primitive::SetVerticesChanged`). Real flips
   calibrate it per table and position along the flipper (`aim-assist.json`). Design: `docs/steam-frame/Cheats - Slow Motion and Aim Assist.md`.

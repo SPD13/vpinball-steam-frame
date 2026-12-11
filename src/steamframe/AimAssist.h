@@ -31,7 +31,7 @@ class HitObject;
 // average error, per flipper and per position along it, turns the next lines; kept per table in aim-assist.json (preferences folder).
 // A faint cone around the line shows the expected error, narrowing as the flips add up.
 //
-// The flip is delayed by a reaction time (Player.AimAssistDelay, 100 ms of real time by default, game time scaled by slow motion): the
+// The flip is delayed by a reaction time (Player.AimAssistDelay, 10 ms of real time by default, game time scaled by slow motion): the
 // dry run first lets the ball roll on the lowered flipper for that time, then fires it. The calibration measures flips without delay.
 //
 // For all tables (Player.AimAssist), off by default, only while the cheats are on (Player.Cheats); switched from the menu or with the
