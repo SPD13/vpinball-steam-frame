@@ -318,6 +318,9 @@ public:
    int m_meshLevel = -1; // Level drawn in the main view at the last frame (-1: the full mesh)
    std::shared_ptr<VPX::MeshTiles> m_meshTiles; // Its triangles grouped by tile, for a large part (see steamframe/MeshTiles.h)
    const Matrix3D& GetFullMatrix() const { return m_fullMatrix; } // Its placement at the last render (levels by tile, see steamframe/MeshTiles.h)
+   // Uploads m_mesh.m_vertices again at the next render: for a part whose vertex buffer is dynamic (a mesh with animation frames, drawn
+   // at m_currentFrame -1), such as the line of the aim assist (steamframe/AimAssist.h)
+   void SetVerticesChanged() { m_vertexBufferRegenerate = true; m_mesh.m_validBounds = false; }
 #endif
 
 private:

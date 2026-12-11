@@ -21,6 +21,12 @@ target_sources(vpinball PRIVATE
    src/steamframe/DefaultCabinet.cpp
    src/steamframe/OutlaneDeflectors.h
    src/steamframe/OutlaneDeflectors.cpp
+   src/steamframe/BottomFlippers.h
+   src/steamframe/BottomFlippers.cpp
+   src/steamframe/SlowMotion.h
+   src/steamframe/SlowMotion.cpp
+   src/steamframe/AimAssist.h
+   src/steamframe/AimAssist.cpp
    src/steamframe/CabinetLauncherPage.h
    src/steamframe/CabinetLauncherPage.cpp
    src/steamframe/Launcher.h

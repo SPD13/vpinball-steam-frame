@@ -220,6 +220,10 @@ PropBool(Player, SimplifiedReflections, "Simplified reflections"s, "The parts dr
 PropBool(Player, OutlaneDeflectors, "Outlane deflectors"s, "Red slanted pieces at the top of the outer drain lanes (outlanes): the ball bounces back into the inlane instead of draining. Games played with them are marked as assisted in the scores"s, false);
 // Cheats, for all tables, off by default (menu of the table): only when on does the Toggle Outlane Deflectors action do anything, and can the wedges appear
 PropBool(Player, Cheats, "Cheats"s, "Allow the aids that change how the game plays, such as the drain bumpers (outlane deflectors) switched with their button. Off, the button does nothing and the drain bumpers never appear. Games played with an aid are marked as assisted in the scores"s, false);
+// Slow motion near the flippers and aim assist, see src/steamframe/SlowMotion.h and AimAssist.h; for all tables, off by default, only with the cheats on
+PropBool(Player, SlowMotion, "Slow motion near the flippers"s, "The game slows down while a ball comes down to the flippers, and goes back to normal speed once it has left them. The table's sounds are muted while slowed. Games played with it are marked as assisted in the scores"s, false);
+PropFloat(Player, SlowMotionSpeed, "Slow motion speed"s, "Speed of the game while it is slowed down near the flippers: 50% is half speed, twice the time to react"s, 0.25f, 0.9f, 0.5f);
+PropBool(Player, AimAssist, "Aim assist"s, "While a ball rolls on a lowered flipper, a line shows where it would go if the flipper were fired now, up to the first thing it would hit. Games played with it are marked as assisted in the scores"s, false);
 #endif
 PropBool(Player, UseNVidiaAPI, "Alternative Depth Buffer"s, "Use NVidia API to manage Depth Buffer on DirectX 9 only. May solve some rendering issues"s, false);
 PropBool(Player, SoftwareVertexProcessing, "Software Vertex Processing"s, "Activate this on DirectX 9 only, if you have issues using an old Intel graphics chip"s, false);

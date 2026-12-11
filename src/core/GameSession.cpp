@@ -26,6 +26,8 @@
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/DefaultCabinet.h"
 #include "steamframe/OutlaneDeflectors.h"
+#include "steamframe/SlowMotion.h"
+#include "steamframe/AimAssist.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/MeshSimplifier.h"
 #include "steamframe/LightMapPruning.h"
@@ -604,7 +606,12 @@ void GameSession::CompleteSession(Player &host)
 #endif
    // Outlane deflectors: found once the script has set the table up (its options may switch the outlane posts), play suspended
    if (host.m_playMode == Player::PlayMode::Play && !host.m_isLobby)
+   {
       host.m_outlaneDeflectors = OutlaneDeflectors::Create(&host, m_physics);
+      // Slow motion near the flippers and aim assist, cheats (src/steamframe/SlowMotion.h, AimAssist.h)
+      host.m_slowMotion = SlowMotion::Create(&host);
+      host.m_aimAssist = AimAssist::Create(&host);
+   }
 #endif
 
    // Update the play statistics of the frontend info file along the table (see docs/FileLayout.md)
@@ -720,6 +727,16 @@ void GameSession::ShutdownTableSession(Player& host)
    m_vball.clear();
 
 #ifdef VPX_STEAM_FRAME
+   if (host.m_slowMotion)
+   {
+      host.m_slowMotion->Stop();
+      host.m_slowMotion.reset();
+   }
+   if (host.m_aimAssist)
+   {
+      host.m_aimAssist->Remove();
+      host.m_aimAssist.reset();
+   }
    if (host.m_outlaneDeflectors)
    {
       host.m_outlaneDeflectors->Remove();

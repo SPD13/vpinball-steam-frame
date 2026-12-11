@@ -112,6 +112,12 @@ public:
 
    FlipperMoverObject m_flipperMover;
 
+#if defined(VPX_STEAM_FRAME)
+   // A copy that the aim assist simulates (src/steamframe/AimAssist.h): Collide only changes the ball and the flipper, without events,
+   // rumble or ball control
+   bool m_dryRun = false;
+#endif
+
 private:
    uint32_t m_last_hittime;
    // Contacts of the last RUMBLE_WINDOW_MS, summed for the contact rumble, see Collide()

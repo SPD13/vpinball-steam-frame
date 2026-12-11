@@ -23,6 +23,8 @@
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/DefaultCabinet.h"
 #include "steamframe/OutlaneDeflectors.h"
+#include "steamframe/SlowMotion.h"
+#include "steamframe/AimAssist.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/MeshSimplifier.h"
 #include "steamframe/LightMapPruning.h"
@@ -1847,6 +1849,11 @@ void Player::UpdateGameLogic()
          const uint64_t now = SDL_GetTicksNS() / 1000;
          if (m_physics->IsStarted() && now > m_physics->GetCurrentTime() + maxCatchUp)
             m_physics->SkipTime(now - (m_physics->GetCurrentTime() + maxCatchUp));
+#ifdef VPX_STEAM_FRAME
+         // Slow motion near the flippers: the part of the real time the game does not live is skipped (src/steamframe/SlowMotion.h)
+         if (m_slowMotion)
+            m_slowMotion->Update(now);
+#endif
          m_physics->UpdatePhysics(now); // Update physics (also triggering events, syncing with controller)
          m_pininput.UpdateRumble(); // Send the rumble triggered by the physics update
          // TODO These updates should also be done directly in the physics engine after collision events
@@ -2166,6 +2173,10 @@ void Player::PrepareFrame()
       m_defaultCabinet->Update();
    if (m_outlaneDeflectors)
       m_outlaneDeflectors->Update();
+   if (m_slowMotion)
+      m_slowMotion->UpdateFrame(IsPlaying());
+   if (m_aimAssist)
+      m_aimAssist->Update();
 #endif
 
    m_overall_frames++; // This causes the next VPinMAME <-> VPX sync to update light status which can be heavy since it needs to perform PWM integration of all lights

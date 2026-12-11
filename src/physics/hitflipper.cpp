@@ -943,6 +943,9 @@ void HitFlipper::Collide(const CollisionEvent& coll)
       else return;
 #endif
    }
+#if defined(VPX_STEAM_FRAME)
+   if (!m_dryRun) // A copy simulated by the aim assist (src/steamframe/AimAssist.h)
+#endif
    if (BallControl* const ballControl = m_physics->GetBallControl())
       ballControl->SetDraggedBall(pball->m_pBall); // Ball control most recently collided with flipper
 
@@ -1044,6 +1047,11 @@ void HitFlipper::Collide(const CollisionEvent& coll)
       pball->ApplySurfaceImpulse(jt * crossB, jt * tangent);
       m_flipperMover.ApplyImpulse(-jt * crossF);
    }
+
+#if defined(VPX_STEAM_FRAME)
+   if (m_dryRun)
+      return; // A copy simulated by the aim assist: no event, no rumble
+#endif
 
 #ifdef C_DYNAMIC
    pball->m_dynamic = C_DYNAMIC; // reactive ball if quenched
