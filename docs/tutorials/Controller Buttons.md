@@ -26,7 +26,7 @@ Jurassic Park (Sega 1997)*.
 | Thumbstick click | Left | Cabinet positioning: the lockbar follows the two controllers, press again to fix it | |
 | Thumbstick | Right | Plunger: pull it towards you, then let go | Left / right: change a value |
 | Thumbstick click | Right | Launch button, on the tables that have one instead of a plunger | Settings pages: back to the defaults |
-| D-pad | Left | | Move the selection; left / right changes a value |
+| D-pad | Left | Down: slow motion near the flippers on / off; up: aim assist on / off (once Cheats is on in the menu) | Move the selection; left / right changes a value |
 | View button | Left | Open the menu | |
 | Menu button | Right | Quit the table, back to the lobby | |
 | A | Right | Start a game | Settings pages: save the changes |
@@ -64,8 +64,9 @@ real machine does.
 
 ### D-pad and view button
 
-The d-pad moves in the menu; left and right change a value. The view button, the small button next to the d-pad, opens the menu, during
-a game and in the lobby.
+The d-pad moves in the menu; left and right change a value. During a game, once **Cheats** is on in the menu, down switches slow motion
+near the flippers and up the aim assist (see the README, Cheats). The view button, the small button next to the d-pad, opens the menu,
+during a game and in the lobby.
 
 ![The d-pad](img/controls-06-dpad.jpg)
 
