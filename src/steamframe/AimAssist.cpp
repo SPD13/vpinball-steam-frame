@@ -43,7 +43,7 @@ constexpr float MAX_MEASURED_ERROR_DEG = 20.f; // A larger error is something el
 constexpr uint32_t MAX_MEASURE_MS = 300; // Game time after a flip to see the ball leave the flipper
 
 std::atomic<bool> s_on { false };
-std::atomic<float> s_delayMs { 100.f };
+std::atomic<float> s_delayMs { 10.f };
 
 bool PassesThrough(const IEditable* editable)
 {
