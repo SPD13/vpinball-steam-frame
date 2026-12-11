@@ -17,6 +17,8 @@
 #include "steamframe/ControllerLayouts.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/OutlaneDeflectors.h"
+#include "steamframe/SlowMotion.h"
+#include "steamframe/AimAssist.h"
 #include "steamframe/Passthrough.h"
 #include "steamframe/PinOneLayoutPopup.h"
 #include "steamframe/Vibrations.h"
@@ -1068,9 +1070,12 @@ void InputManager::CheckPassthroughDefaultMapping()
 {
    CheckXRDefaultMapping(m_passthroughActionId, 33, "Y"s);
    CheckXRDefaultMapping(m_outlaneDeflectorsActionId, 32, "X"s);
+   // The d-pad of the left controller navigates the menu, and has no role during a game: slow motion and the aim assist take it then
+   CheckXRDefaultMapping(m_slowMotionActionId, 35, "Left d-pad down"s, true);
+   CheckXRDefaultMapping(m_aimAssistActionId, 34, "Left d-pad up"s, true);
 }
 
-void InputManager::CheckXRDefaultMapping(unsigned int actionId, unsigned int button, const string& buttonName)
+void InputManager::CheckXRDefaultMapping(unsigned int actionId, unsigned int button, const string& buttonName, bool sharedWithMenu)
 {
    InputAction* const defaulted = m_inputActions[actionId].get();
    if (!defaulted->IsMapped() || defaulted->GetMappingString() != defaulted->GetDefaultMappingString())
@@ -1079,9 +1084,9 @@ void InputManager::CheckXRDefaultMapping(unsigned int actionId, unsigned int but
    const vector<ButtonMapping> mapping = ButtonMapping::Create(xrId, button);
    for (const auto& action : m_inputActions)
    {
-      if (action.get() != defaulted && action->HasMapping(mapping))
+      if (action.get() != defaulted && action->HasMapping(mapping) && !(sharedWithMenu && IsUINavigationActionId(action->GetActionId())))
       {
-         PLOGI << buttonName << " of the right controller is mapped to '" << action->GetLabel() << "': the " << defaulted->GetLabel() << " action is left unmapped";
+         PLOGI << buttonName << " of the controller is mapped to '" << action->GetLabel() << "': the " << defaulted->GetLabel() << " action is left unmapped";
          defaulted->ClearMapping();
          defaulted->SaveMapping(m_appSettings);
          m_appSettings.Save();
@@ -1304,6 +1309,37 @@ void InputManager::CreateInputActions()
                return;
             if (m_player->m_outlaneDeflectors)
                m_player->m_outlaneDeflectors->Toggle();
+         }))->GetActionId();
+   // Steam Frame Edition: slow motion near the flippers and aim assist on and off, for all tables (src/steamframe/SlowMotion.h, AimAssist.h).
+   // Down and up of the left controller's d-pad by default, which only navigates the menu (see CheckPassthroughDefaultMapping): ignored
+   // while the menu is open. Nothing while the cheats are off (Player.Cheats)
+   m_slowMotionActionId = AddAction(
+      std::make_unique<InputAction>(this, "SlowMotion"s, "Toggle Slow Motion"s,
+   #ifdef ENABLE_XR
+         "OpenXR;35"s,
+   #else
+         ""s,
+   #endif
+         [this](const InputAction&, bool, bool isPressed)
+         {
+            if (!isPressed || m_player->m_isLobby || (m_player->m_liveUI && m_player->m_liveUI->IsOpened()))
+               return;
+            if (m_player->m_slowMotion)
+               m_player->m_slowMotion->Toggle();
+         }))->GetActionId();
+   m_aimAssistActionId = AddAction(
+      std::make_unique<InputAction>(this, "AimAssist"s, "Toggle Aim Assist"s,
+   #ifdef ENABLE_XR
+         "OpenXR;34"s,
+   #else
+         ""s,
+   #endif
+         [this](const InputAction&, bool, bool isPressed)
+         {
+            if (!isPressed || m_player->m_isLobby || (m_player->m_liveUI && m_player->m_liveUI->IsOpened()))
+               return;
+            if (m_player->m_aimAssist)
+               m_player->m_aimAssist->Toggle();
          }))->GetActionId();
 #endif
 
