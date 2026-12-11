@@ -224,7 +224,7 @@ PropBool(Player, SlowMotion, "Slow motion near the flippers"s, "The game slows d
 PropFloat(Player, SlowMotionSpeed, "Slow motion speed"s, "Speed of the game while it is slowed down near the flippers: 50% is half speed, twice the time to react"s, 0.25f, 0.9f, 0.5f);
 PropBool(Player, AimAssist, "Aim assist"s, "While a ball rolls on a lowered flipper, a line shows where it would go if the flipper were fired now, up to the first thing it would hit. Games played with it are marked as assisted in the scores"s, false);
 PropBool(Player, Rewind, "Rewind"s, "Holding the Rewind button takes the balls back along their path, up to 10 seconds; let go and the game goes on from there. Points and lights stay as they are, and a ball the table has caught (a lock, the drain) cannot go back. Games played with it are marked as assisted in the scores"s, false);
-PropFloat(Player, AimAssistDelay, "Aim assist delay"s, "The line shows the shot of a flip pressed this long after the line is seen, while the ball keeps rolling: your reaction time. In slow motion it counts in real time"s, 0.f, 200.f, 100.f);
+PropFloat(Player, AimAssistDelay, "Aim assist delay"s, "The line shows the shot of a flip pressed this long after the line is seen, while the ball keeps rolling: your reaction time. In slow motion it counts in real time"s, 0.f, 200.f, 10.f);
 #endif
 PropBool(Player, UseNVidiaAPI, "Alternative Depth Buffer"s, "Use NVidia API to manage Depth Buffer on DirectX 9 only. May solve some rendering issues"s, false);
 PropBool(Player, SoftwareVertexProcessing, "Software Vertex Processing"s, "Activate this on DirectX 9 only, if you have issues using an old Intel graphics chip"s, false);
