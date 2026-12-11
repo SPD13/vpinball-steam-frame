@@ -339,8 +339,13 @@ void TableLibrary::LoadJson()
          }
       }
 
-      std::lock_guard lock(m_mutex);
-      m_tables = std::move(tables);
+      {
+         std::lock_guard lock(m_mutex);
+         m_tables = std::move(tables);
+      }
+      // A new revision: a list built before the load (empty) is built again, even when the scan that follows changes nothing
+      // (the cabinet launcher only follows the revision, so it kept showing 'No tables yet' after a restart)
+      m_revision++;
    } catch (const std::exception& e) {
       Log(LogLevel::Error, "Failed to parse tables.json: "s + e.what());
    }
