@@ -666,7 +666,7 @@ Turned on under **Cheats** (**Aim assist**, or up on the left d-pad): while a ba
 Turned on under **Cheats** (**Rewind**), then **held** with its button (left on the d-pad of the left controller): the game stops, and the balls go back along the path they took, with the flippers, faster the longer you hold, up to 10 seconds back. Let go, and the game goes on from that moment, each ball with the speed it had then: play the shot again.
 
 - **Only the balls go back.** Points, lights, modes and dropped targets stay as they are: a ball that goes through a switch again scores it again.
-- **A ball the table has caught cannot come back**: once a ball falls in the drain, a lock or a scoop, the game has counted it, and the rewind starts over from the moment the table lets a ball go. The same when a ball is added (a multiball) or taken away.
+- **A ball past the flippers can still come back**, until it reaches the drain switch (the hole or rollover under the flippers that tells the game the ball has drained). From then, the game has counted it and the button says so. The same for a ball caught in a lock or a scoop; the rewind starts over from the moment the table lets a ball go, or adds one (a multiball).
 - **To save a ball going down**: turn slow motion on too. With the rewind on, slow motion also slows the game down while a ball heads for the drain, below the flippers or down an outlane, which leaves time to press the button before the drain catches it.
 - While rewinding, the table's sounds are muted and a rewind sound plays; the notice at the top counts the seconds.
 - For every table; games played with the rewind on are marked *Assisted*.

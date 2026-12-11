@@ -24,8 +24,9 @@ class HitFlipper;
 // speed included, and the game goes on from there: the later history is dropped.
 //
 // Only the balls and the flippers go back: the table keeps what happened meanwhile (points, lights, modes, dropped targets), since the
-// ROM and the script cannot be restored. So the history only covers balls moving freely: it starts again whenever a ball is caught by
-// a kicker (a lock, a scoop, the drain) or released by one, or a ball is created or destroyed. A drained ball cannot come back; with
+// ROM and the script cannot be restored. So the history only covers balls moving freely: a ball caught by a kicker (a lock, a scoop)
+// or that reached the drain switch (IsDrained) leaves it, and it starts again when the table releases a ball (or creates one). A
+// drained ball never comes back, even on tables whose trough does not catch it in a kicker; with
 // slow motion on, the game slows down as a ball heads for the drain (SlowMotion), leaving time to press the button before it gets there.
 //
 // For all tables (Player.Rewind), off by default, only while the cheats are on (Player.Cheats); switched from the menu, held with the
@@ -55,6 +56,10 @@ public:
    bool IsActive() const; // On, with the cheats on: the game is then marked as assisted
    bool WasActiveSince(std::chrono::steady_clock::time_point time) const;
    bool IsRewinding() const { return m_rewinding; } // Game clock frozen, balls going back
+   // The table has counted the ball as drained, so it never goes back: it entered a trigger or a kicker below the bottom flippers' tips
+   // (the drain switch: its Hit event tells the script and the ROM), was caught by a kicker, or has rested past the tips for a second
+   // (a table that reads its trough otherwise). A ball past the tips that has not reached the drain switch yet can still be rewound
+   bool IsDrained(const Ball* ball) const;
    std::string GetStatus() const;
 
 private:
@@ -76,7 +81,9 @@ private:
    };
 
    explicit Rewind(Player* player);
-   bool BallsChanged(); // A ball caught or released by a kicker, created or destroyed since the last check (then remembered)
+   bool IsTracked(const Ball* ball) const; // Not held by a kicker, not drained: recorded
+   void UpdateTracking(); // A ball no longer tracked leaves the history; a new one clears it
+   bool HistoryBallsGone() const; // A ball of the history was destroyed or caught while rewinding (by the script)
    void Record();
    void StartRewind();
    void ShowAt(double timeUs);
@@ -89,7 +96,13 @@ private:
    std::vector<Flipper*> m_flipperParts;
    std::vector<HitFlipper*> m_flippers;
    std::deque<Snapshot> m_history;
-   std::vector<std::pair<const Ball*, bool>> m_lastBalls; // Balls of the last check, and whether each was held by a kicker
+   std::vector<const Ball*> m_tracked; // Balls recorded at the last check
+   bool m_drained = false; // A ball drained since the last one was released: a press says so
+   float m_tipY = 1e30f; // Lower tip of the bottom flippers at rest (none found: only kickers end the history)
+   std::vector<std::pair<float, float>> m_shooterLanes; // x ranges of the plungers
+   std::vector<const void*> m_drainParts; // Triggers and kickers below the tips, as the IFireEvents* a ball's m_vpVolObjs holds
+   std::vector<std::pair<const Ball*, double>> m_restingPastTips; // Balls still past the tips, since when (timeline)
+   std::vector<const Ball*> m_restedPastTips; // Those resting there for a second: drained
    double m_timelineUs = 0.;
    uint64_t m_lastGameUs = 0; // Game time at the last Update
    uint64_t m_lastNowUs = 0;
