@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 class Player;
 class Ball;
@@ -62,12 +64,14 @@ public:
 private:
    explicit SlowMotion(Player* player);
    bool IsWanted(); // A ball near the flippers, not resting (cradled), with slow motion active
+   bool IsDraining(float x, float y, float vy) const; // Below the flipper pivots, going down, outside the shooter lanes
    void ApplyVolume(float gain);
 
    Player* const m_player;
    VPX::SteamFrame::BottomFlippers m_flippers;
    std::string m_reason;
    float m_ballRadius = 25.f;
+   std::vector<std::pair<float, float>> m_shooterLanes; // x ranges of the plungers
    float m_maxReach = 0.f; // Upper bound of the zone, for the balls considered
 
    uint64_t m_lastNowUs = 0;

@@ -8,8 +8,10 @@
 #include "audio/AudioPlayer.h"
 #include "parts/ball.h"
 #include "parts/flipper.h"
+#include "parts/plunger.h"
 #include "physics/PhysicsEngine.h"
 #include "steamframe/OutlaneDeflectors.h"
+#include "steamframe/Rewind.h"
 #include "ui/live/LiveUI.h"
 
 #include "miniaudio/miniaudio.h"
@@ -29,6 +31,7 @@ constexpr float LOOK_UP = 600.f; // Balls higher than this above the flippers ar
 constexpr float RESTING_SPEED = 0.5f; // A ball slower than this (50 VPU/s) for RESTING_US is resting, e.g. cradled [VPU/VPT]
 constexpr double RESTING_US = 150000.;
 constexpr int MAX_LOGGED_CHANGES = 200; // Changes of speed logged per table
+constexpr float DRAIN_SPEED = 0.3f; // With the rewind on: a ball below the flipper pivots going down faster than this heads for the drain [VPU/VPT]
 
 float Smoothstep(float t)
 {
@@ -188,6 +191,14 @@ std::unique_ptr<SlowMotion> SlowMotion::Create(Player* player)
    std::unique_ptr<SlowMotion> slowMotion(new SlowMotion(player));
    slowMotion->m_flippers = VPX::SteamFrame::FindBottomFlippers(player->m_ptable, slowMotion->m_reason);
    slowMotion->m_ballRadius = DEFAULT_BALL_SIZE;
+   // Shooter lanes, left out of the drain watch (a weak plunge falls back down them)
+   for (IEditable* editable : player->m_ptable->GetParts())
+      if (editable->GetItemType() == eItemPlunger)
+      {
+         const Plunger* const plunger = static_cast<const Plunger*>(editable);
+         const float margin = plunger->m_d.m_width + slowMotion->m_ballRadius;
+         slowMotion->m_shooterLanes.emplace_back(plunger->m_d.m_v.x - margin, plunger->m_d.m_v.x + margin);
+      }
    if (!slowMotion->IsAvailable())
    {
       PLOGI << "[SlowMotion] Not available on this table (" << slowMotion->m_reason << ')';
@@ -288,12 +299,24 @@ bool SlowMotion::IsInZone(float x, float y) const
    return x >= min(tipL.x, tipR.x) - m_ballRadius && x <= max(tipL.x, tipR.x) + m_ballRadius && y >= top && y <= bottom;
 }
 
+bool SlowMotion::IsDraining(float x, float y, float vy) const
+{
+   if (vy < DRAIN_SPEED || y < min(m_flippers.left->m_d.m_Center.y, m_flippers.right->m_d.m_Center.y))
+      return false;
+   for (const auto& [x0, x1] : m_shooterLanes)
+      if (x >= x0 && x <= x1)
+         return false;
+   return true;
+}
+
 bool SlowMotion::IsWanted()
 {
    if (!IsActive() || m_player->m_physics == nullptr)
       return false;
    const Vertex3Ds& g = m_player->m_physics->GetGravity(); // [VPU/VPT^2]
    const float topY = min(m_flippers.left->m_d.m_Center.y, m_flippers.right->m_d.m_Center.y) - LOOK_UP;
+   // With the rewind on, the game also slows down as a ball heads for the drain, leaving time to rewind before the table catches it
+   const bool drainWatch = m_player->m_rewind && m_player->m_rewind->IsActive();
    bool wanted = false;
    size_t index = 0;
    for (const Ball* ball : m_player->m_vball)
@@ -306,7 +329,7 @@ bool SlowMotion::IsWanted()
             m_restingSinceGameUs[i] = 0.;
          continue; // Held, too far up, or above the playfield (on a ramp)
       }
-      bool near = IsInZone(d.m_pos.x, d.m_pos.y);
+      bool near = IsInZone(d.m_pos.x, d.m_pos.y) || (drainWatch && IsDraining(d.m_pos.x, d.m_pos.y, d.m_vel.y));
       // Where its speed and the gravity take it within the lead time, walls ignored (one deflected toward the flippers is caught by the
       // next frames)
       for (float t = 1.f; !near && t <= static_cast<float>(LEAD_US / DEFAULT_STEPTIME); t += 1.f) // VPT steps (10 ms)
@@ -353,6 +376,11 @@ void SlowMotion::Update(uint64_t nowUs)
    const auto now = std::chrono::steady_clock::now();
    if (IsActive())
       m_lastActive = now;
+   if (m_player->m_rewind && m_player->m_rewind->IsRewinding())
+   {
+      ApplyVolume(0.f); // The game clock is frozen by the rewind, which plays its own sound
+      return;
+   }
 
    if (IsWanted())
       m_lastWantedGameUs = m_gameUs;
@@ -390,6 +418,7 @@ void SlowMotion::Update(uint64_t nowUs)
 
 void SlowMotion::UpdateFrame(bool playing)
 {
+   playing = playing && !(m_player->m_rewind && m_player->m_rewind->IsRewinding()); // The drone pauses while rewinding
    if (m_sound)
       m_sound->Tick(playing);
    if (!playing)

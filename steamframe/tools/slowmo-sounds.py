@@ -3,6 +3,9 @@
 #   slowmo-enter.wav  ~0.35 s  a falling whoosh over a soft low thump, as the game slows down
 #   slowmo-hold.wav    4 s     a low, muffled drone with a slow heartbeat, looped while slowed (seamless: every period divides 4 s)
 #   slowmo-exit.wav   ~0.2 s   the whoosh rising back
+# and those of the rewind (src/steamframe/Rewind.h):
+#   rewind-loop.wav    2 s     a tape running backward: fast falling chirps over a hiss, looped while rewinding (seamless)
+#   rewind-end.wav   ~0.3 s   a thump and a rising whoosh, as the game starts again
 # Pure Python (no numpy), 48 kHz 16-bit stereo.
 #
 # Usage: steamframe/tools/slowmo-sounds.py [output folder]   (default: src/assets/sounds)
@@ -138,12 +141,58 @@ def make_hold(folder):
     write_wav(os.path.join(folder, 'slowmo-hold.wav'), left, right, 0.35)
 
 
+def make_rewind_loop(folder):
+    duration = 2.0
+    n = int(duration * RATE)
+    # Chirps 12 a second (24 in 2 s), each falling from 2600 to 900 Hz, a little detuned between the two ears
+    chirp_period = duration / 24
+    chans = []
+    rnd = random.Random(4)
+    fade = int(0.2 * RATE)
+    for c, detune in ((0, 1.0), (1, 1.03)):
+        out = [0.0] * n
+        for k in range(24):
+            start = int(k * chirp_period * RATE)
+            length = int(chirp_period * 0.8 * RATE)
+            phase = 0.0
+            for i in range(length):
+                t = i / RATE
+                u = i / length
+                f = detune * 900.0 * (2600.0 / 900.0) ** (1 - u)
+                phase += 2 * math.pi * f / RATE
+                env = min(1.0, t / 0.004) * (1 - u) ** 1.2
+                out[(start + i) % n] += 0.5 * env * math.sin(phase)
+        # Hiss of the tape: band noise with a fast flutter, its end faded into its start
+        noise = bandpass_sweep([rnd.uniform(-1, 1) for _ in range(n + fade)], 3500.0, 3500.0, 0.7)
+        hiss = noise[:n]
+        for i in range(fade):
+            w = i / fade
+            hiss[i] = hiss[i] * w + noise[n + i] * (1 - w)
+        for i in range(n):
+            flutter = 0.75 + 0.25 * math.sin(2 * math.pi * 12.0 * i / RATE)
+            out[i] = out[i] + 0.6 * hiss[i] * flutter
+        chans.append(out)
+    write_wav(os.path.join(folder, 'rewind-loop.wav'), chans[0], chans[1], 0.3)
+
+
+def make_rewind_end(folder):
+    left, right = whoosh(0.3, 250.0, 2800.0, 0.12, 5)
+    n = len(left)
+    env = [math.sin(math.pi * i / n) ** 1.2 for i in range(n)]
+    low = thump(n, 0.0, 120.0, 60.0, 0.06, 0.9)
+    left = [a * e * 0.7 + b for a, e, b in zip(left, env, low)]
+    right = [a * e * 0.7 + b for a, e, b in zip(right, env, low)]
+    write_wav(os.path.join(folder, 'rewind-end.wav'), left, right, 0.45)
+
+
 def main():
     folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'assets', 'sounds')
     os.makedirs(folder, exist_ok=True)
     make_enter(folder)
     make_hold(folder)
     make_exit(folder)
+    make_rewind_loop(folder)
+    make_rewind_end(folder)
 
 
 if __name__ == '__main__':
