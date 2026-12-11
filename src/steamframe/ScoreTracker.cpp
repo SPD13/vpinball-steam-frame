@@ -9,6 +9,8 @@
 #include "parts/pintable.h"
 #include "ui/live/LiveUI.h"
 #include "steamframe/OutlaneDeflectors.h"
+#include "steamframe/SlowMotion.h"
+#include "steamframe/AimAssist.h"
 #include "steamframe/ScoreStore.h"
 #include "steamframe/TableFixes.h"
 #include "plugins/ScoreboardPlugin.h"
@@ -183,9 +185,16 @@ void ScoreTracker::Start()
    m_lastPoll = std::chrono::steady_clock::now();
 }
 
+// An aid that changes how the game plays is on: the drain bumpers, slow motion near the flippers, the aim assist (games marked as assisted)
+bool ScoreTracker::AnyCheatActive() const
+{
+   return (m_player->m_outlaneDeflectors && m_player->m_outlaneDeflectors->IsActive()) || (m_player->m_slowMotion && m_player->m_slowMotion->IsActive())
+      || (m_player->m_aimAssist && m_player->m_aimAssist->IsActive());
+}
+
 void ScoreTracker::Update()
 {
-   if (m_player->m_outlaneDeflectors && m_player->m_outlaneDeflectors->IsActive())
+   if (AnyCheatActive())
       m_gameAssisted = m_sessionAssisted = true;
    const auto now = std::chrono::steady_clock::now();
    if (now - m_lastPoll < POLL_PERIOD)
@@ -389,7 +398,7 @@ void ScoreTracker::UpdateGame(const Reading& reading, std::optional<bool> inGame
             {
                m_inGame = true;
                m_gameStart = now;
-               m_gameAssisted = m_player->m_outlaneDeflectors && m_player->m_outlaneDeflectors->IsActive();
+               m_gameAssisted = AnyCheatActive();
                // Games start from zero, unlike the state restored with the memory of a machine that was left in the middle of a game
                m_gameFromZero = m_lastNoScore && now - *m_lastNoScore < GAME_START_ZERO_WINDOW;
                m_gameScores.clear();
@@ -427,7 +436,7 @@ void ScoreTracker::UpdateGame(const Reading& reading, std::optional<bool> inGame
             return;
          m_inGame = true;
          m_gameStart = now;
-         m_gameAssisted = m_player->m_outlaneDeflectors && m_player->m_outlaneDeflectors->IsActive();
+         m_gameAssisted = AnyCheatActive();
          m_gameFromZero = true;
          m_gamePlayers = 0;
          PLOGD << "[Scores] Game started (scores rising)";

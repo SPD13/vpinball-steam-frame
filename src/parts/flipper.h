@@ -186,6 +186,10 @@ private:
 
    // IFlipper
 public:
+#if defined(VPX_STEAM_FRAME)
+   // Its collider, while the table is played (the aim assist simulates a copy of it, src/steamframe/AimAssist.h)
+   HitFlipper* GetHitFlipper() const { return m_phitflipper; }
+#endif
    STDMETHOD(get_Elasticity)(/*[out, retval]*/ float *pVal);
    STDMETHOD(put_Elasticity)(/*[in]*/ float newVal);
    STDMETHOD(get_Scatter)(/*[out, retval]*/ float *pVal);

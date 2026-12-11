@@ -2,6 +2,7 @@
 
 #include "core/stdafx.h"
 #include "OutlaneDeflectors.h"
+#include "BottomFlippers.h"
 
 #include "core/editablereg.h"
 #include "core/player.h"
@@ -408,43 +409,12 @@ std::vector<OutlaneDeflectors::Wedge> OutlaneDeflectors::Detect(PinTable* table,
    std::vector<Wedge> wedges;
    const float R = DEFAULT_BALL_SIZE; // Radius of the default ball
 
-   // The two bottom flippers: the lowest pair in the lower half of the table, one on each side of the center pointing toward it at rest, at about the same
-   // height (tables may hide other flippers, e.g. under the apron)
-   const float midX = 0.5f * (table->m_left + table->m_right), midY = 0.5f * (table->m_top + table->m_bottom);
-   std::vector<Flipper*> lefts, rights;
-   for (IEditable* part : table->GetParts())
-   {
-      if (part->GetItemType() != eItemFlipper)
-         continue;
-      Flipper* const flipper = static_cast<Flipper*>(part);
-      const Vertex2D& c = flipper->m_d.m_Center;
-      if (c.y < midY || flipper->m_d.m_FlipperRadius < 40.f)
-         continue;
-      const Vertex2D tip = FlipperTip(flipper, flipper->m_d.m_StartAngle);
-      if (c.x < midX && tip.x > c.x)
-         lefts.push_back(flipper);
-      else if (c.x >= midX && tip.x < c.x)
-         rights.push_back(flipper);
-   }
-   Flipper* flippers[2] = { nullptr, nullptr };
-   for (Flipper* l : lefts)
-      for (Flipper* r : rights)
-      {
-         const Vertex2D& cl = l->m_d.m_Center;
-         const Vertex2D& cr = r->m_d.m_Center;
-         if (fabsf(cl.y - cr.y) > 100.f || fabsf((cl.x - midX) + (cr.x - midX)) > 150.f)
-            continue; // Not a mirrored pair
-         if (flippers[0] == nullptr || cl.y + cr.y > flippers[0]->m_d.m_Center.y + flippers[1]->m_d.m_Center.y)
-         {
-            flippers[0] = l;
-            flippers[1] = r;
-         }
-      }
-   if (flippers[0] == nullptr)
-   {
-      reason = "no pair of bottom flippers";
+   // The two bottom flippers (BottomFlippers.h)
+   const VPX::SteamFrame::BottomFlippers bottom = VPX::SteamFrame::FindBottomFlippers(table, reason);
+   if (!bottom.Found())
       return wedges;
-   }
+   Flipper* const flippers[2] = { bottom.left, bottom.right };
+   const float midX = 0.5f * (table->m_left + table->m_right);
    PLOGI << "[OutlaneDeflectors] Bottom flippers '" << flippers[0]->GetName() << "' (" << flippers[0]->m_d.m_Center.x << ", " << flippers[0]->m_d.m_Center.y << ") and '"
          << flippers[1]->GetName() << "' (" << flippers[1]->m_d.m_Center.x << ", " << flippers[1]->m_d.m_Center.y << ')';
    const Vertex2D pivotL = flippers[0]->m_d.m_Center, pivotR = flippers[1]->m_d.m_Center;

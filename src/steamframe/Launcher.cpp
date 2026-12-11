@@ -10,6 +10,8 @@
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/DefaultCabinet.h"
 #include "steamframe/OutlaneDeflectors.h"
+#include "steamframe/SlowMotion.h"
+#include "steamframe/AimAssist.h"
 #include "input/InputAction.h"
 #include "steamframe/Passthrough.h"
 #include "steamframe/PerfPanel.h"
@@ -875,14 +877,13 @@ void Launcher::AddHomePageLauncherItems(VPX::InGameUI::InGameUIPage& page)
    page.AddItem(std::make_unique<InGameUIItem>("Tables"s, "Play another table"s, "tables/picker"s));
 }
 
-// The button of the Toggle Outlane Deflectors action as it is mapped now: "Right X button" (the device name of the VR controllers left
-// out), "'X'" for a key, or a hint when nothing is mapped
-static string GetOutlaneDeflectorsKeyLabel(Player* player)
+// The button of an input action as it is mapped now: "Right X button" (the device name of the VR controllers left out), "'X'" for a key, or
+// a hint when nothing is mapped (actionLabel: its name in the Controls page)
+static string GetActionKeyLabel(Player* player, unsigned int id, const string& actionLabel)
 {
    const auto& actions = player->m_pininput.GetInputActions();
-   const unsigned int id = player->m_pininput.GetOutlaneDeflectorsActionId();
    if (id >= actions.size() || !actions[id]->IsMapped())
-      return "the Toggle Outlane Deflectors button (not mapped: set one in Controls)"s;
+      return "the "s + actionLabel + " button (not mapped: set one in Controls)"s;
    string label = actions[id]->GetMappingLabel();
    const string vrDevice = "VR Controller - "s;
    for (size_t pos = label.find(vrDevice); pos != string::npos; pos = label.find(vrDevice, pos))
@@ -939,7 +940,7 @@ void Launcher::AddHomePageTableItems(VPX::InGameUI::InGameUIPage& page)
          [player](int, const InGameUIItem*)
          {
             ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(("Pressing "s + GetOutlaneDeflectorsKeyLabel(player) + " makes drain bumpers appear to avoid draining on the sides"s).c_str());
+            ImGui::TextUnformatted(("Pressing "s + GetActionKeyLabel(player, player->m_pininput.GetOutlaneDeflectorsActionId(), "Toggle Outlane Deflectors"s) + " makes drain bumpers appear to avoid draining on the sides"s).c_str());
          }));
       if (OutlaneDeflectors::AreCheatsOn())
       {
@@ -958,6 +959,47 @@ void Launcher::AddHomePageTableItems(VPX::InGameUI::InGameUIPage& page)
                ImGui::AlignTextToFramePadding();
                ImGui::TextUnformatted(("Outlane deflectors: "s + (player->m_outlaneDeflectors ? player->m_outlaneDeflectors->GetStatus() : ""s)).c_str());
             }));
+
+         // Slow motion near the flippers and aim assist, for all tables (src/steamframe/SlowMotion.h, AimAssist.h)
+         if (player->m_slowMotion && player->m_slowMotion->IsAvailable())
+         {
+            page.AddItem(std::make_unique<InGameUIItem>( //
+               Settings::m_propPlayer_SlowMotion, //
+               []() { return SlowMotion::IsOn(); }, //
+               [](bool v) { SlowMotion::SetOn(v); }));
+            page.AddItem(std::make_unique<InGameUIItem>( //
+               Settings::m_propPlayer_SlowMotionSpeed, 100.f, "%3.0f %%"s, //
+               []() { return SlowMotion::GetSlowSpeed(); }, //
+               [](float, float v) { SlowMotion::SetSlowSpeed(v); }));
+            page.AddItem(std::make_unique<InGameUIItem>("Slow motion button"s, "The button is the Toggle Slow Motion action of the Controls page"s,
+               [player](int, const InGameUIItem*)
+               {
+                  ImGui::AlignTextToFramePadding();
+                  ImGui::TextUnformatted(("Pressing "s + GetActionKeyLabel(player, player->m_pininput.GetSlowMotionActionId(), "Toggle Slow Motion"s)
+                     + " switches slow motion: the game slows down while a ball comes to the flippers"s).c_str());
+               }));
+         }
+         if (player->m_aimAssist && player->m_aimAssist->IsAvailable())
+         {
+            page.AddItem(std::make_unique<InGameUIItem>( //
+               Settings::m_propPlayer_AimAssist, //
+               []() { return AimAssist::IsOn(); }, //
+               [](bool v) { AimAssist::SetOn(v); }));
+            page.AddItem(std::make_unique<InGameUIItem>("Aim assist button"s, "The button is the Toggle Aim Assist action of the Controls page"s,
+               [player](int, const InGameUIItem*)
+               {
+                  ImGui::AlignTextToFramePadding();
+                  ImGui::TextUnformatted(("Pressing "s + GetActionKeyLabel(player, player->m_pininput.GetAimAssistActionId(), "Toggle Aim Assist"s)
+                     + " switches the aim assist: a line shows where a ball on a lowered flipper would go"s).c_str());
+               }));
+         }
+         if ((player->m_slowMotion && !player->m_slowMotion->IsAvailable()) || (player->m_aimAssist && !player->m_aimAssist->IsAvailable()))
+            page.AddItem(std::make_unique<InGameUIItem>("Slow motion and aim assist status"s, "They need a pair of flippers at the bottom of the playfield"s,
+               [](int, const InGameUIItem*)
+               {
+                  ImGui::AlignTextToFramePadding();
+                  ImGui::TextUnformatted("No pair of bottom flippers found on this table: slow motion and aim assist are not available");
+               }));
       }
    }
 }
