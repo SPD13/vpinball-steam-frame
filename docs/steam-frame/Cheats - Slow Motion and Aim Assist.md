@@ -1,6 +1,8 @@
 # Cheats: slow motion and aim assist (design)
 
-Status: design, 2026-12-10, nothing implemented. Two new aids for the **Cheats** section of the table's menu, next to the drain bumpers
+Status: implemented on branch `cheats-slowmo` (2026-12-10), checked on the Mac with Medieval Madness (a dry run 0.7° from the real
+flip before any calibration, slow motion in and out, the line drawn); headset test pending. Where the code differs from this design, an
+*Implemented:* note says so. Two new aids for the **Cheats** section of the table's menu, next to the drain bumpers
 ([Outlane Deflectors](Outlane%20Deflectors.md)):
 
 - **Slow motion near the flippers**: the whole game slows down (½× by default) while a ball comes down to the flippers, and goes back
@@ -173,8 +175,8 @@ back (no whoosh at every bounce); a phase shorter than the enter sound fades it 
 ### 2.7 Limits
 
 - **Tables without the time fence**: a table carrying its own old copy of `core.vbs`, without `TimeFence`, leaves the ROM at real speed
-  while the ball slows: playable, but the ROM's timers (ball save, modes) run twice as fast as the playfield. Listed in the log
-  (`[SlowMotion] ROM not time-fenced`), the sweep (5) gives their number.
+  while the ball slows: playable, but the ROM's timers (ball save, modes) run twice as fast as the playfield. *Implemented:* not
+  detected nor logged yet; the sweep (5) would give their number.
 - **Scripts on real time**: script code that reads the real clock (VBScript `Timer`, `Now`), FlexDMD or UltraDMD animations, and PuP
   video timings stay at real speed.
 - **Analog nudge**: the sensor of a cabinet is read at real speed; its filter is in game time. To check with a cabinet; the controller
@@ -240,7 +242,10 @@ So the aim assist **calibrates itself on the real flips**:
 - saved per table (in the table's settings folder), so that a table played often is precise from its first ball.
 
 Until a bin has a few flips, the line is drawn with a **faint cone** around it, its width the expected error; the cone narrows as the
-calibration improves. The log gives the error per flipper (`[AimAssist] left flipper: 37 flips, error 0.8°`).
+calibration improves. The log gives the error per flipper (`[AimAssist] left flipper: 37 flips, error 0.8°`). *Implemented:* the log gives
+each measured flip (`[AimAssist] Left flip at 55% of the flipper: 0.73 degrees from the dry run`); the calibration file is
+`aim-assist.json` in the preferences folder, keyed by the table's file name; the line starts at the ball. The release delay of slow
+motion is 80 ms (150 ms kept the game slow after a ball had clearly left the flippers).
 
 ### 3.4 Limits
 

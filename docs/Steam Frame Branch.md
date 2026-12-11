@@ -1092,6 +1092,28 @@ Files: `src/steamframe/OutlaneDeflectors.h/.cpp` (new), `src/assets/fixes/outlan
 `src/steamframe/ScoreStore.h/.cpp`, `src/steamframe/ScoreTracker.h/.cpp`, `src/steamframe/ScoresPage.cpp`, `src/steamframe/WebServerLibrary.cpp`,
 `src/steamframe/Backup.cpp`, `src/assets/web/scores.js`, `src/assets/web/styles.css`, `steamframe/steamframe.cmake`.
 
+## 44. Slow motion near the flippers and aim assist (branch `cheats-slowmo`, 2026-12-10)
+
+- **What.** Two more cheats, for all tables, off by default, only while *Cheats* is on (`Player.SlowMotion`, `Player.SlowMotionSpeed`,
+  `Player.AimAssist`, application-wide): the game slows down (half speed by default) while a ball comes down to the bottom flippers, with
+  the table's sounds muted and a slow-motion sound instead; a cyan line shows where a ball on a lowered flipper would go if the flipper were
+  fired now, up to the first hit. Menu items under *Cheats*, actions *Toggle Slow Motion* and *Toggle Aim Assist* (down and up of the left
+  d-pad by default, ignored while the menu is open, where the d-pad navigates). Games played with them are marked *assisted*.
+- **How.** Slow motion skips part of the real time at each frame (`PhysicsEngine::SkipTime`, as for a pause) before `UpdatePhysics`: the
+  physics runs the same steps, fewer per real second, and the script and PinMAME (fenced on game time by core.vbs) follow. The zone is the
+  reach of the two bottom flippers (`BottomFlippers.h`, shared with the outlane deflectors), entered when a ball is predicted there within
+  0.35 s; ramps of 120/250 ms; a ball resting for 150 ms (cradled) left out. The table's sounds go through `AudioPlayer::SetMainVolume`
+  scaled by the ramp (`Player::UpdateVolume` restores them); the effect is three generated WAVs (`steamframe/tools/slowmo-sounds.py`)
+  played on the backglass engine with miniaudio. The aim assist simulates copies of the flipper collider (`HitFlipper::m_dryRun`: no
+  events, rumble or ball control in `Collide`) and of the ball in 1 ms steps, then traces the path against the static colliders (a grid
+  of their bounds, their `HitTest`); the line is a primitive with a dynamic vertex buffer (`Primitive::SetVerticesChanged`). Real flips
+  calibrate it per table and position along the flipper (`aim-assist.json`). Design: `docs/steam-frame/Cheats - Slow Motion and Aim Assist.md`.
+
+Files: `src/steamframe/SlowMotion.h/.cpp`, `AimAssist.h/.cpp`, `BottomFlippers.h/.cpp` (new), `src/assets/sounds/slowmo-*.wav` (new),
+`steamframe/tools/slowmo-sounds.py` (new), `src/core/GameSession.cpp`, `src/core/player.h/.cpp`, `src/core/Settings_properties.inl`,
+`src/input/InputManager.h/.cpp`, `src/parts/flipper.h`, `src/parts/primitive.h`, `src/physics/hitflipper.h/.cpp`, `src/steamframe/Launcher.cpp`,
+`src/steamframe/OutlaneDeflectors.cpp`, `src/steamframe/ScoreTracker.h/.cpp`, `steamframe/steamframe.cmake`.
+
 ## Effects on existing builds
 
 - Every build with the bgfx renderer: with Fast, Standard or Quality FXAA, the tonemap writes the luma of the image in the alpha channel of the post-processing target and FXAA reads it with texture gathers (`docs/Performance on the Steam Frame.md`, section 8.5; not guarded, a candidate for upstream): the same image, the FXAA pass 23 % cheaper on the Frame.
