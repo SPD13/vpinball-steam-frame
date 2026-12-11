@@ -223,6 +223,7 @@ PropBool(Player, Cheats, "Cheats"s, "Allow the aids that change how the game pla
 PropBool(Player, SlowMotion, "Slow motion near the flippers"s, "The game slows down while a ball comes down to the flippers, and goes back to normal speed once it has left them. The table's sounds are muted while slowed. Games played with it are marked as assisted in the scores"s, false);
 PropFloat(Player, SlowMotionSpeed, "Slow motion speed"s, "Speed of the game while it is slowed down near the flippers: 50% is half speed, twice the time to react"s, 0.25f, 0.9f, 0.5f);
 PropBool(Player, AimAssist, "Aim assist"s, "While a ball rolls on a lowered flipper, a line shows where it would go if the flipper were fired now, up to the first thing it would hit. Games played with it are marked as assisted in the scores"s, false);
+PropFloat(Player, AimAssistDelay, "Aim assist delay"s, "The line shows the shot of a flip pressed this long after the line is seen, while the ball keeps rolling: your reaction time. In slow motion it counts in real time"s, 0.f, 200.f, 100.f);
 #endif
 PropBool(Player, UseNVidiaAPI, "Alternative Depth Buffer"s, "Use NVidia API to manage Depth Buffer on DirectX 9 only. May solve some rendering issues"s, false);
 PropBool(Player, SoftwareVertexProcessing, "Software Vertex Processing"s, "Activate this on DirectX 9 only, if you have issues using an old Intel graphics chip"s, false);
