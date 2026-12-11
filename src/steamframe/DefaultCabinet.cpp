@@ -309,7 +309,7 @@ PlayfieldDepth GetPlayfieldDepth(PinTable* table, const Nominal& nominal, float 
    for (IEditable* side : best.desktopSides)
       if (Vertex3Ds lo, hi; GetShownBounds(side, lo, hi))
          sideBounds.emplace_back(lo, hi);
-   const float near = 0.10f * k;
+   const float sideReach = 0.10f * k;
    for (IEditable* part : table->GetParts())
    {
       Vertex3Ds lo, hi;
@@ -317,7 +317,7 @@ PlayfieldDepth GetPlayfieldDepth(PinTable* table, const Nominal& nominal, float 
          || hi.z > best.depth + 0.5f * k)
          continue;
       for (const auto& [slo, shi] : sideBounds) // All of it next to the side (not a VR room part reaching over it)
-         if (lo.x >= slo.x - near && hi.x <= shi.x + near && lo.y >= slo.y - near && hi.y <= shi.y + near)
+         if (lo.x >= slo.x - sideReach && hi.x <= shi.x + sideReach && lo.y >= slo.y - sideReach && hi.y <= shi.y + sideReach)
          {
             best.desktopAttached.push_back(part);
             break;
