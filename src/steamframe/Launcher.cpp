@@ -1312,6 +1312,10 @@ void Launcher::PlayTable(const std::filesystem::path& tablePath, bool isLobby, c
             player->m_disablePauseMenu = disablePauseMenu;
             OnPlayerCreated(player.get(), isLobby);
             player->GameLoop();
+            // While the player still exists: the cabinet backglass holds its message endpoint and textures. Only the in-place switch
+            // (Player::TryInPlaceSwitch) detached it before, so after a normal switch the next launcher detached a destroyed player
+            // (heap corruption 0xc0000374 back from a table in the cabinet launcher)
+            VPX::Cabinet::BackglassRenderer::Get().Detach(player.get());
          }
          player->TakeTableSwitch(sessionSwitch);
       }
