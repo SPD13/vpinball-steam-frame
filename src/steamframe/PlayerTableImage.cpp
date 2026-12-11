@@ -3,6 +3,7 @@
 // Steam Frame Edition: the images of the tables of the table library, captured by the player (members of Player, declared in core/player.h)
 
 #include "core/stdafx.h"
+#include "steamframe/PerfPanel.h"
 #include "core/player.h"
 
 #include "core/VPApp.h"
@@ -46,7 +47,8 @@ void Player::CaptureTableImageBeforeClosing()
          paths.push_back(playfield);
       }
       VPX::Window* const backglass = m_backglassOutput.GetMode() == VPX::RenderOutput::OM_WINDOW ? m_backglassOutput.GetWindow() : nullptr;
-      if (backglass && backglass->IsVisible() && VPX::Cabinet::FindBackglassImage(m_ptable->m_filename).empty() && VPX::Cabinet::FindDirectB2S(m_ptable->m_filename).empty())
+      // Drawn by the table: a window shown only for the performance panel (no backglass for this table) is not a backglass
+      if (backglass && backglass->IsVisible() && m_renderer->IsAncillaryWindowRendered(VPXWindowId::VPXWINDOW_Backglass) && VPX::Cabinet::FindBackglassImage(m_ptable->m_filename).empty() && VPX::Cabinet::FindDirectB2S(m_ptable->m_filename).empty())
       {
          windows.push_back(backglass);
          paths.push_back(VPX::Cabinet::GetBackglassCapturePath(m_ptable->m_filename));
@@ -70,6 +72,7 @@ void Player::CaptureTableImageBeforeClosing()
    if (!m_tableImageMenuHidden)
    {
       m_liveUI->HideUI();
+      VPX::PerfPanel::Get().SetHiddenForCapture(true);
       m_tableImageMenuHidden = true;
    }
    if (!IsInGameUIClosed())
@@ -225,6 +228,7 @@ void Player::ReplaceTableImage()
       imagePath.replace_extension(".jpg");
    m_liveUI->HideUI();
    m_tableImageReplacePath = imagePath; // Captured by the game loop once the in-game menu is gone
+   VPX::PerfPanel::Get().SetHiddenForCapture(true);
 }
 
 void Player::UpdateTableImageReplacement()
@@ -247,6 +251,9 @@ void Player::UpdateTableImageReplacement()
          });
    }
    if (const int replaced = m_tableImageReplaced.exchange(0); replaced != 0)
+   {
+      VPX::PerfPanel::Get().SetHiddenForCapture(false);
       m_liveUI->PushNotification(replaced == 1 ? "Table image replaced"s : "Failed to replace the table image"s, 3000);
+   }
 }
 #endif

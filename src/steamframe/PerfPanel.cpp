@@ -592,7 +592,7 @@ void PerfPanel::SamplerThread()
 
 ImDrawList* PerfPanel::BuildWindow(bool overlay)
 {
-   if (!m_enabled)
+   if (!m_enabled || m_hiddenForCapture)
       return nullptr;
 
    // Copy of what is drawn, taken from the sampling thread when it took a new sample (the window is built every frame, see LiveUI::RenderUI),
