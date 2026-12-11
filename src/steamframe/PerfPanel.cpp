@@ -296,7 +296,7 @@ void PerfPanel::OnDesktopFrame(uint64_t presentUs, float gpuMs, float refreshHz,
 
 void PerfPanel::OnLogicFrame(const Player* player)
 {
-   m_playing = player->IsPlaying(false) && !player->m_isLoading && player->GetCloseState() == Player::CS_PLAYING;
+   m_playing = player->IsPlaying() && !player->m_isLoading && player->GetCloseState() == Player::CS_PLAYING;
    m_playingTime = Now();
    if (!m_enabled)
       return;
@@ -592,7 +592,7 @@ void PerfPanel::SamplerThread()
 
 ImDrawList* PerfPanel::BuildWindow(bool overlay)
 {
-   if (!m_enabled)
+   if (!m_enabled || m_hiddenForCapture)
       return nullptr;
 
    // Copy of what is drawn, taken from the sampling thread when it took a new sample (the window is built every frame, see LiveUI::RenderUI),
