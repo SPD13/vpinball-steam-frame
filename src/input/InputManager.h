@@ -56,6 +56,8 @@ public:
    unsigned int GetUIRowDownActionId() const { return m_uiRowDownActionId; }
    unsigned int GetPassthroughActionId() const { return m_passthroughActionId; } // Steam Frame Edition: passthrough on and off (src/steamframe/Passthrough.h)
    unsigned int GetOutlaneDeflectorsActionId() const { return m_outlaneDeflectorsActionId; } // Steam Frame Edition: outlane deflectors on and off (src/steamframe/OutlaneDeflectors.h)
+   unsigned int GetSlowMotionActionId() const { return m_slowMotionActionId; } // Steam Frame Edition: slow motion near the flippers on and off (src/steamframe/SlowMotion.h)
+   unsigned int GetAimAssistActionId() const { return m_aimAssistActionId; } // Steam Frame Edition: aim assist on and off (src/steamframe/AimAssist.h)
 #endif
    unsigned int GetExitGameActionId() const { return m_exitGameActionId; }
    unsigned int GetOpenInGameUIActionId() const { return m_openInGameUIActionId; }
@@ -300,8 +302,11 @@ private:
    unsigned int m_uiRowDownActionId;
    unsigned int m_passthroughActionId;
    unsigned int m_outlaneDeflectorsActionId;
+   unsigned int m_slowMotionActionId;
+   unsigned int m_aimAssistActionId;
    void CheckPassthroughDefaultMapping();
-   void CheckXRDefaultMapping(unsigned int actionId, unsigned int button, const string& buttonName);
+   // sharedWithMenu: the button may also navigate the menu (the d-pad), the menu navigation actions are not a conflict
+   void CheckXRDefaultMapping(unsigned int actionId, unsigned int button, const string& buttonName, bool sharedWithMenu = false);
 #endif
    unsigned int m_exitGameActionId;
    unsigned int m_openInGameUIActionId;
