@@ -18,6 +18,12 @@
         <div id="version-info" class="version-info"></div>
       </div>
       <div class="status-container">
+        <nav id="page-nav" class="page-nav">
+          <a href="/" class="page-nav-item">Tables</a>
+          <a href="scores.html" class="page-nav-item">Scores</a>
+          <a href="vpx.html" class="page-nav-item current">Files</a>
+          <a href="backup.html" class="page-nav-item">Backup</a>
+        </nav>
         <div class="current-table-container">
           <div class="current-table-label">Current Table:</div>
           <div id="current-table" class="current-table"></div>
@@ -45,6 +51,65 @@
     </header>
 
     <main id="main" class="main-container">
+      <!-- The two folders the user uploads to: the tables folder, and the shared ROM folder that gets lost in a long list of tables -->
+      <div id="folder-switch" class="folder-switch" role="tablist">
+        <button type="button" id="folder-switch-tables" class="folder-switch-item" role="tab" onclick="navigateToPath('')">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          Tables
+        </button>
+        <button type="button" id="folder-switch-roms" class="folder-switch-item" role="tab" onclick="navigateToPath(ROMS_FOLDER)">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+            <rect x="9" y="9" width="6" height="6"></rect>
+            <line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line>
+            <line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line>
+            <line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="14" x2="23" y2="14"></line>
+            <line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="14" x2="4" y2="14"></line>
+          </svg>
+          ROMs
+        </button>
+        <button type="button" id="folder-switch-pup" class="folder-switch-item" role="tab" onclick="navigateToPath(PUP_FOLDER)">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+            <polygon points="10 9 15 12 10 15 10 9"></polygon>
+          </svg>
+          PuP packs
+        </button>
+      </div>
+
+      <div class="path-buttons">
+        <button type="button" class="btn btn-secondary" onclick="uploadFile()">
+          <span class="btn-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </span>
+          Upload File
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="uploadFolder()">
+          <span class="btn-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+              <polyline points="15 13 12 10 9 13"></polyline>
+              <line x1="12" y1="10" x2="12" y2="17"></line>
+            </svg>
+          </span>
+          Upload Folder
+        </button>
+        <button type="button" class="btn btn-secondary" onclick="refreshTables()">
+          <span class="btn-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 4v6h6"></path>
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+            </svg>
+          </span>
+          Refresh Tables
+        </button>
+      </div>
       <div class="path-actions-container">
         <div id="breadcrumb" class="breadcrumb"></div>
         <div class="path-actions">
@@ -76,25 +141,6 @@
                 </span>
                 New Folder
               </a>
-              <a href="#" onclick="return menuAction(uploadFile)">
-                <span class="dropdown-icon">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                    <polyline points="17 8 12 3 7 8"></polyline>
-                    <line x1="12" y1="3" x2="12" y2="15"></line>
-                  </svg>
-                </span>
-                Upload File
-              </a>
-              <a href="#" onclick="return menuAction(refreshTables)">
-                <span class="dropdown-icon">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 4v6h6"></path>
-                    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
-                  </svg>
-                </span>
-                Refresh Tables
-              </a>
               <a href="#" onclick="return menuAction(toggleLogViewer)">
                 <span class="dropdown-icon">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -105,6 +151,36 @@
                 </span>
                 Log Stream
               </a>
+              <!-- Rarely needed settings, folded under one item -->
+              <a href="#" id="advanced-menu-item" class="dropdown-fold" aria-expanded="false" aria-controls="advanced-menu" onclick="event.preventDefault(); toggleAdvancedMenu(); return false;">
+                <span class="dropdown-icon">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="4" y1="21" x2="4" y2="14"></line>
+                    <line x1="4" y1="10" x2="4" y2="3"></line>
+                    <line x1="12" y1="21" x2="12" y2="12"></line>
+                    <line x1="12" y1="8" x2="12" y2="3"></line>
+                    <line x1="20" y1="21" x2="20" y2="16"></line>
+                    <line x1="20" y1="12" x2="20" y2="3"></line>
+                    <line x1="1" y1="14" x2="7" y2="14"></line>
+                    <line x1="9" y1="8" x2="15" y2="8"></line>
+                    <line x1="17" y1="16" x2="23" y2="16"></line>
+                  </svg>
+                </span>
+                Advanced
+                <span class="dropdown-fold-chevron" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                </span>
+              </a>
+              <div id="advanced-menu" class="dropdown-fold-content" hidden>
+                <a href="#" onclick="return menuAction(openAliasesDialog)">
+                  PinMAME ROM aliases
+                </a>
+                <a href="#" onclick="return menuAction(openFixesDialog)">
+                  Table and ROM fixes
+                </a>
+              </div>
             </div>
           </div>
         </div>
@@ -114,6 +190,48 @@
         <div class="left-actions">
           <span id="main-status" class="status-message"></span>
         </div>
+      </div>
+
+      <div id="roms-help" class="roms-help" hidden>
+        Play a table first. If its ROM is missing, it is registered: come back to this page and the missing ROMs are displayed
+        below, with the folder to upload each zip file to.
+      </div>
+
+      <div id="pup-alpha" class="alpha-warning" role="note" hidden>
+        <strong>Alpha:</strong> PinUP Player support is in Alpha. The screens placements may not be completely accurate. Report any issue.
+      </div>
+
+      <div id="pup-help" class="roms-help" hidden>
+        Upload the zip file of a PinUP Player pack here, as it was downloaded: it is extracted into a folder of its own, named after the
+        pack (a pack with the same name is replaced). The tables which have their pack get a 'PuP' tag in the table picker.
+      </div>
+
+      <div id="pup-options" class="missing-roms pup-options" hidden>
+        <div class="missing-roms-header">
+          <span class="missing-roms-title">Pack options</span>
+          <button id="pup-options-restore" class="btn btn-secondary" onclick="restorePupOptions()" hidden>Restore as uploaded</button>
+        </div>
+        <div class="missing-roms-hint">The screen layouts of this pack (its .bat files on Windows). Choose the one marked VR for the Steam
+          Frame: its files are copied in place, as the .bat file would do, without running it. When the pack has no VR layout, the one keeping
+          the backglass, DMD and topper apart is marked instead. A pack with a single marked layout gets it when it is uploaded.</div>
+        <div id="pup-options-list" class="pup-options-list"></div>
+      </div>
+
+      <div id="missing-pups" class="missing-roms" hidden>
+        <div class="missing-roms-header">
+          <span class="missing-roms-title">Missing PinUP Player packs</span>
+        </div>
+        <div class="missing-roms-hint">These tables use PinUP Player, and their pack is not installed. The folder of a pack must have the name shown.</div>
+        <ul id="missing-pups-list" class="missing-roms-list"></ul>
+      </div>
+
+      <div id="missing-roms" class="missing-roms" hidden>
+        <div class="missing-roms-header">
+          <span class="missing-roms-title">Missing ROMs</span>
+          <button class="btn btn-secondary" onclick="clearMissingRoms()">Clear list</button>
+        </div>
+        <div class="missing-roms-hint">Tables failed to start without these ROMs. Upload each zip file, as is, to the folder shown.</div>
+        <ul id="missing-roms-list" class="missing-roms-list"></ul>
       </div>
 
       <div id="file-list-container" class="file-list-container">
@@ -337,6 +455,54 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- The alias file of PinMAME (Advanced menu), checked by the application before it is saved -->
+  <dialog id="aliases-dialog" class="tables-dialog aliases-dialog">
+    <h2>PinMAME ROM aliases</h2>
+    <p class="tables-dialog-hint">
+      Some tables ask PinMAME for their game under another name, often a mod ('simpprtyh' for the game 'simpprty'). Each line maps a name
+      to a PinMAME game, as <code>alias,game</code>, and <code>#</code> starts a comment. The application adds the aliases it finds in the
+      files of the tables (readme, script, ROM). An alias saved here applies the next time the table starts.
+    </p>
+    <p id="aliases-path" class="tables-dialog-path"></p>
+    <div id="aliases-unknown" class="aliases-unknown" hidden>
+      <div class="aliases-unknown-title">Tables asking for a game that PinMAME does not know</div>
+      <ul id="aliases-unknown-list" class="aliases-unknown-list"></ul>
+    </div>
+    <textarea id="aliases-text" class="aliases-text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Content of the alias file"></textarea>
+    <ul id="aliases-issues" class="aliases-issues"></ul>
+    <div class="tables-dialog-actions">
+      <span id="aliases-status" class="status-message tables-dialog-left"></span>
+      <button type="button" class="btn btn-secondary" onclick="closeAliasesDialog()">Close</button>
+      <button type="button" class="btn btn-primary" onclick="saveAliases()">Save</button>
+    </div>
+  </dialog>
+
+  <!-- The fixes of the tables and ROMs (Advanced menu): the tables they apply to, and the recipes shipped with the application -->
+  <dialog id="fixes-dialog" class="tables-dialog fixes-dialog">
+    <h2>Table and ROM fixes</h2>
+    <p class="tables-dialog-hint">
+      Some tables and ROMs need a change to work on the Steam Frame. Each fix is a recipe shipped with the application, which tells what it
+      changes and why. Tables added to the library get the fixes matching them; the tables added before a fix was released are patched with
+      their <strong>Patch table</strong> button, here or in the menu of the table. The table files are never changed: a script fix is saved
+      as a <code>.vbs</code> next to the table.
+    </p>
+    <h3 class="fixes-heading">Tables</h3>
+    <ul id="fixes-tables" class="fixes-list"></ul>
+    <h3 class="fixes-heading">Available fixes</h3>
+    <ul id="fixes-recipes" class="fixes-list"></ul>
+    <p class="tables-dialog-hint">Your own recipes, and the shipped ones to turn off, go in:</p>
+    <p id="fixes-path" class="tables-dialog-path"></p>
+    <div class="tables-dialog-actions">
+      <span id="fixes-status" class="status-message tables-dialog-left"></span>
+      <button type="button" class="btn btn-secondary" onclick="DOMCache.get('fixes-dialog').close()">Close</button>
+    </div>
+  </dialog>
+
+  <div id="upload-banner" class="upload-banner" hidden>
+    <div id="upload-banner-text" class="upload-banner-text"></div>
+    <div class="upload-banner-bar"><div id="upload-banner-fill" class="upload-banner-fill"></div></div>
   </div>
 
   <script src="monaco-editor.js"></script>
