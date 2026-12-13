@@ -276,6 +276,15 @@ body {
   color: var(--text-secondary);
 }
 
+/* Colors and shadow of the fork's pages (tables, scores, backup and the panels of the file manager), removed from upstream's
+   variables above when its file manager stopped using them (55dd194a0) */
+:root {
+  --success-hover: #059669;
+  --secondary-color: #6b7280;
+  --secondary-hover: #4b5563;
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
 /* Upload progress, fixed at the bottom of the window whatever the scroll position */
 .upload-banner {
   position: fixed;
