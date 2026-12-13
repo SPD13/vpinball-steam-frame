@@ -60,7 +60,7 @@ const FileTypeHelper = {
     const iconMap = {
       txt: SVG_ICONS.file, log: SVG_ICONS.file, ini: SVG_ICONS.settings,
       json: SVG_ICONS.code, xml: SVG_ICONS.code, vbs: SVG_ICONS.code,
-      html: SVG_ICONS.web, zip: SVG_ICONS.zip, vpxz: SVG_ICONS.zip, fnt: SVG_ICONS.font,
+      html: SVG_ICONS.web, zip: SVG_ICONS.zip, vpxz: SVG_ICONS.zip, rar: SVG_ICONS.zip, '7z': SVG_ICONS.zip, fnt: SVG_ICONS.font,
       nix: SVG_ICONS.settings, pup: SVG_ICONS.settings,
       mp4: SVG_ICONS.video, webm: SVG_ICONS.video,
       mp3: SVG_ICONS.audio, wav: SVG_ICONS.audio, ogg: SVG_ICONS.audio, m4a: SVG_ICONS.audio
@@ -100,6 +100,30 @@ let _logFilterTimer = null;
 let _currentContextMenu = null;
 let _activeDragSource = null;
 
+// Upload progress, fixed at the bottom of the window: the status line is at the top of the page and scrolls away with a long file list
+const UploadBanner = {
+  hideTimeout: null,
+  // percent: 0..100, or null while the size of the work is not known yet (reading, analyzing)
+  update(text, percent) {
+    const banner = byId('upload-banner');
+    if (!banner) return;
+    clearTimeout(this.hideTimeout);
+    banner.hidden = false;
+    banner.classList.remove('success', 'error');
+    byId('upload-banner-text').textContent = text;
+    const fill = byId('upload-banner-fill');
+    fill.classList.toggle('indeterminate', percent === null);
+    fill.style.width = percent === null ? '100%' : `${Math.max(0, Math.min(100, percent))}%`;
+  },
+  finish(text, success) {
+    const banner = byId('upload-banner');
+    if (!banner) return;
+    this.update(text, 100);
+    banner.classList.add(success ? 'success' : 'error');
+    this.hideTimeout = setTimeout(() => { banner.hidden = true; }, success ? 3000 : 8000);
+  }
+};
+
 const UploadQueue = {
   jobs: [],
   active: false,
@@ -129,6 +153,7 @@ const UploadQueue = {
   report(name) {
     const count = this.totalFiles > 1 ? ` (${this.completedFiles + 1}/${this.totalFiles})` : "";
     showStatusMessage("main-status", `Uploading ${name}... ${this.percent()}%${count}`, "info", true);
+    UploadBanner.update(`Uploading ${name}... ${this.percent()}%${count}`, this.percent());
   },
 
   async run() {
@@ -164,8 +189,10 @@ const UploadQueue = {
 
     if (failures > 0) {
       showStatusMessage("main-status", `✗ ${failures} of ${files} file${files === 1 ? "" : "s"} failed to upload`, "error", true);
+      UploadBanner.finish(`${failures} of ${files} file${files === 1 ? "" : "s"} failed to upload`, false);
     } else {
       showStatusMessage("main-status", `✓ Uploaded ${files} file${files === 1 ? "" : "s"}`, "success");
+      UploadBanner.finish(`${files} file${files === 1 ? "" : "s"} uploaded`, true);
     }
     refreshFiles();
   }
@@ -243,6 +270,13 @@ function fetchInfo() {
     .then(response => response.json())
     .then(data => {
       _infoData = data;
+      // RAR and 7z archives are only supported by some builds
+      if (Array.isArray(data.extractableExtensions))
+        FileTypeHelper.EXTRACTABLE_EXTENSIONS = new Set(data.extractableExtensions);
+      // The tables page manages the table library of the desktop application: hidden for the mobile launchers, which have their own
+      const pageNav = byId('page-nav');
+      if (pageNav)
+        pageNav.hidden = data.tableLibrary === false;
       updateStatusDisplay();
     });
 }
@@ -327,6 +361,484 @@ function sendCommand(cmd) {
     });
 }
 
+// ROMs that tables could not find when they were played, recorded by the application. They are only shown in the PinMAME ROM folders
+// ('pinmame/roms', shared or along a table), where they must be uploaded, and the application removes them from the list when a file with
+// their name is uploaded.
+function isRomsFolder(directory) {
+  const parts = (directory || '').toLowerCase().split('/').filter(part => part);
+  return parts.length >= 2 && parts[parts.length - 2] === 'pinmame' && parts[parts.length - 1] === 'roms';
+}
+
+function renderMissingRoms(missingRoms) {
+  const list = byId('missing-roms-list');
+  list.innerHTML = '';
+  // Grouped by table, so that the user knows which table each ROM is for
+  const tables = new Map();
+  for (const missing of missingRoms) {
+    const table = missing.table || 'Unknown table';
+    if (!tables.has(table))
+      tables.set(table, []);
+    tables.get(table).push(missing);
+  }
+  for (const [table, roms] of [...tables].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const group = document.createElement('li');
+    group.className = 'missing-roms-table';
+    const title = document.createElement('div');
+    title.className = 'missing-roms-table-name';
+    title.textContent = table;
+    group.appendChild(title);
+    const romList = document.createElement('ul');
+    for (const missing of roms) {
+      const item = document.createElement('li');
+      const name = document.createElement('span');
+      name.className = 'missing-rom-name';
+      name.textContent = missing.rom;
+      item.appendChild(name);
+      let details = '';
+      if (missing.files && missing.files.length)
+        details += ` (missing: ${missing.files.join(', ')})`;
+      if (missing.folder)
+        details += `: upload to ${missing.folder}`;
+      item.appendChild(document.createTextNode(details));
+      romList.appendChild(item);
+    }
+    group.appendChild(romList);
+    list.appendChild(group);
+  }
+  byId('missing-roms').hidden = missingRoms.length === 0 || !isRomsFolder(_directory);
+}
+
+// The shared ROM folder, in the tables folder: a tab of its own next to the tables folder, as it gets lost in a long list of tables
+const ROMS_FOLDER = 'pinmame/roms';
+
+// The shared folder of the PinUP Player packs, where pack archives are uploaded (the application extracts them, see TableLibrary::MovePupPacks)
+const PUP_FOLDER = 'pinupsystem/pupvideos';
+
+function isPupFolder(directory) {
+  const path = (directory || '').toLowerCase();
+  return path === PUP_FOLDER;
+}
+
+function updateFolderSwitch(directory) {
+  const tables = byId('folder-switch-tables');
+  const roms = byId('folder-switch-roms');
+  const pup = byId('folder-switch-pup');
+  if (!tables || !roms) // A page cached from before the switch existed
+    return;
+  const path = (directory || '').toLowerCase();
+  const inRoms = path === ROMS_FOLDER || path.startsWith(ROMS_FOLDER + '/');
+  const inPup = path === PUP_FOLDER || path.startsWith(PUP_FOLDER + '/');
+  tables.classList.toggle('current', !inRoms && !inPup);
+  roms.classList.toggle('current', inRoms);
+  tables.setAttribute('aria-selected', String(!inRoms && !inPup));
+  roms.setAttribute('aria-selected', String(inRoms));
+  if (pup) {
+    pup.classList.toggle('current', inPup);
+    pup.setAttribute('aria-selected', String(inPup));
+  }
+}
+
+// The tables whose script uses PinUP Player and whose pack is not installed, from the table list of the library
+function updateMissingPups(directory) {
+  const help = byId('pup-help');
+  if (help)
+    help.hidden = !isPupFolder(directory);
+  const alpha = byId('pup-alpha');
+  if (alpha)
+    alpha.hidden = !isPupFolder(directory);
+  const panel = byId('missing-pups');
+  if (!panel)
+    return;
+  if (!isPupFolder(directory)) {
+    panel.hidden = true;
+    return;
+  }
+  fetch('tables')
+    .then((response) => response.json())
+    .then((data) => {
+      const missing = (data.tables || []).filter((table) => table.usesPup && !table.hasPupPack && table.pupPack);
+      const list = byId('missing-pups-list');
+      list.replaceChildren(...missing.sort((a, b) => a.name.localeCompare(b.name)).map((table) => {
+        const item = document.createElement('li');
+        const name = document.createElement('span');
+        name.className = 'missing-rom-name';
+        name.textContent = table.pupPack;
+        item.appendChild(name);
+        item.appendChild(document.createTextNode(`: ${table.name}`));
+        return item;
+      }));
+      panel.hidden = missing.length === 0 || !isPupFolder(_directory);
+    })
+    .catch((error) => console.error('Error fetching the tables:', error));
+}
+
+// The options of a PinUP Player pack (the layout .bat files at its root), shown inside the folder of a pack
+function renderPupOptions(data) {
+  const panel = byId('pup-options');
+  if (!panel)
+    return;
+  if (!data.isPack || !data.options || data.options.length === 0) {
+    panel.hidden = true;
+    return;
+  }
+  const list = byId('pup-options-list');
+  list.replaceChildren(...data.options.map((option) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn ' + (option.name === data.applied ? 'btn-primary' : 'btn-secondary') + ' pup-option';
+    button.textContent = option.name + (option.name === data.applied ? ' (applied)' : '') + (option.recommended ? ' \u2605 VR' : '');
+    button.disabled = !option.supported;
+    button.title = option.supported ? (option.recommended ? 'Recommended for the Steam Frame' : 'Apply this layout') : `Not available on this device: it ${option.reason}`;
+    button.onclick = () => applyPupOption(option.name);
+    return button;
+  }));
+  byId('pup-options-restore').hidden = !data.applied;
+  panel.hidden = false;
+  if (data.error)
+    showStatusMessage("main-status", data.error, "error");
+}
+
+function updatePupOptions(directory) {
+  const panel = byId('pup-options');
+  if (!panel)
+    return;
+  if (!(directory || '').toLowerCase().includes('pupvideos/')) {
+    panel.hidden = true;
+    return;
+  }
+  fetch(`pup-options?q=${encodeURIComponent(directory)}`)
+    .then((response) => response.json())
+    .then(renderPupOptions)
+    .catch((error) => console.error('Error fetching the pack options:', error));
+}
+
+function postPupOptions(query, done) {
+  fetch(`pup-options?q=${encodeURIComponent(_directory)}&${query}`, { method: 'POST' })
+    .then((response) => response.json())
+    .then((data) => {
+      renderPupOptions(data);
+      if (!data.error)
+        showStatusMessage("main-status", done, "success");
+      refreshFiles();
+    })
+    .catch((error) => showStatusMessage("main-status", `Failed: ${error}`, "error"));
+}
+
+function applyPupOption(name) {
+  postPupOptions(`option=${encodeURIComponent(name)}`, `Option '${name}' applied`);
+}
+
+function restorePupOptions() {
+  if (!confirm('Put back the files of this pack as they were uploaded?'))
+    return;
+  postPupOptions('restore=1', 'Pack restored as uploaded');
+}
+
+function updateMissingRoms(directory) {
+  updateFolderSwitch(directory);
+  updateMissingPups(directory);
+  updatePupOptions(directory);
+  const help = byId('roms-help');
+  if (help)
+    help.hidden = !isRomsFolder(directory);
+  const panel = byId('missing-roms');
+  if (!panel) // A page cached from before the panel existed
+    return;
+  if (!isRomsFolder(directory)) {
+    panel.hidden = true;
+    return;
+  }
+  fetch('missing-roms')
+    .then((response) => response.json())
+    .then((data) => renderMissingRoms(data.missingRoms || []))
+    .catch((error) => console.error('Error fetching missing ROMs:', error));
+}
+
+function clearMissingRoms() {
+  if (!confirm('Clear the list of missing ROMs?'))
+    return;
+  fetch('missing-roms?clear=1', { method: 'POST' })
+    .then((response) => response.json())
+    .then((data) => renderMissingRoms(data.missingRoms || []))
+    .catch((error) => console.error('Error clearing missing ROMs:', error));
+}
+
+// PinMAME ROM aliases (Advanced menu of the main actions): the alias file of PinMAME, saved by the application only when PinMAME can read
+// all its lines (see RomAliases::Normalize), and the tables asking for a game that PinMAME does not know
+function toggleAdvancedMenu() {
+  const menu = byId('advanced-menu');
+  menu.hidden = !menu.hidden;
+  byId('advanced-menu-item').setAttribute('aria-expanded', String(!menu.hidden));
+}
+
+let _aliasesSaved = '';
+
+function renderAliases(data, replaceText) {
+  byId('aliases-path').textContent = data.path || 'The PinMAME folder is not defined';
+  const text = byId('aliases-text');
+  if (replaceText) {
+    text.value = data.content || '';
+    _aliasesSaved = text.value;
+  }
+  const unknownGames = data.unknownGames || [];
+  const list = byId('aliases-unknown-list');
+  list.innerHTML = '';
+  for (const unknown of unknownGames) {
+    const item = document.createElement('li');
+    const rom = document.createElement('span');
+    rom.className = 'missing-rom-name';
+    rom.textContent = unknown.rom;
+    item.appendChild(rom);
+    item.appendChild(document.createTextNode(` for ${unknown.table} `));
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'btn btn-secondary aliases-add';
+    add.textContent = 'Add a line';
+    add.onclick = () => addAliasLine(unknown.rom);
+    item.appendChild(add);
+    list.appendChild(item);
+  }
+  byId('aliases-unknown').hidden = unknownGames.length === 0;
+}
+
+// A line 'rom,' at the end of the file, with the cursor after the comma for the user to type the game
+function addAliasLine(rom) {
+  const text = byId('aliases-text');
+  if (text.value.length > 0 && !text.value.endsWith('\n'))
+    text.value += '\n';
+  text.value += `${rom},`;
+  text.focus();
+  text.setSelectionRange(text.value.length, text.value.length);
+  text.scrollTop = text.scrollHeight;
+}
+
+// Select a line of the text area (numbered from 1), for the issues of the last save
+function selectAliasLine(number) {
+  const text = byId('aliases-text');
+  const lines = text.value.split('\n');
+  let start = 0;
+  for (let i = 0; i < number - 1 && i < lines.length; i++)
+    start += lines[i].length + 1;
+  const end = start + (lines[number - 1] || '').length;
+  text.focus();
+  text.setSelectionRange(start, end);
+  // Bring the line into view: the text area has no API for it, a line is about its line height
+  const lineHeight = parseFloat(getComputedStyle(text).lineHeight) || 18;
+  text.scrollTop = Math.max(0, (number - 3) * lineHeight);
+}
+
+function renderAliasIssues(errors, warnings) {
+  const list = byId('aliases-issues');
+  list.innerHTML = '';
+  const issues = [...errors.map(issue => ({ ...issue, type: 'error' })), ...warnings.map(issue => ({ ...issue, type: 'warning' }))];
+  issues.sort((a, b) => a.line - b.line);
+  for (const issue of issues) {
+    const item = document.createElement('li');
+    item.className = `aliases-issue ${issue.type}`;
+    const link = document.createElement('a');
+    link.href = '#';
+    link.textContent = `Line ${issue.line}`;
+    link.onclick = (event) => {
+      event.preventDefault();
+      selectAliasLine(issue.line);
+    };
+    item.appendChild(link);
+    item.appendChild(document.createTextNode(`: ${issue.message}`));
+    list.appendChild(item);
+  }
+}
+
+function openAliasesDialog() {
+  renderAliasIssues([], []);
+  byId('aliases-status').textContent = '';
+  fetch('pinmame-aliases')
+    .then((response) => response.json())
+    .then((data) => {
+      renderAliases(data, true);
+      const dialog = byId('aliases-dialog');
+      if (!dialog.open)
+        dialog.showModal();
+    })
+    .catch((error) => showStatusMessage('main-status', `Failed to read the PinMAME aliases: ${error.message}`, 'error'));
+}
+
+function saveAliases() {
+  fetch('pinmame-aliases', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: byId('aliases-text').value })
+    .then((response) => response.json())
+    .then((data) => {
+      renderAliasIssues(data.errors || [], data.warnings || []);
+      if (data.saved) {
+        renderAliases(data, true);
+        const warnings = (data.warnings || []).length;
+        showStatusMessage('aliases-status', warnings ? `Saved, with ${warnings} warning(s)` : 'Saved', 'success');
+      } else {
+        renderAliases(data, false);
+        showStatusMessage('aliases-status', data.error || 'Not saved: PinMAME can not read the lines listed below', 'error', true);
+      }
+    })
+    .catch((error) => showStatusMessage('aliases-status', `Failed to save: ${error.message}`, 'error', true));
+}
+
+function closeAliasesDialog() {
+  if (byId('aliases-text').value !== _aliasesSaved && !confirm('Discard the changes to the aliases?'))
+    return;
+  byId('aliases-dialog').close();
+}
+
+// Table and ROM fixes (Advanced menu of the main actions): the tables of the library that fixes match, with their state and a button to patch
+// them, and the recipes shipped with the application (see TableFixes.h). Each recipe has its full record in the documentation of the fork.
+const FIXES_DOC_URL = 'https://github.com/SPD13/vpinball-steam-frame/blob/master/docs/Table%20and%20ROM%20Fixes.md';
+const FIX_STATUS_LABELS = {
+  available: 'Available',
+  applied: 'Applied',
+  outdated: 'Update available',
+  pending: 'At the next start',
+  notApplicable: 'Not needed'
+};
+
+function createFixElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className)
+    element.className = className;
+  if (text !== undefined)
+    element.textContent = text;
+  return element;
+}
+
+function renderFixes(data) {
+  const recipes = new Map(data.recipes.map(recipe => [recipe.id, recipe]));
+  byId('fixes-path').textContent = data.localPath || '';
+
+  const tables = byId('fixes-tables');
+  tables.replaceChildren();
+  if (data.tables.length === 0)
+    tables.appendChild(createFixElement('li', 'fixes-empty', 'No table of the library needs a fix.'));
+  for (const table of data.tables) {
+    const item = createFixElement('li', 'fixes-item');
+    const header = createFixElement('div', 'fixes-item-header');
+    const name = createFixElement('div', 'fixes-item-title');
+    name.appendChild(createFixElement('strong', '', table.name));
+    name.appendChild(createFixElement('div', 'fixes-item-path', table.path + (table.rom ? ` (ROM ${table.rom})` : '')));
+    header.appendChild(name);
+    const canPatch = table.fixes.some(fix => fix.status === 'available' || fix.status === 'outdated');
+    const canRepatch = table.fixes.some(fix => fix.status === 'applied' || fix.status === 'pending');
+    if (canPatch || canRepatch) {
+      const button = createFixElement('button', 'btn ' + (canPatch ? 'btn-primary' : 'btn-secondary'), canPatch ? 'Patch table' : 'Re-patch table');
+      button.type = 'button';
+      button.onclick = () => patchTable(table.uuid, table.name, button);
+      header.appendChild(button);
+    }
+    item.appendChild(header);
+    const list = createFixElement('ul', 'fixes-item-fixes');
+    for (const fix of table.fixes) {
+      const recipe = recipes.get(fix.id);
+      const line = createFixElement('li');
+      line.appendChild(createFixElement('span', `fixes-status ${fix.status}`, FIX_STATUS_LABELS[fix.status] || fix.status));
+      line.appendChild(document.createTextNode(' ' + (recipe ? recipe.title : fix.id)));
+      if (fix.appliedAt)
+        line.appendChild(createFixElement('span', 'fixes-detail', ` - applied ${new Date(fix.appliedAt * 1000).toLocaleString()} (version ${fix.appliedVersion})`));
+      if (fix.detail)
+        line.appendChild(createFixElement('div', 'fixes-detail', fix.detail));
+      list.appendChild(line);
+    }
+    item.appendChild(list);
+    tables.appendChild(item);
+  }
+
+  const recipeList = byId('fixes-recipes');
+  recipeList.replaceChildren();
+  for (const recipe of data.recipes) {
+    const item = createFixElement('li', 'fixes-item');
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.appendChild(createFixElement('strong', '', recipe.title));
+    summary.appendChild(createFixElement('span', 'fixes-tag', recipe.kind === 'rom' ? 'ROM procedure' : 'Script patch'));
+    summary.appendChild(createFixElement('span', 'fixes-tag', `version ${recipe.version}`));
+    if (recipe.local)
+      summary.appendChild(createFixElement('span', 'fixes-tag', 'local'));
+    if (recipe.disabled)
+      summary.appendChild(createFixElement('span', 'fixes-tag off', 'turned off'));
+    details.appendChild(summary);
+    const fields = createFixElement('dl', 'fixes-fields');
+    const addField = (label, value) => {
+      if (!value)
+        return;
+      fields.appendChild(createFixElement('dt', '', label));
+      fields.appendChild(createFixElement('dd', '', value));
+    };
+    addField('Symptom', recipe.symptom);
+    addField('Cause', recipe.cause);
+    addField('Change', recipe.change);
+    const targets = [];
+    if (recipe.files.length)
+      targets.push(`tables whose file name contains '${recipe.files.join("', '")}'`);
+    if (recipe.roms.length)
+      targets.push(`ROMs ${recipe.roms.join(', ')}`);
+    addField('Applies to', targets.join(', with the '));
+    for (const sequence of recipe.romSequences)
+      addField(`Switches (${sequence.roms.join(', ')})`, sequence.switches.join(', '));
+    addField('Id', recipe.id);
+    details.appendChild(fields);
+    if (recipe.doc && !recipe.local) {
+      const link = createFixElement('a', 'fixes-doc', 'Full record of this fix');
+      link.href = `${FIXES_DOC_URL}#${encodeURIComponent(recipe.doc)}`;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      details.appendChild(link);
+    }
+    item.appendChild(details);
+    recipeList.appendChild(item);
+  }
+}
+
+function loadFixes() {
+  return fetch('table-fixes')
+    .then((response) => {
+      if (!response.ok)
+        throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    })
+    .then(renderFixes);
+}
+
+function openFixesDialog() {
+  byId('fixes-status').textContent = '';
+  loadFixes()
+    .then(() => {
+      const dialog = byId('fixes-dialog');
+      if (!dialog.open)
+        dialog.showModal();
+    })
+    .catch((error) => showStatusMessage('main-status', `Failed to read the table fixes: ${error.message}`, 'error'));
+}
+
+function patchTable(uuid, name, button) {
+  button.disabled = true;
+  fetch(`table-fixes?uuid=${encodeURIComponent(uuid)}`, { method: 'POST' })
+    .then((response) => {
+      if (!response.ok)
+        throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    })
+    .then((result) => {
+      showStatusMessage('fixes-status', `${name}: ${result.messages.join('. ')}`, result.patched ? 'success' : 'error', true);
+      return loadFixes();
+    })
+    .catch((error) => {
+      button.disabled = false;
+      showStatusMessage('fixes-status', `Failed to patch ${name}: ${error.message}`, 'error', true);
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const dialog = byId('aliases-dialog');
+  if (dialog) // Escape closes the dialog: keep it open if the user wants the changes
+    dialog.addEventListener('cancel', (event) => {
+      if (byId('aliases-text').value !== _aliasesSaved && !confirm('Discard the changes to the aliases?'))
+        event.preventDefault();
+    });
+});
+
 async function requestFiles(directory) {
   const response = await fetch(`files?q=${encodeURIComponent(directory)}`);
   if (!response.ok) {
@@ -345,6 +857,7 @@ function applyListing(directory, data) {
   updateSortIndicators();
   updateBreadcrumb(directory);
   renderFiles();
+  updateMissingRoms(directory);
 }
 
 async function loadFiles(directory) {
@@ -626,6 +1139,46 @@ function enqueueFiles(files, targetDir) {
   UploadQueue.enqueue(Array.from(files).map((file) => ({ path: joinPath(targetDir, file.name), file })));
 }
 
+// Upload a whole folder chosen with the browser's folder picker, for example a table with its backglass, ROMs and music.
+// Dropping a folder on the page does the same, but drag and drop is not available on every device.
+function uploadFolder() {
+  const folderInput = document.createElement("input");
+  folderInput.type = "file";
+  folderInput.webkitdirectory = true;
+  folderInput.multiple = true;
+
+  folderInput.addEventListener("change", async () => {
+    // Skip hidden files like .DS_Store
+    const files = Array.from(folderInput.files).filter(file => !(file.webkitRelativePath || file.name).split('/').some(part => part.startsWith('.')));
+    if (files.length === 0) {
+      return;
+    }
+
+    const targetDir = _directory;
+    showStatusMessage("main-status", `Found ${files.length} files. Starting upload...`, "info", true);
+    UploadBanner.update(`Found ${files.length} files. Starting upload...`, null);
+    const createdDirs = new Set();
+    const jobs = [];
+    for (const file of files) {
+      const relativePath = file.webkitRelativePath || file.name;
+      const parts = relativePath.split('/');
+      parts.pop();
+      let dirPath = targetDir || '';
+      for (const part of parts) {
+        dirPath = joinPath(dirPath, part);
+        if (!createdDirs.has(dirPath)) {
+          createdDirs.add(dirPath);
+          await fetch(`/folder?q=${encodeURIComponent(dirPath)}`, { method: 'POST' }).catch(() => {});
+        }
+      }
+      jobs.push({ path: joinPath(targetDir, relativePath), file });
+    }
+    UploadQueue.enqueue(jobs);
+  });
+
+  folderInput.click();
+}
+
 async function uploadBlob(filePath, blob, onProgress) {
   const { directory, filename } = splitPath(filePath);
   let offset = 0;
@@ -639,7 +1192,10 @@ async function uploadBlob(filePath, blob, onProgress) {
       body: chunk
     });
     if (!response.ok) {
-      throw new Error(`Upload failed with status ${response.status}`);
+      const message = await response.text().catch(() => '');
+      if (response.status === 507)
+        showStatusMessage("main-status", message || "Not enough free space on the device", "error");
+      throw new Error(`Upload failed with status ${response.status}: ${message}`);
     }
 
     const written = parseInt(await response.text(), 10);
@@ -696,6 +1252,7 @@ async function uploadDataTransferToDir(dataTransfer, targetDir) {
   }
 
   showStatusMessage("main-status", "Preparing upload...", "info", true);
+  UploadBanner.update("Preparing upload...", null);
   const jobs = [];
   try {
     await collectUploadJobs(entries, targetDir, jobs);
@@ -1520,9 +2077,43 @@ function startup() {
     history.replaceState({ index: _historyIndex }, '', window.location.href);
   }
 
+  // 'vpx.html?aliases': the tables page links the tables asking for a game that PinMAME does not know to the alias editor. The parameter
+  // is removed, so that reloading the page does not open it again.
+  if (new URLSearchParams(window.location.search).has('aliases')) {
+    history.replaceState(history.state, '', window.location.pathname + window.location.hash);
+    openAliasesDialog();
+  }
+  // 'vpx.html?fixes': the same for the badges of the patched tables
+  if (new URLSearchParams(window.location.search).has('fixes')) {
+    history.replaceState(history.state, '', window.location.pathname + window.location.hash);
+    openFixesDialog();
+  }
+
   fetchInfo().catch((error) => console.error('Error fetching info:', error));
   connectStatusWebSocket();
   routeFromLocation();
 }
 
-document.addEventListener("DOMContentLoaded", startup);
+// Servers that require pairing answer 401 until the code displayed by the application has been entered
+async function ensurePaired() {
+  for (;;) {
+    const response = await fetch('/info');
+    if (response.status !== 401) {
+      return true;
+    }
+    const code = window.prompt('Enter the pairing code displayed by Visual Pinball');
+    if (code === null) {
+      document.body.textContent = 'Pairing is required to manage this device. Reload the page to try again.';
+      return false;
+    }
+    await fetch(`/pair?code=${encodeURIComponent(code.trim())}`, { method: 'POST' });
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  ensurePaired().then(paired => {
+    if (paired) {
+      startup();
+    }
+  });
+});
