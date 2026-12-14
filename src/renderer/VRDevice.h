@@ -174,6 +174,9 @@ public:
 
    unsigned int GetEyeWidth() const { return m_eyeWidth; }
    unsigned int GetEyeHeight() const { return m_eyeHeight; }
+   #if defined(VPX_STEAM_FRAME)
+   bool IsSessionFocused() const { return m_sessionFocused.load(std::memory_order_relaxed); }
+   #endif
 
    struct SwapchainImageSize
    {
@@ -631,6 +634,9 @@ private:
 
    XrSession m_session = {};
    XrSessionState m_sessionState = XR_SESSION_STATE_UNKNOWN;
+   #if defined(VPX_STEAM_FRAME)
+   std::atomic<bool> m_sessionFocused = false;
+   #endif
    bool m_sessionRunning = false;
    bool m_exitRequested = false; // We asked the runtime to stop the session (see EndSession), so its EXITING state is expected
    std::atomic<bool> m_lost = false;

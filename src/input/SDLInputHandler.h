@@ -99,6 +99,10 @@ public:
       {
       case SDL_EVENT_KEY_DOWN:
       case SDL_EVENT_KEY_UP:
+#if defined(VPX_STEAM_FRAME_HEADSET)
+         if (m_pininput.IsEvdevKeyboardActive())
+            break;
+#endif
          if (e.key.repeat == 0)
             m_pininput.PushButtonEvent(m_pininput.GetKeyboardDeviceId(), static_cast<uint16_t>(e.key.scancode), e.key.timestamp, e.key.down);
          break;
