@@ -330,16 +330,16 @@ bool SlowMotion::IsWanted()
          continue; // Held, too far up, or above the playfield (on a ramp)
       }
       // (until the table counts it as drained: it can no longer be rewound)
-      bool near = IsInZone(d.m_pos.x, d.m_pos.y) || (drainWatch && IsDraining(d.m_pos.x, d.m_pos.y, d.m_vel.y) && !m_player->m_rewind->IsDrained(ball));
+      bool inZone = IsInZone(d.m_pos.x, d.m_pos.y) || (drainWatch && IsDraining(d.m_pos.x, d.m_pos.y, d.m_vel.y) && !m_player->m_rewind->IsDrained(ball));
       // Where its speed and the gravity take it within the lead time, walls ignored (one deflected toward the flippers is caught by the
       // next frames)
-      for (float t = 1.f; !near && t <= static_cast<float>(LEAD_US / DEFAULT_STEPTIME); t += 1.f) // VPT steps (10 ms)
-         near = IsInZone(d.m_pos.x + d.m_vel.x * t + 0.5f * g.x * t * t, d.m_pos.y + d.m_vel.y * t + 0.5f * g.y * t * t);
+      for (float t = 1.f; !inZone && t <= static_cast<float>(LEAD_US / DEFAULT_STEPTIME); t += 1.f) // VPT steps (10 ms)
+         inZone = IsInZone(d.m_pos.x + d.m_vel.x * t + 0.5f * g.x * t * t, d.m_pos.y + d.m_vel.y * t + 0.5f * g.y * t * t);
       // Resting (cradled on a raised flipper, or stopped against something): it does not slow the game
       bool resting = false;
       if (i < std::size(m_restingSinceGameUs))
       {
-         if (near && d.m_vel.x * d.m_vel.x + d.m_vel.y * d.m_vel.y < RESTING_SPEED * RESTING_SPEED)
+         if (inZone && d.m_vel.x * d.m_vel.x + d.m_vel.y * d.m_vel.y < RESTING_SPEED * RESTING_SPEED)
          {
             if (m_restingSinceGameUs[i] == 0.)
                m_restingSinceGameUs[i] = max(m_gameUs, 1.);
@@ -348,7 +348,7 @@ bool SlowMotion::IsWanted()
          else
             m_restingSinceGameUs[i] = 0.;
       }
-      if (near && !resting)
+      if (inZone && !resting)
          wanted = true;
    }
    return wanted;
