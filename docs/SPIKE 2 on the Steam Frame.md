@@ -11,15 +11,15 @@ This integration builds on [spike2-vpx](https://github.com/ajbergh/spike2-vpx)'s
 Stern SPIKE 2 machines run 32-bit ARM (`armhf` / ARMv7) Linux binaries built for an NXP i.MX6 SoC. The Steam Frame's Snapdragon 8 Gen 3 is 64-bit ARM (`aarch64`) only and dropped hardware AArch32 execution, so a static `aarch64` `qemu-arm` interpreter runs the guest CPU while Linux syscalls, GPU rendering, H.264 video decoding, and audio run natively on SteamOS:
 
 - **CPU & game logic:** 32-bit ARM `./game` runs in an unprivileged user/mount/PID/network namespace (`unshare`) inside the extracted Stern OS rootfs via a static `aarch64` `qemu-arm-static` binary staged at `$PAD_ROOT/.padqemu/game` (no `binfmt_misc` or `sudo` needed).
-- **GPU rendering:** `hwshim.so` and the guest GL bridge (`libGLESv2.so.2` / `libEGL.so.1`) forward OpenGL ES calls over a 64 MB shared-memory ring to `padglhost`, a native `aarch64` renderer running headless (`EGL_PLATFORM=surfaceless`) on the Adreno 750 GPU via Mesa Turnip + Zink. `padglhost` publishes 640×360 sRGB LCD frames (`PADRGB1`) to `/dev/shm/spike2-vpx-<uid>/lcd.rgb`.
+- **GPU rendering:** `hwshim.so` and the guest GL bridge (`libGLESv2.so.2` / `libEGL.so.1`) forward OpenGL ES calls over a 64 MB shared-memory ring to `padglhost`, a native `aarch64` renderer running headless (`EGL_PLATFORM=surfaceless`) on the Adreno 750 GPU via Mesa Turnip + Zink. On Steam Frame, `s2v-engine` automatically compiles and caches a `1360×768` native 1:1 `padglhost-1360x768` from the unmodified `rig/padglhost.c` via `-include` (avoiding `GL_NEAREST` downscaling artifacts on small text; falls back cleanly to stock `640×360` `padglhost`) and publishes sRGB LCD frames (`PADRGB1`) to `/dev/shm/spike2-vpx-<uid>/lcd.rgb`.
 - **H.264 video:** `padvidhost.py` decodes the game's H.264 video clips natively on the `aarch64` host using SteamOS's `ffmpeg` and shares raw I420 frames over `/dump/padvid`, which `padglhost` converts on the GPU.
-- **VPX controller & display:** `plugins/spike2/plugin-spike2.so` registers native scriptable COM overrides for `Spike2Vpx.Controller` and `PAD.Controller`, talks to `spike2-vpx`'s `padsidecar.py` over a Unix socket pair, exposes the 640×360 LCD via `CTLPI_DISPLAY_HARDWARE_LCD_DISPLAY` (`ctrl://spike2/display`), and streams SPIKE 2 PCM audio into VPX's `CTLPI_AUDIO_TARGET_BACKGLASS` mixer for 3D spatialized VR sound.
+- **VPX controller & display:** `plugins/spike2/plugin-spike2.so` registers native scriptable COM overrides for `Spike2Vpx.Controller` and `PAD.Controller`, talks to `spike2-vpx`'s `padsidecar.py` over a Unix socket pair, auto-detects and exposes the LCD (`1360×768`, `1280×720`, or `640×360`) via `CTLPI_DISPLAY_HARDWARE_LCD_DISPLAY` (`ctrl://spike2/display`), and streams SPIKE 2 PCM audio into VPX's `CTLPI_AUDIO_TARGET_BACKGLASS` mixer for 3D spatialized VR sound.
 
 ### Components in this fork
 
 | Part | Where | Role |
 |---|---|---|
-| Native VPX plugin | `plugins/spike2/Spike2Plugin.cpp`, `padlcdframe.h`, `plugin.cfg` | `Spike2Vpx.Controller` & `PAD.Controller` scriptable overrides, 640×360 `inotify` LCD display source, spatial backglass PCM `AudioSource`, sidecar lifecycle, Steam `LD_PRELOAD` stripping |
+| Native VPX plugin | `plugins/spike2/Spike2Plugin.cpp`, `padlcdframe.h`, `plugin.cfg` | `Spike2Vpx.Controller` & `PAD.Controller` scriptable overrides, auto-sizing `inotify` LCD display source (`1360×768` / `1280×720` / `640×360`), spatial backglass PCM `AudioSource`, sidecar lifecycle, Steam `LD_PRELOAD` stripping |
 | Steam Frame sidecar wrapper | `plugins/spike2/spike2_frame_sidecar.py` | Wraps `spike2-vpx`'s unmodified `padsidecar.py`, routes `native_session.LINUX_RUNTIME` to `plugins/spike2/engine/`, and derives card profiles directly from pre-extracted `$PAD_ROOT/games/<title>` directories (no duplicate `.raw` card or `debugfs`/`fuse2fs` needed on the headset) |
 | Headless engine adapter | `plugins/spike2/engine/s2v-engine` | Implements `s2v-engine` CLI for Steam Frame: headless `EGL_PLATFORM=surfaceless` `padglhost`, `padvidhost.py`, 16 KB `padled` & `padsw` initialization with coin-door interlock seeding, `unshare -r -n` netlink isolation, zero-`sudo` direct `qemu-arm` `chroot` shim, spatial audio FIFO forwarding, and clean process-group teardown |
 | VR table patch helper | `plugins/spike2/prepare_vr_table.py` | Patches a VPX table via `padvpx.py patch` and inserts the 16:9 `PadVrLcd` VR backbox flasher (`vrfit.py`) targeting `ctrl://spike2/display` |
@@ -236,6 +236,8 @@ The OS rootfs, guest shims, `padglhost`, `qemu-arm-static`, and `plugin-spike2.s
 | `Python` | `python3` | Python 3 executable used to run the sidecar |
 | `HeadlessEGL` | `1` on `aarch64`/headset, `0` otherwise | Run `padglhost` headless via `EGL_PLATFORM=surfaceless` with no X11 window |
 | `SpatialAudio` | `1` | Stream SPIKE 2 PCM into VPX's `CTLPI_AUDIO_TARGET_BACKGLASS` mixer |
+| `LcdResolution` | `1360x768` on `aarch64`/headset, `640x360` otherwise | Stern LCD stream resolution: `1360x768` (native 1:1), `1280x720`, or `640x360` |
+| `LcdFps` | `30` | Target LCD capture frame rate (`10`..`60` fps) |
 | `ShowGameWindow` | `0` | Desktop-only: also map `padglhost`'s X11 window |
 
 ### Logs to check

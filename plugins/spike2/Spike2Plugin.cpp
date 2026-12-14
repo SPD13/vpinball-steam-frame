@@ -2,8 +2,9 @@
 //
 // SPIKE 2 plugin for Visual Pinball X 10.9 (Linux / Steam Frame Edition):
 // Answers CreateObject("Spike2Vpx.Controller") and CreateObject("PAD.Controller"),
-// streams the 640x360 Stern LCD into VPX's ScoreView / VR backbox display, and
-// optionally routes SPIKE 2 PCM audio into VPX's backglass spatial audio mixer.
+// streams the Stern LCD (native 1360x768 on Steam Frame, or 640x360/1280x720)
+// into VPX's ScoreView / VR backbox display, and optionally routes SPIKE 2 PCM
+// audio into VPX's backglass spatial audio mixer.
 //
 // Based on spike2-vpx/plugins/spike2/spike2plugin.cpp, adapted for Steam Frame
 // (headless Turnip/Vulkan EGL, pre-extracted rootfs / engine wrapper, and native
@@ -67,8 +68,10 @@ static string vpxPath, vpxPrefPath;
 
 #if defined(VPX_STEAM_FRAME_HEADSET) || defined(__aarch64__)
 constexpr bool kDefaultHeadlessEgl = true;
+constexpr const char* kDefaultLcdResolution = "1360x768";
 #else
 constexpr bool kDefaultHeadlessEgl = false;
+constexpr const char* kDefaultLcdResolution = "640x360";
 #endif
 
 MSGPI_FOLDER_VAL_SETTING(rigFolderProp, "RigFolder", "SPIKE 2 rig folder",
@@ -80,6 +83,25 @@ MSGPI_BOOL_VAL_SETTING(headlessEglProp, "HeadlessEGL", "Headless EGL (Steam Fram
    "Run padglhost headless via EGL_PLATFORM=surfaceless without an X11 window", true, kDefaultHeadlessEgl);
 MSGPI_BOOL_VAL_SETTING(spatialAudioProp, "SpatialAudio", "Route audio through VPX backglass mixer",
    "Stream SPIKE 2 PCM into VPX's backglass audio target for 3D VR spatial audio", true, true);
+MSGPI_STRING_VAL_SETTING(lcdResolutionProp, "LcdResolution", "LCD stream resolution",
+   "Stern LCD stream size: 1360x768 (native 1:1), 1280x720, or 640x360", true, kDefaultLcdResolution, 32);
+MSGPI_INT_VAL_SETTING(lcdFpsProp, "LcdFps", "LCD stream FPS cap",
+   "Target capture rate for the Stern LCD stream (10..60 fps)", true, 10, 60, 30);
+
+static void ParseConfiguredLcdSize(unsigned int& width, unsigned int& height)
+{
+   const string raw = lcdResolutionProp_Val[0] ? string(lcdResolutionProp_Val) : string(kDefaultLcdResolution);
+   unsigned int w = 0, h = 0;
+   if (sscanf(raw.c_str(), "%ux%u", &w, &h) == 2
+       && ((w == 640u && h == 360u) || (w == 1280u && h == 720u) || (w == 1360u && h == 768u)))
+   {
+      width = w;
+      height = h;
+      return;
+   }
+   width = kDefaultHeadlessEgl ? 1360u : 640u;
+   height = kDefaultHeadlessEgl ? 768u : 360u;
+}
 
 static bool IsFile(const string& path)
 {
@@ -169,20 +191,22 @@ static std::unique_ptr<PinballPlugin::Controller::CtrlItemProvider<AudioSrcId>> 
 // The LCD, as a VPX display source.
 //
 // padglhost publishes the game's screen as PADRGB1 frames (padlcdframe.h,
-// 640x360 sRGB) when PAD_NATIVE_LCD names a file: written beside it and
-// renamed over it, one rename per frame. A reader thread wakes on each rename
-// (inotify) and keeps the latest frame. VPX asks for it on its render thread.
+// top-down sRGB at 1360x768, 1280x720, or 640x360) when PAD_NATIVE_LCD names a
+// file: written beside it and renamed over it, one rename per frame. A reader
+// thread wakes on each rename (inotify), auto-detects the packet dimensions,
+// and keeps the latest frame. VPX asks for it on its render thread.
 // The display is LCD-type 16:9, drawn in VPX's ScoreView (and on the Steam
 // Frame VR cabinet backbox display automatically).
 
-static_assert(PADLCD_FRAME_HEADER_BYTES == 16, "Unexpected padlcd_frame header layout");
+static_assert(sizeof(padlcd_frame_header) == PADLCD_FRAME_HEADER_BYTES, "Unexpected padlcd_frame_header layout");
 
 class LcdSource
 {
 public:
    static string FramePath() { return RuntimeShmDir() + "/lcd.rgb"s; }
+   static std::atomic<bool> lcdStopping;
 
-   void Start()
+   void Start(unsigned int initialW, unsigned int initialH)
    {
       if (m_active)
          return;
@@ -192,18 +216,24 @@ public:
       unlink(path.c_str()); // an old run's last frame is not this run's
       {
          std::lock_guard lock(m_mutex);
-         std::fill(m_pixels.begin(), m_pixels.end(), 0);
+         m_width = initialW;
+         m_height = initialH;
+         m_advertisedWidth = initialW;
+         m_advertisedHeight = initialH;
+         m_pixels.assign(static_cast<size_t>(initialW) * initialH * 3u, 0);
          m_frameId++;
          m_last = 0;
       }
       m_frames = 0;
       m_stop = false;
+      lcdStopping.store(false, std::memory_order_relaxed);
       m_reader = std::thread([this, dir, path]() { Read(dir, path); });
       m_active = true;
    }
 
    void Stop()
    {
+      lcdStopping.store(true, std::memory_order_relaxed);
       if (!m_active)
          return;
       m_active = false;
@@ -215,13 +245,27 @@ public:
    bool Active() const { return m_active; }
    unsigned int Frames() const { return m_frames; }
 
+   void GetAdvertisedSize(unsigned int& width, unsigned int& height)
+   {
+      std::lock_guard lock(m_mutex);
+      m_advertisedWidth = m_width;
+      m_advertisedHeight = m_height;
+      width = m_advertisedWidth;
+      height = m_advertisedHeight;
+   }
+
    DisplayFrame RenderFrame()
    {
-      thread_local std::vector<unsigned char> snapshot(PADLCD_FRAME_BYTES);
+      thread_local std::vector<unsigned char> snapshot;
       thread_local unsigned int snapshotId = 0;
       std::lock_guard lock(m_mutex);
-      if (snapshotId != m_frameId)
+      // Do not hand VPX a buffer whose dimensions do not match the DisplaySrcId
+      // it last queried; wait for the pending displaysChanged broadcast instead.
+      if (m_width != m_advertisedWidth || m_height != m_advertisedHeight || m_pixels.empty())
+         return { 0, nullptr };
+      if (snapshotId != m_frameId || snapshot.size() != m_pixels.size())
       {
+         snapshot.resize(m_pixels.size());
          std::copy(m_pixels.begin(), m_pixels.end(), snapshot.begin());
          snapshotId = m_frameId;
       }
@@ -229,10 +273,17 @@ public:
    }
 
 private:
+   static void NotifyDisplaysChanged(void*)
+   {
+      if (lcdStopping.load(std::memory_order_relaxed) || !msgApi || !displaysChangedMsgId)
+         return;
+      msgApi->BroadcastMsg(endpointId, displaysChangedMsgId, nullptr);
+   }
+
    void Read(const string& dir, const string& path)
    {
       const string name = path.substr(path.find_last_of('/') + 1);
-      auto frame = std::make_unique<padlcd_frame>();
+      std::vector<unsigned char> readBuf;
       const int in = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
       if (in >= 0)
          inotify_add_watch(in, dir.c_str(), IN_MOVED_TO | IN_CLOSE_WRITE);
@@ -260,37 +311,76 @@ private:
          else
             usleep(15000);
          if (fresh)
-            Load(path, *frame);
+            Load(path, readBuf);
       }
       if (in >= 0)
          close(in);
    }
 
-   void Load(const string& path, padlcd_frame& frame)
+   void Load(const string& path, std::vector<unsigned char>& readBuf)
    {
       const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
       if (fd < 0)
          return;
-      size_t got = 0;
-      char* out = reinterpret_cast<char*>(&frame);
-      while (got < PADLCD_FRAME_PACKET_BYTES)
+      struct stat st {};
+      if (fstat(fd, &st) != 0 || st.st_size <= static_cast<off_t>(PADLCD_FRAME_HEADER_BYTES))
       {
-         const ssize_t n = read(fd, out + got, PADLCD_FRAME_PACKET_BYTES - got);
+         close(fd);
+         return;
+      }
+      const size_t packetBytes = static_cast<size_t>(st.st_size);
+      unsigned int w = 0, h = 0;
+      if (!padlcd_match_packet_size(packetBytes, &w, &h))
+      {
+         close(fd);
+         return;
+      }
+      if (readBuf.size() < packetBytes)
+         readBuf.resize(packetBytes);
+      size_t got = 0;
+      while (got < packetBytes)
+      {
+         const ssize_t n = read(fd, readBuf.data() + got, packetBytes - got);
          if (n <= 0)
             break;
          got += static_cast<size_t>(n);
       }
       close(fd);
-      if (got != PADLCD_FRAME_PACKET_BYTES || frame.magic != PADLCD_FRAME_MAGIC || frame.sequence <= m_last)
+      if (got != packetBytes)
          return;
-      std::lock_guard lock(m_mutex);
-      std::copy(frame.rgb, frame.rgb + PADLCD_FRAME_BYTES, m_pixels.begin());
-      m_last = frame.sequence;
-      m_frameId++;
-      m_frames++;
+      padlcd_frame_header hdr {};
+      memcpy(&hdr, readBuf.data(), sizeof(hdr));
+      if (hdr.magic != PADLCD_FRAME_MAGIC || hdr.sequence <= m_last)
+         return;
+      const size_t rgbBytes = static_cast<size_t>(w) * h * 3u;
+      bool resized = false;
+      {
+         std::lock_guard lock(m_mutex);
+         if (w != m_width || h != m_height)
+         {
+            m_width = w;
+            m_height = h;
+            m_pixels.resize(rgbBytes);
+            resized = true;
+         }
+         memcpy(m_pixels.data(), readBuf.data() + PADLCD_FRAME_HEADER_BYTES, rgbBytes);
+         m_last = hdr.sequence;
+         m_frameId++;
+         m_frames++;
+      }
+      if (resized)
+      {
+         LOGI("LCD stream switched to "s + std::to_string(w) + "x"s + std::to_string(h));
+         if (msgApi && !lcdStopping.load(std::memory_order_relaxed))
+            msgApi->RunOnMainThread(endpointId, 0, NotifyDisplaysChanged, nullptr);
+      }
    }
 
    std::mutex m_mutex;
+   unsigned int m_width = PADLCD_FRAME_WIDTH;
+   unsigned int m_height = PADLCD_FRAME_HEIGHT;
+   unsigned int m_advertisedWidth = PADLCD_FRAME_WIDTH;
+   unsigned int m_advertisedHeight = PADLCD_FRAME_HEIGHT;
    std::vector<unsigned char> m_pixels = std::vector<unsigned char>(PADLCD_FRAME_BYTES);
    unsigned int m_frameId = 0;
    uint64_t m_last = 0;
@@ -298,6 +388,8 @@ private:
    std::atomic<bool> m_active { false }, m_stop { false };
    std::thread m_reader;
 };
+
+std::atomic<bool> LcdSource::lcdStopping { false };
 
 static LcdSource lcd;
 
@@ -629,9 +721,13 @@ public:
       env.push_back("SPIKE2_VPX_RIG="s + rig);
       if (!pdir.empty())
          env.push_back("SPIKE2_PLUGIN_DIR="s + pdir);
+      unsigned int lcdW = 0, lcdH = 0;
+      ParseConfiguredLcdSize(lcdW, lcdH);
+      const int lcdFps = (lcdFpsProp_Val >= 10 && lcdFpsProp_Val <= 60) ? lcdFpsProp_Val : 30;
       env.push_back("PAD_NATIVE_LCD="s + LcdSource::FramePath());
       env.push_back("PAD_NATIVE_LCD_TRANSPORT=file"s);
-      env.push_back("PAD_NATIVE_LCD_FPS=60"s);
+      env.push_back("PAD_NATIVE_LCD_FPS="s + std::to_string(lcdFps));
+      env.push_back("PAD_VPX_LCD_SIZE="s + std::to_string(lcdW) + "x"s + std::to_string(lcdH));
       if (headlessEglProp_Val)
       {
          env.push_back("EGL_PLATFORM=surfaceless"s);
@@ -1242,10 +1338,12 @@ static void MSGPIAPI OnGetDisplays(const unsigned int, void*, void* data)
    const unsigned int slot = msg.count++;
    if (slot >= msg.maxEntryCount)
       return;
+   unsigned int width = PADLCD_FRAME_WIDTH, height = PADLCD_FRAME_HEIGHT;
+   lcd.GetAdvertisedSize(width, height);
    DisplaySrcId d {};
    d.id.endpointId = endpointId;
-   d.width = PADLCD_FRAME_WIDTH;
-   d.height = PADLCD_FRAME_HEIGHT;
+   d.width = width;
+   d.height = height;
    d.hardware = CTLPI_DISPLAY_HARDWARE_LCD_DISPLAY;
    d.frameFormat = CTLPI_DISPLAY_FORMAT_SRGB888;
    d.GetRenderFrame = LcdRenderFrame;
@@ -1254,9 +1352,12 @@ static void MSGPIAPI OnGetDisplays(const unsigned int, void*, void* data)
 
 void Controller::StartLcd()
 {
-   lcd.Start();
+   unsigned int lcdW = 0, lcdH = 0;
+   ParseConfiguredLcdSize(lcdW, lcdH);
+   lcd.Start(lcdW, lcdH);
    msgApi->BroadcastMsg(endpointId, displaysChangedMsgId, nullptr);
-   LOGI("LCD offered to VPX as a 640x360 display (frames from "s + LcdSource::FramePath() + ")"s);
+   LOGI("LCD offered to VPX as a "s + std::to_string(lcdW) + "x"s + std::to_string(lcdH)
+      + " display (frames from "s + LcdSource::FramePath() + ")"s);
 }
 
 void Controller::StopLcd()
@@ -1324,6 +1425,8 @@ MSGPI_EXPORT void MSGPIAPI Spike2PluginLoad(const uint32_t sessionId, const MsgP
    msgApi->RegisterSetting(endpointId, &showGameWindowProp);
    msgApi->RegisterSetting(endpointId, &headlessEglProp);
    msgApi->RegisterSetting(endpointId, &spatialAudioProp);
+   msgApi->RegisterSetting(endpointId, &lcdResolutionProp);
+   msgApi->RegisterSetting(endpointId, &lcdFpsProp);
 
    getDisplaysMsgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_DISPLAY_GET_SRC_MSG);
    displaysChangedMsgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_DISPLAY_ON_SRC_CHG_MSG);

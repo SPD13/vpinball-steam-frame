@@ -8,7 +8,9 @@ run unmodified on Steam Frame (aarch64 SteamOS + OpenXR VR).
 Differences from spike2-vpx/tools/spike2_emu/linux-engine/s2v-engine:
   1. Headless EGL (PAD_GL_HEADLESS=1): runs padglhost with EGL_PLATFORM=surfaceless
      on the Snapdragon 8 Gen 3 Turnip Adreno 750 GPU (no X11 window / DISPLAY
-     required), publishing 640x360 sRGB LCD frames directly to PAD_NATIVE_LCD.
+     required), publishing sRGB LCD frames directly to PAD_NATIVE_LCD (auto-building
+     a native 1360x768 padglhost via -include override without modifying spike2-vpx,
+     with automatic fallback to stock 640x360 padglhost).
   2. Pre-extracted rootfs support: runs directly off $PAD_ROOT/games/<game>
      (no x86_64 fuse2fs or debugfs required on SteamOS).
   3. Initializes $PAD_ROOT/dump/padsw (since headless padglhost skips win_open)
@@ -21,6 +23,7 @@ Differences from spike2-vpx/tools/spike2_emu/linux-engine/s2v-engine:
      the plugin's VPX CTLPI_AUDIO_TARGET_BACKGLASS mixer.
 """
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import shlex
@@ -29,6 +32,7 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -333,6 +337,110 @@ def _kill_pg(proc, sig=signal.SIGTERM, wait_s=2.0):
             pass
 
 
+def _parse_lcd_size(spec):
+    """Parse 'WxH' into a supported (width, height) tuple, or None for stock 640x360."""
+    text = (spec or "").strip().lower()
+    if text in ("1360x768", "1360×768"):
+        return (1360, 768)
+    if text in ("1280x720", "1280×720"):
+        return (1280, 720)
+    return None
+
+
+def _padglhost_source_stamp(rig_dir, width, height):
+    h = hashlib.sha256()
+    h.update(f"padglhost-hd:{width}x{height}\n".encode("ascii"))
+    for name in ("padglhost.c", "padlcdstream.h", "padgl.h", "padsw.h", "padvid.h", "padled.h"):
+        p = rig_dir / name
+        if p.is_file():
+            h.update(name.encode("ascii") + b"\0")
+            h.update(p.read_bytes())
+    return h.hexdigest()
+
+
+def _ensure_padglhost(pad_home, env, rig_dir=None):
+    """Return (padglhost_path, resolution_label).
+
+    When PAD_VPX_LCD_SIZE requests 1360x768 (native 1:1 Stern framebuffer) or
+    1280x720, compiles and caches padglhost-<W>x<H> from the unmodified
+    rig/padglhost.c using gcc -include so spike2-vpx needs no upstream edits.
+    Falls back cleanly to stock 640x360 padglhost if gcc is unavailable or fails.
+    """
+    rig_dir = Path(rig_dir) if rig_dir is not None else RIG
+    stock_bin = pad_home / "padglhost"
+    want = _parse_lcd_size(env.get("PAD_VPX_LCD_SIZE"))
+    if want is None:
+        return stock_bin, "640x360"
+
+    w, h = want
+    label = f"{w}x{h}"
+    hd_bin = pad_home / f"padglhost-{label}"
+    stamp_path = pad_home / f".padglhost-{label}.stamp"
+    src_c = rig_dir / "padglhost.c"
+    if not src_c.is_file():
+        return stock_bin, "640x360"
+
+    want_stamp = _padglhost_source_stamp(rig_dir, w, h)
+    try:
+        if hd_bin.is_file() and os.access(hd_bin, os.X_OK) and stamp_path.is_file():
+            if stamp_path.read_text("ascii").strip() == want_stamp:
+                return hd_bin, label
+    except OSError:
+        pass
+
+    gcc = shutil.which("gcc")
+    if not gcc:
+        say("WARNING: gcc not found; falling back to stock 640x360 padglhost")
+        return stock_bin, "640x360"
+
+    hdr_text = (
+        "#ifndef PADLCDFRAME_H\n"
+        "#define PADLCDFRAME_H\n"
+        "#include <stddef.h>\n"
+        "#include <stdint.h>\n"
+        f"#define PADLCD_FRAME_WIDTH {w}\n"
+        f"#define PADLCD_FRAME_HEIGHT {h}\n"
+        "#define PADLCD_FRAME_BYTES (PADLCD_FRAME_WIDTH * PADLCD_FRAME_HEIGHT * 3)\n"
+        "#define PADLCD_FRAME_MAGIC UINT64_C(0x31424752444150)\n"
+        "struct padlcd_frame {\n"
+        "    uint64_t magic;\n"
+        "    uint64_t sequence;\n"
+        "    unsigned char rgb[PADLCD_FRAME_BYTES];\n"
+        "};\n"
+        "#define PADLCD_FRAME_HEADER_BYTES offsetof(struct padlcd_frame, rgb)\n"
+        "#define PADLCD_FRAME_PACKET_BYTES (PADLCD_FRAME_HEADER_BYTES + PADLCD_FRAME_BYTES)\n"
+        "#endif\n"
+    )
+    tmp_bin = pad_home / f".padglhost-{label}.tmp.{os.getpid()}"
+    try:
+        with tempfile.TemporaryDirectory(prefix="s2v-lcd-hdr-") as tmpdir:
+            hdr_path = Path(tmpdir) / "padlcdframe_override.h"
+            hdr_path.write_text(hdr_text, encoding="ascii")
+            cmd = [
+                gcc, "-std=gnu17", "-O2", "-Wall", "-Werror=implicit-function-declaration",
+                "-include", str(hdr_path),
+                f"-I{rig_dir}",
+                "-o", str(tmp_bin),
+                str(src_c),
+                "-pthread", "-l:libEGL.so.1", "-l:libX11.so.6",
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            if proc.returncode != 0:
+                say("WARNING: failed to build %s padglhost (%s); falling back to stock 640x360" % (
+                    label, (proc.stderr or proc.stdout).strip().splitlines()[-1:] or proc.returncode))
+                tmp_bin.unlink(missing_ok=True)
+                return stock_bin, "640x360"
+        os.chmod(tmp_bin, 0o755)
+        os.replace(tmp_bin, hd_bin)
+        stamp_path.write_text(want_stamp + "\n", encoding="ascii")
+        say("built HD padglhost (%s): %s" % (label, hd_bin))
+        return hd_bin, label
+    except Exception as exc:
+        say("WARNING: failed to build %s padglhost (%s); falling back to stock 640x360" % (label, exc))
+        tmp_bin.unlink(missing_ok=True)
+        return stock_bin, "640x360"
+
+
 def _run_headless(args):
     env = dict(os.environ)
     pad_home, pad_root = _pad_home_and_root(env)
@@ -436,15 +544,16 @@ def _run_headless(args):
     if lcd_path:
         game_env["PAD_NATIVE_LCD"] = lcd_path
         game_env["PAD_NATIVE_LCD_TRANSPORT"] = "file"
-        game_env["PAD_NATIVE_LCD_FPS"] = env.get("PAD_NATIVE_LCD_FPS") or "60"
+        game_env["PAD_NATIVE_LCD_FPS"] = env.get("PAD_NATIVE_LCD_FPS") or "30"
 
-    padglhost_bin = pad_home / "padglhost"
+    padglhost_bin, lcd_res = _ensure_padglhost(pad_home, env)
     if not padglhost_bin.is_file():
         say("ERROR: padglhost binary not found at %s" % padglhost_bin)
         return 2
 
-    say("headless Steam Frame run: game=%s root=%s lcd=%s seeded_sw=%s nb_silent=%s qemu=%s" % (
-        game, pad_root, lcd_path or "(none)", seeded, game_env.get("PAD_NB_SILENT", ""),
+    say("headless Steam Frame run: game=%s root=%s lcd=%s (%s @ %sfps) seeded_sw=%s nb_silent=%s qemu=%s" % (
+        game, pad_root, lcd_path or "(none)", lcd_res, game_env.get("PAD_NATIVE_LCD_FPS", "30"),
+        seeded, game_env.get("PAD_NB_SILENT", ""),
         "direct (%s)" % qemu_src if qemu_src else "binfmt"))
 
     vid_log = volatile / "padvid.log"
