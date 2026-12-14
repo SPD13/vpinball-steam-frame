@@ -15,6 +15,9 @@
 #include "ui/live/LiveUI.h"
 #ifdef VPX_STEAM_FRAME
 #include "steamframe/ControllerLayouts.h"
+#if defined(VPX_STEAM_FRAME_HEADSET)
+#include "steamframe/EvdevKeyboard.h"
+#endif
 #include "steamframe/Launcher.h"
 #include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/SlowMotion.h"
@@ -146,6 +149,11 @@ InputManager::InputManager(Player* player, Settings& appSettings)
    // Initialize device handlers
    m_inputHandlers.push_back(std::make_unique<SDLInputHandler>(*this));
    m_sdlHandler = static_cast<SDLInputHandler*>(m_inputHandlers.back().get());
+   #if defined(VPX_STEAM_FRAME_HEADSET)
+      auto evdevKeyboard = std::make_unique<VPX::SteamFrame::EvdevKeyboardHandler>(*this, m_player);
+      m_evdevKeyboard = evdevKeyboard.get();
+      m_inputHandlers.push_back(std::move(evdevKeyboard));
+   #endif
    #if !defined(__LIBVPINBALL__) && !defined(__EMSCRIPTEN__)
       m_inputHandlers.push_back(std::make_unique<OpenPinDevHandler>(*this));
    #endif
@@ -197,6 +205,9 @@ InputManager::~InputManager()
    m_nudgeHandler = nullptr;
    m_plungerHandler = nullptr;
    m_sdlHandler = nullptr;
+#if defined(VPX_STEAM_FRAME_HEADSET)
+   m_evdevKeyboard = nullptr;
+#endif
    m_player->m_pluginAPI.ReleaseMsgID(m_onActionEventMsgId);
 
    #ifdef _WIN32
@@ -650,7 +661,12 @@ void InputManager::ProcessInput()
          else if (device.m_type == DeviceType::VRController)
          {
             // The propose-layout dialog isn't reachable in the headset before the VR controller is registered, so auto-apply
-            ApplyDefaultDeviceMapping(device.m_id);
+            // once when the controller has no mappings yet; afterwards disable auto-layout so custom bindings are preserved
+            m_appSettings.Set(noAutoLayoutId, true, false);
+            if (!IsDeviceMapped(device.m_id))
+               ApplyDefaultDeviceMapping(device.m_id);
+            else
+               m_appSettings.Save();
             device.m_hasPendingLayoutApply = false;
          }
 #if defined(VPX_STEAM_FRAME)
@@ -722,6 +738,10 @@ void InputManager::ProcessInput()
 }
 
 void InputManager::HandleSDLEvent(const SDL_Event& e) { m_sdlHandler->HandleSDLEvent(e); }
+
+#if defined(VPX_STEAM_FRAME_HEADSET)
+bool InputManager::IsEvdevKeyboardActive() const { return m_evdevKeyboard != nullptr && m_evdevKeyboard->IsActive(); }
+#endif
 
 void InputManager::PushButtonEvent(uint16_t deviceId, uint16_t buttonId, uint64_t timestampNs, bool isPressed)
 {

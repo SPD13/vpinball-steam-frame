@@ -29,6 +29,8 @@ InputDevicePage::InputDevicePage(uint16_t deviceId)
    , m_deviceSettingId(m_player->m_pininput.GetDeviceSettingId(m_deviceId))
    , m_layout(FindDeviceLayout(m_player->m_pininput, m_deviceId))
 {
+   if (const auto noAutoLayoutId = Settings::GetRegistry().GetPropertyId("Input"s, std::format("Device.{}.NoAutoLayout", m_deviceSettingId)); noAutoLayoutId.has_value())
+      m_noAutoLayout = g_settingsService.GetAppSettings().GetBool(noAutoLayoutId.value());
 }
 
 namespace
@@ -93,8 +95,8 @@ void InputDevicePage::BuildPage()
       if (noAutoLayoutId.has_value() && !isPinOne)
          AddItem(std::make_unique<InGameUIItem>( //
             noAutoLayoutId.value(), //
-            [noAutoLayoutId]() { return g_settingsService.GetAppSettings().GetBool(noAutoLayoutId.value()); }, //
-            [noAutoLayoutId](bool v) { g_settingsService.GetAppSettings().Set(noAutoLayoutId.value(), v, false); }));
+            [this]() { return m_noAutoLayout; }, //
+            [this](bool v) { m_noAutoLayout = v; }));
       AddItem(std::make_unique<InGameUIItem>("Set default mapping"s, "Replace the mappings of this controller with its default layout."s,
          [this]()
          {
@@ -144,8 +146,8 @@ void InputDevicePage::BuildPage()
       if (noAutoLayoutId.has_value())
          AddItem(std::make_unique<InGameUIItem>( //
             noAutoLayoutId.value(), //
-            [noAutoLayoutId]() { return g_settingsService.GetAppSettings().GetBool(noAutoLayoutId.value()); }, //
-            [noAutoLayoutId](bool v) { g_settingsService.GetAppSettings().Set(noAutoLayoutId.value(), v, false); }));
+            [this]() { return m_noAutoLayout; }, //
+            [this](bool v) { m_noAutoLayout = v; }));
 
       AddItem(std::make_unique<InGameUIItem>("Apply default layout"s, "Reset the input layout of this device to its default."s,
          [this]()
@@ -167,8 +169,12 @@ void InputDevicePage::BuildPage()
          [this, noAutoLayoutId]()
          {
             if (noAutoLayoutId.has_value())
+            {
+               m_noAutoLayout = false;
                g_settingsService.GetAppSettings().Set(noAutoLayoutId.value(), false, false);
+            }
             m_player->m_pininput.ClearDeviceMappings(m_deviceId);
+            g_settingsService.GetAppSettings().Save();
             m_player->m_liveUI->m_inGameUI.NavigateBack();
             RequestRebuild();
          }));
