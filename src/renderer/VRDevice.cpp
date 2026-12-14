@@ -1796,6 +1796,9 @@ void VRDevice::OpenSession()
    DrainEvents();
    m_exitRequested = false;
    m_sessionState = XR_SESSION_STATE_UNKNOWN;
+   #if defined(VPX_STEAM_FRAME)
+   m_sessionFocused.store(false, std::memory_order_relaxed);
+   #endif
    m_sessionRunning = false;
 
    // Create an XrSessionCreateInfo structure.
@@ -2583,6 +2586,9 @@ void VRDevice::CloseSession()
    OPENXR_CHECK(xrDestroySession(m_session), "Failed to destroy Session.");
    m_session = XR_NULL_HANDLE;
    m_sessionState = XR_SESSION_STATE_UNKNOWN;
+   #if defined(VPX_STEAM_FRAME)
+   m_sessionFocused.store(false, std::memory_order_relaxed);
+   #endif
    m_sessionRunning = false;
    m_uiPanelPlaced = false;
 }
@@ -2719,6 +2725,9 @@ void VRDevice::PollEvents()
          }
          // Store state for reference across the application.
          m_sessionState = sessionStateChanged->state;
+         #if defined(VPX_STEAM_FRAME)
+         m_sessionFocused.store(m_sessionState == XR_SESSION_STATE_FOCUSED, std::memory_order_relaxed);
+         #endif
          break;
       }
       // Visibility mask changed

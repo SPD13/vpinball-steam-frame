@@ -15,6 +15,9 @@
 #include "ui/live/LiveUI.h"
 #ifdef VPX_STEAM_FRAME
 #include "steamframe/ControllerLayouts.h"
+#if defined(VPX_STEAM_FRAME_HEADSET)
+#include "steamframe/EvdevKeyboard.h"
+#endif
 #include "steamframe/Launcher.h"
 #include "steamframe/OutlaneDeflectors.h"
 #include "steamframe/SlowMotion.h"
@@ -123,6 +126,11 @@ InputManager::InputManager(Player* player, Settings& appSettings)
    // Initialize device handlers
    m_inputHandlers.push_back(std::make_unique<SDLInputHandler>(*this));
    m_sdlHandler = static_cast<SDLInputHandler*>(m_inputHandlers.back().get());
+   #if defined(VPX_STEAM_FRAME_HEADSET)
+      auto evdevKeyboard = std::make_unique<VPX::SteamFrame::EvdevKeyboardHandler>(*this, m_player);
+      m_evdevKeyboard = evdevKeyboard.get();
+      m_inputHandlers.push_back(std::move(evdevKeyboard));
+   #endif
    #if !defined(__LIBVPINBALL__) && !defined(__EMSCRIPTEN__)
       m_inputHandlers.push_back(std::make_unique<OpenPinDevHandler>(*this));
    #endif
@@ -174,6 +182,9 @@ InputManager::~InputManager()
    m_nudgeHandler = nullptr;
    m_plungerHandler = nullptr;
    m_sdlHandler = nullptr;
+#if defined(VPX_STEAM_FRAME_HEADSET)
+   m_evdevKeyboard = nullptr;
+#endif
    m_player->m_pluginAPI.ReleaseMsgID(m_onActionEventMsgId);
 
    #ifdef _WIN32
@@ -627,6 +638,11 @@ void InputManager::ProcessInput()
          else if (device.m_type == DeviceType::VRController)
          {
             // The propose-layout dialog isn't reachable in the headset before the VR controller is registered, so auto-apply
+#if defined(VPX_STEAM_FRAME)
+            // Steam Frame Edition: only while the controllers have no mapping (first start, or erased in their page). The check of the layout
+            // fails as soon as the player changes one of its mappings, and applying it again would drop the player's mappings at every start
+            if (!IsDeviceMapped(device.m_id))
+#endif
             ApplyDefaultDeviceMapping(device.m_id);
             device.m_hasPendingLayoutApply = false;
          }
@@ -699,6 +715,10 @@ void InputManager::ProcessInput()
 }
 
 void InputManager::HandleSDLEvent(const SDL_Event& e) { m_sdlHandler->HandleSDLEvent(e); }
+
+#if defined(VPX_STEAM_FRAME_HEADSET)
+bool InputManager::IsEvdevKeyboardActive() const { return m_evdevKeyboard != nullptr && m_evdevKeyboard->IsActive(); }
+#endif
 
 // TODO timestamp aware input: keyboard, joystick and OpenPinDev button events are applied when they are processed, so with BGFX (input
 // processed outside of the physics loop, which then catches up to the current time in 1 ms steps) a press lands anywhere within the last
