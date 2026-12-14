@@ -642,12 +642,22 @@ private:
 
    void OnJoystickRemoved(SDL_JoystickID id)
    {
+#if defined(VPX_STEAM_FRAME)
+      // Only a joystick this handler opened. SDL_GetJoystickFromID also returns one opened by someone else: ImGui's SDL3 backend opens the
+      // first gamepad itself, such as Steam's virtual pad that the headset build leaves out (OnJoystickAdded). Steam re-creates that pad at
+      // times during play (seen right after it saved the controller configurations): the assert below is not compiled in release builds, so
+      // *it read the end of the list (a crash when the list is empty) and erase(end()) shrank it below zero (a crash at the next joystick added)
+      auto it = std::ranges::find_if(m_joysticks, [id](const auto& joy) { return SDL_GetJoystickID(joy) == id; });
+      if (it == m_joysticks.end())
+         return;
+#else
       const SDL_Joystick* const joystick = SDL_GetJoystickFromID(id);
       if (joystick == nullptr)
          return;
 
       auto it = std::ranges::find(m_joysticks, joystick);
       assert(it != m_joysticks.end());
+#endif
       SDL_CloseJoystick(*it);
       m_joysticks.erase(it);
 
