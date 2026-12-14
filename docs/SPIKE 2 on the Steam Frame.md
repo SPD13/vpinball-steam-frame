@@ -24,6 +24,7 @@ Stern SPIKE 2 machines run 32-bit ARM (`armhf` / ARMv7) Linux binaries built for
 | Headless engine adapter | `plugins/spike2/engine/s2v-engine` | Implements `s2v-engine` CLI for Steam Frame: headless `EGL_PLATFORM=surfaceless` `padglhost`, `padvidhost.py`, 16 KB `padled` & `padsw` initialization with coin-door interlock seeding, `unshare -r -n` netlink isolation, zero-`sudo` direct `qemu-arm` `chroot` shim, spatial audio FIFO forwarding, and clean process-group teardown |
 | VR table patch helper | `plugins/spike2/prepare_vr_table.py` | Patches a VPX table via `padvpx.py patch` and inserts the 16:9 `PadVrLcd` VR backbox flasher (`vrfit.py`) targeting `ctrl://spike2/display` |
 | Build wiring | `steamframe/spike2.cmake`, `steamframe/steamframe.cmake` | Builds `Spike2Plugin` (`plugins/spike2/plugin-spike2.so`) and stages `plugin.cfg`, `spike2_frame_sidecar.py`, and `engine/s2v-engine` on Linux shared-plugin builds |
+| Default VR cabinet 16:9 LCD | `src/steamframe/DefaultCabinet.cpp` | Automatically selects the 14.3" 16:9 Full-DMD speaker panel (and suppresses `PadVrLcd`) for non-VR-room SPIKE 2 tables so the Stern LCD fills the speaker panel instead of shrinking into a 4:1 DMD slit |
 | Score tracker guard | `src/steamframe/ScoreTracker.cpp` | Disables VBScript/`SaveValue` highscore fallback on SPIKE 2 tables so shadow-patched tribute scripts do not record factory default scores under player profiles |
 
 ### Key Steam Frame adaptations
@@ -176,21 +177,38 @@ python3 /path/to/vpinball-steam-frame/plugins/spike2/prepare_vr_table.py \
     /path/to/OriginalTable.vpx --out /tmp/patched-table
 ```
 
-Copy the resulting `*(PAD).vpx` file into `~/Documents/VPinballX/Tables/` on the Steam Frame. For `mashup` tables (such as Godzilla, The Beatles, Metallica Remastered, and TMNT), also copy the generated `PADSPIKE2.vbs` into the same folder as the `.vpx`.
+Copy the resulting `*(PAD).vpx` file into `~/Documents/VPinballX/Tables/` on the Steam Frame (ignore any `*.script.vbs` or `*.json` diagnostic files).
+
+For `mashup` tables (such as Godzilla, The Beatles, Metallica Remastered, and TMNT), install `PADSPIKE2.vbs` **once globally** in VPX's user scripts folder so every mashup table finds it automatically and it survives VPX updates:
+
+```bash
+ssh steamos@frame 'mkdir -p ~/.local/share/VPinballX/10.9/scripts'
+scp /path/to/spike2-vpx/tools/spike2_emu/vpx/PADSPIKE2.vbs \
+    steamos@frame:~/.local/share/VPinballX/10.9/scripts/
+```
+
+*(Non-VR-room tables such as Godzilla LE v2.6 are wrapped automatically by Steam Frame's `DefaultCabinet` using its 14.3" 16:9 Full-DMD speaker panel. Drop a matching `.directb2s` backglass file next to the `*(PAD).vpx` to show the table's backglass art above the LCD.)*
 
 ### Adding another SPIKE 2 game
 
-The OS rootfs, guest shims, `padglhost`, `qemu-arm-static`, and `plugin-spike2.so` are shared across all titles. To add a second game:
+The OS rootfs, guest shims, `padglhost`, `qemu-arm-static`, and `plugin-spike2.so` are shared across all titles. To add a second game from a fresh terminal on your PC:
 
-1. Extract only its game folder on your PC and `rsync` it to `~/Spike2Vpx/spike2root/games/<title>/`:
+1. **Extract only the new game's folder and `rsync` it to the Steam Frame** (replace the `RIG` and `CARD` paths with yours; `$GOFF` and `$TITLE` are populated automatically by `parts.py`):
    ```bash
+   RIG=/path/to/spike2-vpx/tools/spike2_emu
+   CARD=/path/to/new_game.sdcard.raw
+   export PAD_HOME=~/Spike2Vpx-stage
+   export PAD_ROOT="$PAD_HOME/spike2root"
+   mkdir -p "$PAD_ROOT/games"
+
    read -r _ _ GOFF TITLE _ < <(python3 "$RIG/parts.py" --list-games "$CARD")
+   echo "Extracting $TITLE (offset $GOFF)..."
    debugfs -R "rdump /$TITLE $PAD_ROOT/games" "$CARD?offset=$GOFF" > "/tmp/rdump-$TITLE.log" 2>&1
    bash "$RIG/gethex.sh" "$CARD" "$PAD_ROOT/games/$TITLE" "$GOFF"
    rsync -a --info=progress2 "$PAD_ROOT/games/$TITLE/" "steamos@frame:~/Spike2Vpx/spike2root/games/$TITLE/"
    ```
-   *(If your initial OS rootfs came from an older title like Batman '66 and a newer 2022–2025 game needs newer glibc/shared libraries, update the shared OS rootfs once from the newer card via `rootfs.sh --force "$CARD"`, rebuild `build.sh` + `buildbridge.sh --guest`, and `rsync` `$PAD_ROOT` — newer Stern OS partitions are backwards-compatible with older titles.)*
-2. Patch its VPX table with `prepare_vr_table.py` and copy to `~/Documents/VPinballX/Tables/`.
+   *(If your initial OS rootfs came from an older title like Batman '66 and a newer 2022–2025 game needs newer glibc/shared libraries, update the shared OS rootfs once from the newer card using the same `RIG`, `CARD`, `PAD_HOME`, and `PAD_ROOT` variables: run `bash "$RIG/rootfs.sh" --force "$CARD"`, rebuild the guest shims with `bash "$RIG/build.sh"` and `bash "$RIG/buildbridge.sh" --guest`, then `rsync -a --exclude=games/ --exclude=data/ "$PAD_ROOT/" steamos@frame:~/Spike2Vpx/spike2root/` so your existing games and `data/nvram.bin` are preserved — newer Stern OS partitions are backwards-compatible with older titles.)*
+2. **Patch its VPX table for VR** with `prepare_vr_table.py` and copy the resulting `*(PAD).vpx` to `~/Documents/VPinballX/Tables/` on the Steam Frame. *(If you installed `PADSPIKE2.vbs` globally in `~/.local/share/VPinballX/10.9/scripts/` above, you don't need per-table copies.)*
 
 ---
 

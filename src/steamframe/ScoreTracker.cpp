@@ -186,7 +186,7 @@ void ScoreTracker::Start()
    if (!m_disabled && m_rule.source == Source::None && m_player && m_player->m_ptable)
    {
       const string lowerScript = ToLower(m_player->m_ptable->m_script_text);
-      if (lowerScript.find("spike2vpx.controller") != string::npos || lowerScript.find("pad.controller") != string::npos)
+      if (lowerScript.find("spike2vpx.controller") != string::npos || lowerScript.find("pad.controller") != string::npos || lowerScript.find("padspike2.vbs") != string::npos)
       {
          m_disabled = true;
          PLOGI << "[Scores] Disabled for SPIKE 2 table '" << m_table.name << "' (shadow script scores are not machine scores)";
