@@ -23,6 +23,7 @@ Differences from spike2-vpx/tools/spike2_emu/linux-engine/s2v-engine:
 import argparse
 import os
 from pathlib import Path
+import shlex
 import shutil
 import signal
 import struct
@@ -47,6 +48,112 @@ FORWARD_ENV_KEYS = (
 def say(text):
     sys.stdout.write("[s2v-frame] %s\n" % text)
     sys.stdout.flush()
+
+
+def _find_qemu_arm(pad_home, env):
+    """Locate a static aarch64 qemu-arm interpreter for zero-sudo/no-binfmt execution."""
+    candidates = []
+    if env.get("PAD_QEMU_ARM"):
+        candidates.append(Path(env["PAD_QEMU_ARM"]))
+    candidates.append(pad_home / "bin" / "qemu-arm-static")
+    candidates.append(RIG.parent / "bin" / "qemu-arm-static")
+    for name in ("qemu-arm-static", "qemu-arm"):
+        found = shutil.which(name, path=env.get("PATH"))
+        if found:
+            candidates.append(Path(found))
+    for cand in candidates:
+        if cand.is_file() and os.access(cand, os.X_OK):
+            return cand.resolve()
+    return None
+
+
+def _stage_qemu_into_rootfs(qemu_src, pad_root):
+    """Copy static qemu-arm to $PAD_ROOT/.padqemu/game so comm stays 'game' inside chroot."""
+    dst = pad_root / ".padqemu" / "game"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    src_st = qemu_src.stat()
+    if dst.is_file():
+        dst_st = dst.stat()
+        if dst_st.st_size == src_st.st_size and dst_st.st_mtime_ns == src_st.st_mtime_ns:
+            return dst
+    tmp = dst.with_name("game.tmp.%d" % os.getpid())
+    shutil.copy2(qemu_src, tmp)
+    os.chmod(tmp, 0o755)
+    tmp.replace(dst)
+    return dst
+
+
+def _write_chroot_shim(shim_dir):
+    """Create a zero-sudo chroot shim that execs /.padqemu/game directly inside chroot.
+
+    Eliminates any dependency on /proc/sys/fs/binfmt_misc/qemu-arm (which requires
+    sudo and is lost on every Steam Frame reboot). Intercepts run_game.sh's
+    `exec chroot "$R" /bin/sh -c "cd /games/$GAME && LD_PRELOAD=... exec ./game"`
+    and runs os.chroot + os.chdir + os.execv("/.padqemu/game", ...).
+    """
+    shim_dir.mkdir(parents=True, exist_ok=True)
+    shim = shim_dir / "chroot"
+    shim.write_text(
+        f"#!{sys.executable}\n"
+        "import os, shlex, sys\n"
+        "\n"
+        "def _real_chroot(argv):\n"
+        "    for p in ('/usr/sbin/chroot', '/usr/bin/chroot', '/sbin/chroot', '/bin/chroot'):\n"
+        "        if os.path.isfile(p) and os.access(p, os.X_OK):\n"
+        "            os.execv(p, [p] + argv)\n"
+        "    sys.stderr.write('[chroot-shim] real chroot not found\\n')\n"
+        "    sys.exit(127)\n"
+        "\n"
+        "def main(argv):\n"
+        "    if len(argv) < 2:\n"
+        "        _real_chroot(argv)\n"
+        "    root = argv[0]\n"
+        "    qemu_in_root = os.path.join(root, '.padqemu', 'game')\n"
+        "    if not (os.path.isfile(qemu_in_root) and os.access(qemu_in_root, os.X_OK)):\n"
+        "        _real_chroot(argv)\n"
+        "    cmd = argv[1:]\n"
+        "    # Fast path: run_game.sh's `chroot $R /bin/sh -c \"cd /games/$GAME && VAR=... exec ./game\"`\n"
+        "    if len(cmd) == 3 and cmd[0] == '/bin/sh' and cmd[1] == '-c':\n"
+        "        script = cmd[2].strip()\n"
+        "        if script.startswith('cd ') and '&&' in script:\n"
+        "            cd_part, rest = script.split('&&', 1)\n"
+        "            cd_tokens = shlex.split(cd_part)\n"
+        "            rest_tokens = shlex.split(rest)\n"
+        "            if len(cd_tokens) == 2 and 'exec' in rest_tokens:\n"
+        "                exec_idx = rest_tokens.index('exec')\n"
+        "                env_tokens = rest_tokens[:exec_idx]\n"
+        "                target = rest_tokens[exec_idx + 1:]\n"
+        "                if target and all('=' in t for t in env_tokens):\n"
+        "                    qemu_args = ['/.padqemu/game']\n"
+        "                    host_env = dict(os.environ)\n"
+        "                    host_env.pop('LD_PRELOAD', None)\n"
+        "                    for tok in env_tokens:\n"
+        "                        k, v = tok.split('=', 1)\n"
+        "                        if k == 'LD_PRELOAD':\n"
+        "                            qemu_args.extend(['-E', f'LD_PRELOAD={v}'])\n"
+        "                        else:\n"
+        "                            host_env[k] = v\n"
+        "                    prog = target[0]\n"
+        "                    qemu_args.extend(['-0', prog, prog])\n"
+        "                    qemu_args.extend(target[1:])\n"
+        "                    os.chroot(root)\n"
+        "                    os.chdir(cd_tokens[1])\n"
+        "                    os.execve('/.padqemu/game', qemu_args, host_env)\n"
+        "    # Generic fallback: run any other 32-bit ARM guest command through /.padqemu/game\n"
+        "    host_env = dict(os.environ)\n"
+        "    host_env.pop('LD_PRELOAD', None)\n"
+        "    prog = cmd[0]\n"
+        "    qemu_args = ['/.padqemu/game', '-0', prog, prog] + cmd[1:]\n"
+        "    os.chroot(root)\n"
+        "    os.chdir('/')\n"
+        "    os.execve('/.padqemu/game', qemu_args, host_env)\n"
+        "\n"
+        "if __name__ == '__main__':\n"
+        "    main(sys.argv[1:])\n",
+        encoding="utf-8",
+    )
+    os.chmod(shim, 0o755)
+    return shim
 
 
 def _pad_home_and_root(env):
@@ -247,11 +354,20 @@ def _run_headless(args):
         say("ERROR: extracted game not found at %s" % (game_dir / "game"))
         return 2
 
-    if not Path("/proc/sys/fs/binfmt_misc/qemu-arm").exists():
-        say("WARNING: /proc/sys/fs/binfmt_misc/qemu-arm is not registered; 32-bit ARM exec may fail")
-
     volatile = Path(args.volatile).resolve()
     volatile.mkdir(parents=True, exist_ok=True)
+
+    # Zero-sudo / reboot-proof ARM32 execution: stage static qemu-arm inside
+    # $PAD_ROOT/.padqemu/game and prepend a chroot shim that execs it directly
+    # without requiring /proc/sys/fs/binfmt_misc/qemu-arm.
+    qemu_src = _find_qemu_arm(pad_home, env)
+    chroot_shim_dir = None
+    if qemu_src is not None:
+        _stage_qemu_into_rootfs(qemu_src, pad_root)
+        chroot_shim_dir = volatile / "bin"
+        _write_chroot_shim(chroot_shim_dir)
+    elif not Path("/proc/sys/fs/binfmt_misc/qemu-arm").exists():
+        say("WARNING: neither static qemu-arm nor /proc/sys/fs/binfmt_misc/qemu-arm found; 32-bit ARM exec may fail")
 
     # Clean stale SHM blocks before linking
     ring_host = dump / "padgl"
@@ -300,6 +416,8 @@ def _run_headless(args):
     game_env.pop("LIBGL_ALWAYS_SOFTWARE", None)
     # Strip Steam's x86/64 overlay preload so it never pollutes host helpers or guest chroot
     game_env.pop("LD_PRELOAD", None)
+    if chroot_shim_dir is not None:
+        game_env["PATH"] = "%s:%s" % (chroot_shim_dir, game_env.get("PATH", "/usr/bin:/bin"))
 
     for item in args.env or ():
         key, _, val = item.partition("=")
@@ -325,8 +443,9 @@ def _run_headless(args):
         say("ERROR: padglhost binary not found at %s" % padglhost_bin)
         return 2
 
-    say("headless Steam Frame run: game=%s root=%s lcd=%s seeded_sw=%s nb_silent=%s" % (
-        game, pad_root, lcd_path or "(none)", seeded, game_env.get("PAD_NB_SILENT", "")))
+    say("headless Steam Frame run: game=%s root=%s lcd=%s seeded_sw=%s nb_silent=%s qemu=%s" % (
+        game, pad_root, lcd_path or "(none)", seeded, game_env.get("PAD_NB_SILENT", ""),
+        "direct (%s)" % qemu_src if qemu_src else "binfmt"))
 
     vid_log = volatile / "padvid.log"
     gl_log = volatile / "padglhost.log"
