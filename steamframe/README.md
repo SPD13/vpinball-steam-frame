@@ -117,10 +117,13 @@ The workspace folder holds, side by side:
 
 The fork patches dependencies that upstream downloads and builds in `platforms/*/external.sh`: bgfx and libspatialaudio (table
 above), and libpinmame until the sync of 2026-12-05. Each block applies the `*.patch` of its folder in `steamframe/patches/` after the download, and its cache key
-carries a tag (`-turnip6`, `-rotfix1`) so that existing dependency builds rebuild. At each sync:
+carries a tag (`-turnip7`, `-rotfix1`) so that existing dependency builds rebuild. The tag is added on a line of its own, after the
+`*_FOUND_SHA` line (`BGFX_EXPECTED_SHA="${BGFX_EXPECTED_SHA}-turnip7"`), and the fork's build options are lines inserted among upstream's
+(`` `# comment` `` inside a continued command): upstream's own lines are never modified, so that upstream's changes to them merge without a
+conflict (since 2026-12-19). At each sync:
 
-- **Upstream changed the block** (a conflict on the `Steam Frame Edition` lines): keep upstream's new lines and put our two lines back
-  (the patch loop after the `cd` into the source, the tag at the end of the `*_EXPECTED_SHA`).
+- **Upstream changed the block** (a conflict on the `Steam Frame Edition` lines): keep upstream's new lines and put our lines back
+  (the patch loop after the `cd` into the source, the tag line after the `*_FOUND_SHA` line).
 - **Upstream moved to another version** (`platforms/config.sh`: `BGFX_CMAKE_VERSION`, `LIBSPATIALAUDIO_SHA`, `PINMAME_SHA`): the
   dependency scripts of steps 4 and 6 apply the patches to it. A patch that does not apply stops the script (`set -e`). Then:
   - if upstream has the fix (`patch` reports a previously applied patch, or upstream merged it in another form: compare the code),
@@ -146,6 +149,10 @@ bgfx 1.175 (sync of 2026-12-13): bgfx added transient render targets (`BGFX_TEXT
 `getRenderPass` before ours, and `BGFX_CAPS_TEXTURE_ALIASING`, which moved the later caps up one bit: `BGFX_CAPS_FRAGMENT_DENSITY_MAP`
 is 0x0000000004000000 now), and moved the shading rate support check after the device creation: our density map layered and offset
 checks moved there with it (they need device functions). Patches 02 and 03 made again, tag `-turnip6`.
+
+bgfx 1.178 (sync of 2026-12-18): the table of Vulkan extensions got a wider name column (`VK_ANDROID_external_memory_android_hardware_buffer`);
+patch 02 was made again for its three lines only, patch 03 applies as it is (with offsets), tag `-turnip7`. bgfx's own changes are mostly
+hardware video decoding (VP9, Android), used by the PuP videos.
 
 ### When upstream builds what the fork has
 
@@ -207,6 +214,18 @@ upstream (528 commits). What changed in the fork with it:
 
 ### Notes for the next sync
 
+- **Sync of 2026-12-18** (upstream b1073da1f): upstream drew a test card on the ancillary windows with `LiveUI::EmitDrawListsOrtho`
+  (a `uiTransform` and `linearOutput`). After the sync, the fork's placement of the VR panel moved out of that function into
+  `LiveUI::PlaceOnVRPanel` (`src/steamframe/vrui/Panel.cpp`), called after upstream's matrices: `EmitDrawListsOrtho` only has lines
+  inserted (that call, the desktop performance panel, which is left out of the `uiTransform` draws, and the controller mask), in all the
+  fork's commits. The cache tags of `external.sh` and the fork's members of `Flasher` (after `END_CONNECTION_POINT_MAP`) were moved the same
+  way, so that the commits of the fork insert lines without modifying upstream's. `RenderUI` takes the SDR white from upstream's `GetSDRWhiteEncoding()`. The view setup enums are
+  strongly typed (a0b2b3a14: `ViewSetupID::Desktop/Cabinet/FullSingleScreen`, `ViewLayoutMode::Legacy/Camera/Window`). Upstream no
+  longer pauses the game when the playfield window loses the focus (39720bd03, `IsPlaying()` has no argument). In the in-game UI, Back
+  in VR still switches from pointing to button navigation, then goes through upstream's new back handling. Upstream reworked the
+  brightness and tone mapping of the DMD, segment and other displays (b815afb22 and following) and added VPinMAME's unlit DMD dots to the
+  legacy path: check the DMDs in the headset. bgfx 1.178: see "Patches of the dependencies".
+
 - **Sync of 2026-12-13** (upstream 5d29c2989): upstream rewrote the web file manager (`app.js`, `vpx.html`, 55dd194a0: `byId`,
   `uploadBlob` reading files chunk by chunk, `menuAction`, `refreshFiles`). The fork's additions were ported onto it in one commit (page
   tabs, folder switch, upload buttons and banner, missing ROMs and PuP packs, pack options, aliases and fixes dialogs, pairing); the CSS
@@ -216,7 +235,9 @@ upstream (528 commits). What changed in the fork with it:
   used for `-play`) keeps playing the loaded table itself, as before, so tweak mode is not offered there. The ball's playfield reflection
   is upstream's adaptive filter (d1e09a443), sampled at the dynamic resolution scale. Refraction probes: upstream enlarges the blur passes
   by the blur radius (a7b7917cf); the fork still limits the screen copy to the area of interest. Flashers write depth for the passthrough
-  as before, otherwise upstream's depth 0 on the desktop backdrop (d33ef9e7e). bgfx 1.175: see "Patches of the dependencies".
+  as before, otherwise upstream's depth 0 on the desktop backdrop (d33ef9e7e). bgfx 1.175: see "Patches of the dependencies". Upstream turned
+  the screen space reflections (`Player/SSRefl`) off by default on mobile (8fba00ee4): the headset build (`VPX_STEAM_FRAME_HEADSET`) does
+  the same; the cabinet and macOS builds keep them on, as upstream on desktop.
 
 - **Sync of 2026-12-05** (upstream 0df933ad1): upstream split `Player`'s table startup into `GameSession` (a step machine:
   `ConfigureSession` ... `CompleteSession`, and `ShutdownTableSession`), `LoadingUIController` (loading page, frames pumped between the

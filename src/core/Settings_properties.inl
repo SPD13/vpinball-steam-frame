@@ -143,7 +143,12 @@ PropString(Player, GfxBackend, "Graphics Backend"s, "Graphics API/backend used f
 #endif
 #endif
 PropEnum(Player, ShowFPS, "Show FPS"s, "Performance overlay display mode"s, int /* PerfUI::PerfMode */, 0, "Disable"s, "FPS"s, "Full"s);
+#ifdef VPX_STEAM_FRAME_HEADSET
+// Off by default on the headset, as upstream does on mobile (8fba00ee4): a full-screen pass per eye reading the depth, on tables that enable it
+PropBool(Player, SSRefl, "Additive Screen Space Reflection"s, "Add global screen space reflections to the entire scene (for tables that enable them)"s, false);
+#else
 PropBool(Player, SSRefl, "Additive Screen Space Reflection"s, "Add global screen space reflections to the entire scene (for tables that enable them)"s, !g_isMobile);
+#endif
 PropBool(Player, HDRDisableToneMapper, "Disable tonemapping on HDR display"s, "Do not perform tonemapping when rendering on a high dynamic range (HDR) capable monitor/gfxboard/OS"s, true);
 PropFloat(Player, HDRGlobalExposure, "HDR Display Global Exposure"s, "Global exposure scale multiplier for high dynamic range (HDR) capable monitors"s, 0.f, 5.f, 1.f);
 
