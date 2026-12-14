@@ -216,7 +216,9 @@ upstream (528 commits). What changed in the fork with it:
   used for `-play`) keeps playing the loaded table itself, as before, so tweak mode is not offered there. The ball's playfield reflection
   is upstream's adaptive filter (d1e09a443), sampled at the dynamic resolution scale. Refraction probes: upstream enlarges the blur passes
   by the blur radius (a7b7917cf); the fork still limits the screen copy to the area of interest. Flashers write depth for the passthrough
-  as before, otherwise upstream's depth 0 on the desktop backdrop (d33ef9e7e). bgfx 1.175: see "Patches of the dependencies".
+  as before, otherwise upstream's depth 0 on the desktop backdrop (d33ef9e7e). bgfx 1.175: see "Patches of the dependencies". Upstream turned
+  the screen space reflections (`Player/SSRefl`) off by default on mobile (8fba00ee4): the headset build (`VPX_STEAM_FRAME_HEADSET`) does
+  the same; the cabinet and macOS builds keep them on, as upstream on desktop.
 
 - **Sync of 2026-12-05** (upstream 0df933ad1): upstream split `Player`'s table startup into `GameSession` (a step machine:
   `ConfigureSession` ... `CompleteSession`, and `ShutdownTableSession`), `LoadingUIController` (loading page, frames pumped between the
