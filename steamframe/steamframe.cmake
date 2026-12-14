@@ -113,6 +113,9 @@ target_sources(vpinball PRIVATE
    # Gamepads taken over by Steam Input read directly, as Steam does not feed its virtual pads in the headset
    src/steamframe/SteamInputGamepads.h
    src/steamframe/SteamInputGamepads.cpp
+   # Keyboards read directly through Linux evdev on the Frame, as gamescope never focuses VPX's window in the headset
+   src/steamframe/EvdevKeyboard.h
+   src/steamframe/EvdevKeyboard.cpp
    # Controller layouts offered in the controller's page instead of a pop-up, PinOne layout
    src/steamframe/ControllerLayouts.h
    src/steamframe/ControllerLayouts.cpp

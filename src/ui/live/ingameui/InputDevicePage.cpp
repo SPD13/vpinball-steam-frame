@@ -29,6 +29,11 @@ InputDevicePage::InputDevicePage(uint16_t deviceId)
    , m_deviceSettingId(m_player->m_pininput.GetDeviceSettingId(m_deviceId))
    , m_layout(FindDeviceLayout(m_player->m_pininput, m_deviceId))
 {
+#if defined(VPX_STEAM_FRAME)
+   // Steam Frame Edition: the 'Disable automatic layout' toggle is changed in the page, then saved or undone with it (see m_noAutoLayout)
+   if (const auto noAutoLayoutId = Settings::GetRegistry().GetPropertyId("Input"s, std::format("Device.{}.NoAutoLayout", m_deviceSettingId)); noAutoLayoutId.has_value())
+      m_noAutoLayout = g_settingsService.GetAppSettings().GetBool(noAutoLayoutId.value());
+#endif
 }
 
 namespace
@@ -93,8 +98,8 @@ void InputDevicePage::BuildPage()
       if (noAutoLayoutId.has_value() && !isPinOne)
          AddItem(std::make_unique<InGameUIItem>( //
             noAutoLayoutId.value(), //
-            [noAutoLayoutId]() { return g_settingsService.GetAppSettings().GetBool(noAutoLayoutId.value()); }, //
-            [noAutoLayoutId](bool v) { g_settingsService.GetAppSettings().Set(noAutoLayoutId.value(), v, false); }));
+            [this]() { return m_noAutoLayout; }, //
+            [this](bool v) { m_noAutoLayout = v; }));
       AddItem(std::make_unique<InGameUIItem>("Set default mapping"s, "Replace the mappings of this controller with its default layout."s,
          [this]()
          {
@@ -168,7 +173,13 @@ void InputDevicePage::BuildPage()
          {
             if (noAutoLayoutId.has_value())
                g_settingsService.GetAppSettings().Set(noAutoLayoutId.value(), false, false);
+#if defined(VPX_STEAM_FRAME)
+            m_noAutoLayout = false; // Steam Frame Edition: the toggle of the page follows
+#endif
             m_player->m_pininput.ClearDeviceMappings(m_deviceId);
+#if defined(VPX_STEAM_FRAME)
+            g_settingsService.GetAppSettings().Save(); // Steam Frame Edition: the erase is kept, as the layout of the VR controllers is applied again only while they have no mapping (InputManager::ProcessInput)
+#endif
             m_player->m_liveUI->m_inGameUI.NavigateBack();
             RequestRebuild();
          }));

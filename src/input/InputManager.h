@@ -19,6 +19,12 @@ namespace VPX::Physics
 class NudgeSensor;
 class NudgeHandler;
 };
+#if defined(VPX_STEAM_FRAME_HEADSET)
+namespace VPX::SteamFrame
+{
+class EvdevKeyboardHandler;
+}
+#endif
 
 
 class InputManager final : public InputAction::EventManager, public SensorMapping::AxisInputEventManager
@@ -141,6 +147,9 @@ public:
    std::optional<float> GetAxisPosition(uint16_t deviceId, uint16_t axisId) const; // Last reported position, if any
    DeviceType GetDeviceType(uint16_t deviceId) const;
    uint16_t GetKeyboardDeviceId() const { return m_keyboardDeviceId; }
+#if defined(VPX_STEAM_FRAME_HEADSET)
+   bool IsEvdevKeyboardActive() const;
+#endif
    uint16_t GetMouseDeviceId() const { return m_mouseDeviceId; }
    vector<uint16_t> GetAllDevices() const;
    vector<uint32_t> GetAllAxis() const;
@@ -398,6 +407,9 @@ private:
 
    vector<std::unique_ptr<InputHandler>> m_inputHandlers;
    class SDLInputHandler* m_sdlHandler = nullptr;
+#if defined(VPX_STEAM_FRAME_HEADSET)
+   VPX::SteamFrame::EvdevKeyboardHandler* m_evdevKeyboard = nullptr;
+#endif
 
    void Autostart(const uint32_t initialDelayMs, const uint32_t retryDelayMs);
    uint64_t m_autoStartTimestamp = 0;
