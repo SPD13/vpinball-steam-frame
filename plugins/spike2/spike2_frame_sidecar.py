@@ -4,8 +4,8 @@
 Keeps spike2-vpx unmodified while adapting two Steam Frame / aarch64 specifics:
   1. Points native_session.LINUX_RUNTIME to <plugin_dir>/engine/s2v-engine
      (headless Turnip Adreno 750 EGL, spatial audio FIFO, no fuse2fs/X11 required).
-  2. Allows pre-extracted titles in $PAD_ROOT/games/<game> (e.g. ~/spike2-test/
-     spike2root/games/batman) to launch without needing a duplicate 8-16 GB .raw
+  2. Allows pre-extracted titles in $PAD_ROOT/games/<game> (e.g. ~/Spike2Vpx/
+     spike2root/games/<title>) to launch without needing a duplicate 8-16 GB .raw
      card image or debugfs on the Steam Frame, while still supporting .raw cards
      unchanged if configured via `padvpx.py card` / `library`.
 """
@@ -42,7 +42,8 @@ def _find_extracted_game(title):
     if os.environ.get("PAD_HOME"):
         candidates.append(Path(os.environ["PAD_HOME"]) / "spike2root" / "games" / game)
     candidates.append(RIG.parent / "spike2root" / "games" / game)
-    candidates.append(Path.home() / "spike2-test" / "spike2root" / "games" / game)
+    candidates.append(Path.home() / "Spike2Vpx" / "spike2root" / "games" / game)
+    candidates.append(Path.home() / ".local" / "share" / "VPinballX" / "spike2" / "spike2root" / "games" / game)
     candidates.append(Path.home() / "spike2root" / "games" / game)
     for cand in candidates:
         if (cand / "game").is_file():

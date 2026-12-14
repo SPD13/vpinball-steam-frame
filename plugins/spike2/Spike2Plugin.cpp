@@ -107,11 +107,12 @@ static string PluginDir()
    return {};
 }
 
-// Locate tools/spike2_emu (or ~/spike2-test/rig on Steam Frame):
+// Locate tools/spike2_emu (the SPIKE 2 rig folder):
 // 1. [Plugin.Spike2] RigFolder setting
 // 2. $SPIKE2_VPX_RIG environment variable
 // 3. Beside this plugin (<plugin_dir>/rig) or parent checkouts
-// 4. Common Steam Frame / Linux user locations ($HOME/spike2-test/rig, $HOME/spike2-vpx/tools/spike2_emu)
+// 4. Standard user locations ($HOME/Spike2Vpx/rig, $HOME/.local/share/VPinballX/spike2/rig,
+//    $HOME/spike2-vpx/tools/spike2_emu)
 static string RigFolder()
 {
    const string sidecar = "/vpx/padsidecar.py";
@@ -138,7 +139,11 @@ static string RigFolder()
    if (const char* home = getenv("HOME"); home && *home)
    {
       const string h = home;
-      for (const string& cand : { h + "/spike2-test/rig", h + "/spike2-vpx/tools/spike2_emu", h + "/spike2/rig" })
+      for (const string& cand : {
+              h + "/Spike2Vpx/rig",
+              h + "/.local/share/VPinballX/spike2/rig",
+              h + "/spike2-vpx/tools/spike2_emu",
+           })
          if (IsFile(cand + sidecar))
             return cand;
    }
@@ -605,7 +610,7 @@ public:
          env.push_back(kv);
       }
 
-      // Auto-add <rig>/../bin to PATH (e.g. ~/spike2-test/bin/qemu-arm-static)
+      // Auto-add <rig>/../bin to PATH (e.g. ~/Spike2Vpx/bin/qemu-arm-static)
       const size_t slash = rig.find_last_of('/');
       const string rigParent = (slash != string::npos) ? rig.substr(0, slash) : ""s;
       if (!rigParent.empty() && IsDir(rigParent + "/bin"))

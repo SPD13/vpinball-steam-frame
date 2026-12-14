@@ -32,7 +32,7 @@ import sys
 import threading
 import time
 
-RIG = Path(os.environ.get("SPIKE2_VPX_RIG") or (Path.home() / "spike2-test" / "rig")).resolve()
+RIG = Path(os.environ.get("SPIKE2_VPX_RIG") or (Path.home() / "Spike2Vpx" / "rig")).resolve()
 if str(RIG) not in sys.path:
     sys.path.insert(0, str(RIG))
 
