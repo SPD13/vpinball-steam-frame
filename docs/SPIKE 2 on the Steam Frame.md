@@ -21,7 +21,7 @@ Stern SPIKE 2 machines run 32-bit ARM (`armhf` / ARMv7) Linux binaries built for
 |---|---|---|
 | Native VPX plugin | `plugins/spike2/Spike2Plugin.cpp`, `padlcdframe.h`, `plugin.cfg` | `Spike2Vpx.Controller` & `PAD.Controller` scriptable overrides, auto-sizing `inotify` LCD display source (`1360×768` / `1280×720` / `640×360`), spatial backglass PCM `AudioSource`, sidecar lifecycle, Steam `LD_PRELOAD` stripping |
 | Steam Frame sidecar wrapper | `plugins/spike2/spike2_frame_sidecar.py` | Wraps `spike2-vpx`'s unmodified `padsidecar.py`, routes `native_session.LINUX_RUNTIME` to `plugins/spike2/engine/`, and derives card profiles directly from pre-extracted `$PAD_ROOT/games/<title>` directories (no duplicate `.raw` card or `debugfs`/`fuse2fs` needed on the headset) |
-| Headless engine adapter | `plugins/spike2/engine/s2v-engine` | Implements `s2v-engine` CLI for Steam Frame: headless `EGL_PLATFORM=surfaceless` `padglhost`, `padvidhost.py`, 16 KB `padled` & `padsw` initialization with coin-door interlock seeding, `unshare -r -n` netlink isolation, zero-`sudo` direct `qemu-arm` `chroot` shim, spatial audio FIFO forwarding, and clean process-group teardown |
+| Headless engine adapter | `plugins/spike2/engine/s2v-engine` | Implements `s2v-engine` CLI for Steam Frame: headless `EGL_PLATFORM=surfaceless` `padglhost`, `padvidhost.py`, 16 KB `padled` & `padsw` initialization with coin-door interlock seeding, `unshare -r -n` netlink isolation, zero-`sudo` direct `qemu-arm` `chroot` shim, Steam Frame CPU core isolation, spatial audio FIFO forwarding, and clean process-group teardown |
 | VR table patch helper | `plugins/spike2/prepare_vr_table.py` | Patches a VPX table via `padvpx.py patch` and inserts the 16:9 `PadVrLcd` VR backbox flasher (`vrfit.py`) targeting `ctrl://spike2/display` |
 | Build wiring | `steamframe/spike2.cmake`, `steamframe/steamframe.cmake` | Builds `Spike2Plugin` (`plugins/spike2/plugin-spike2.so`) and stages `plugin.cfg`, `spike2_frame_sidecar.py`, and `engine/s2v-engine` on Linux shared-plugin builds |
 | Default VR cabinet 16:9 LCD | `src/steamframe/DefaultCabinet.cpp` | Automatically selects the 14.3" 16:9 Full-DMD speaker panel (and suppresses `PadVrLcd`) for non-VR-room SPIKE 2 tables so the Stern LCD fills the speaker panel instead of shrinking into a 4:1 DMD slit |
@@ -33,6 +33,7 @@ Stern SPIKE 2 machines run 32-bit ARM (`armhf` / ARMv7) Linux binaries built for
 2. **Isolated network namespace (`unshare -r -n`):** `run_game.sh` runs the guest as PID 1 inside a PID namespace. Sharing the host network namespace causes Stern's `libnl-3.2.25` to collide with host PID 1 (`systemd`) on `AF_NETLINK` and abort with `nl_cb_put: Assertion '0' failed`. Wrapping `run_game.sh` in `unshare -r -n` gives the guest its own clean netlink namespace.
 3. **Headless Turnip/Vulkan EGL:** Under gamescope VR, `padglhost` runs without an X11 window using `EGL_PLATFORM=surfaceless` (no `GALLIUM_DRIVER` override), using the Adreno 750 via Mesa Turnip + Zink. Because headless `padglhost` skips `win_open()`, `s2v-engine` initializes both `padsw` (4 KB, seeding the coin-door interlock) and `padled` (16 KB, required because `hwshim.c` opens `PAD_LED_SHM` without `O_CREAT`).
 4. **Spatialized VR backglass audio:** Instead of spawning `ffmpeg -f pulse`, `s2v-engine` forwards `alsastub.c`'s raw `s16le` PCM FIFO and format file (`<rate> <channels>`) into `/dev/shm/spike2-vpx-<uid>/audio.{fifo,fmt}`, which `Spike2Plugin` feeds into VPX's `CTLPI_AUDIO_TARGET_BACKGLASS` stream (automatically re-creating the stream if the guest switches between 48 kHz and 44.1 kHz).
+5. **Steam Frame CPU core isolation:** Mirrors `src/steamframe/ThreadPlacement.cpp` (which pins VPX's `RenderThread` to core 7, `LogicThread` to cores 5–6, and background emulators to cores 2–4). Before spawning `padvidhost.py`/`ffmpeg`, `padglhost`, and `qemu-arm-static`, `s2v-engine` pins its child process tree to `allowed & {2, 3, 4}` (cores `3–4` inside Steam's `3–7` game cpuset) at `nice +5` while leaving `spike2_frame_sidecar.py` at normal priority for IPC. This prevents `qemu-arm-static` and H.264 decode bursts from preempting VPX's ball physics or render submission (disable with `PAD_CPU_ISOLATE=0` or override via `PAD_CPU_AFFINITY` / `PAD_CPU_NICE`).
 
 ---
 
@@ -222,6 +223,7 @@ The OS rootfs, guest shims, `padglhost`, `qemu-arm-static`, and `plugin-spike2.s
   - CPU: ~1.6 cores briefly during cold boot, **~25–35% of 1 core** steady-state for `game` + **~5%** for `padglhost` (of 8 cores)
   - RAM: ~1.2 GB total (`game` + `padglhost`)
   - Foveated rendering is unchanged; `PadVrLcd` renders through VPX's standard display flasher path.
+  - With Steam Frame CPU isolation in `s2v-engine`, heavy video-rich tables such as Iron Maiden stay at ~89% native 2160×2160 with 0 missed frames at 72 Hz (up from 24% native / CPU-bound stalls without isolation).
 
 ---
 

@@ -21,6 +21,10 @@ Differences from spike2-vpx/tools/spike2_emu/linux-engine/s2v-engine:
   5. Spatial audio bridge: when PAD_VPX_AUDIO_FIFO is set by Spike2Plugin,
      forwards alsastub.c's PCM FIFO (/dump/audio.fifo + /dump/audio.fmt) into
      the plugin's VPX CTLPI_AUDIO_TARGET_BACKGLASS mixer.
+  6. Steam Frame CPU isolation: pins the emulator child tree (qemu-arm-static,
+     padglhost, padvidhost/ffmpeg) to VPX's emulator cores (2-4, i.e. 3-4 under
+     Steam's 3-7 cpuset) at nice +5 so they cannot preempt VPX's RenderThread
+     (core 7) or LogicThread / ball physics (cores 5-6).
 """
 import argparse
 import hashlib
@@ -52,6 +56,91 @@ FORWARD_ENV_KEYS = (
 def say(text):
     sys.stdout.write("[s2v-frame] %s\n" % text)
     sys.stdout.flush()
+
+
+def _is_steam_frame_cpu_layout():
+    """Match src/steamframe/ThreadPlacement.cpp's 8-core Steam Frame capacity layout."""
+    if os.cpu_count() != 8 or Path("/sys/devices/system/cpu/cpu8/cpu_capacity").exists():
+        return False
+    caps = []
+    for core in range(8):
+        p = Path("/sys/devices/system/cpu/cpu%d/cpu_capacity" % core)
+        try:
+            v = int(p.read_text("ascii").strip())
+        except (OSError, ValueError):
+            return False
+        if v <= 0:
+            return False
+        caps.append(v)
+    if caps[0] * 2 >= caps[7] or caps[1] * 2 >= caps[7]:
+        return False
+    return all(caps[c] * 2 >= caps[7] and caps[c] <= caps[7] for c in range(2, 7))
+
+
+def _apply_cpu_isolation(env):
+    """Pin emulator children off VPX's RenderThread (core 7) and LogicThread (cores 5-6).
+
+    Mirrors src/steamframe/ThreadPlacement.cpp: VPX places RenderThread on core 7,
+    LogicThread on cores 5-6, and background emulators (PinMAME/Audio/PuP) on
+    cores 2-4 (which intersects Steam's 3-7 cpuset to cores 3-4). Applying this
+    to s2v-engine before spawning children ensures qemu-arm-static, padglhost,
+    padvidhost.py and ffmpeg inherit both the affinity mask and lower priority,
+    while spike2_frame_sidecar.py (our parent) stays at normal priority for IPC.
+    """
+    if env.get("PAD_CPU_ISOLATE") == "0":
+        return "disabled"
+    if not hasattr(os, "sched_getaffinity") or not hasattr(os, "sched_setaffinity"):
+        return "unsupported"
+    try:
+        allowed = set(os.sched_getaffinity(0))
+    except OSError:
+        return "unreadable"
+
+    override = (env.get("PAD_CPU_AFFINITY") or "").strip()
+    if override:
+        target = set()
+        for part in override.split(","):
+            part = part.strip()
+            if "-" in part:
+                a, _, b = part.partition("-")
+                if a.isdigit() and b.isdigit():
+                    target.update(range(int(a), int(b) + 1))
+            elif part.isdigit():
+                target.add(int(part))
+        target &= allowed
+    elif _is_steam_frame_cpu_layout():
+        target = allowed & {2, 3, 4}
+        if not target:
+            target = allowed - {7}
+    else:
+        return "default"
+
+    parts = []
+    if target and target != allowed:
+        try:
+            os.sched_setaffinity(0, target)
+            parts.append("cores=%s (was %s)" % (
+                ",".join(str(c) for c in sorted(target)),
+                ",".join(str(c) for c in sorted(allowed)),
+            ))
+        except OSError as exc:
+            parts.append("affinity-err=%s" % exc)
+    else:
+        parts.append("cores=%s" % ",".join(str(c) for c in sorted(allowed)))
+
+    nice_delta = 5
+    try:
+        if (env.get("PAD_CPU_NICE") or "").strip():
+            nice_delta = int(env["PAD_CPU_NICE"])
+    except ValueError:
+        pass
+    if nice_delta > 0:
+        try:
+            new_nice = os.nice(nice_delta)
+            parts.append("nice=%+d" % new_nice)
+        except OSError:
+            pass
+    return " ".join(parts)
 
 
 def _find_qemu_arm(pad_home, env):
@@ -551,10 +640,13 @@ def _run_headless(args):
         say("ERROR: padglhost binary not found at %s" % padglhost_bin)
         return 2
 
-    say("headless Steam Frame run: game=%s root=%s lcd=%s (%s @ %sfps) seeded_sw=%s nb_silent=%s qemu=%s" % (
+    cpu_iso = _apply_cpu_isolation(env)
+
+    say("headless Steam Frame run: game=%s root=%s lcd=%s (%s @ %sfps) seeded_sw=%s nb_silent=%s qemu=%s cpu=%s" % (
         game, pad_root, lcd_path or "(none)", lcd_res, game_env.get("PAD_NATIVE_LCD_FPS", "30"),
         seeded, game_env.get("PAD_NB_SILENT", ""),
-        "direct (%s)" % qemu_src if qemu_src else "binfmt"))
+        "direct (%s)" % qemu_src if qemu_src else "binfmt",
+        cpu_iso))
 
     vid_log = volatile / "padvid.log"
     gl_log = volatile / "padglhost.log"
