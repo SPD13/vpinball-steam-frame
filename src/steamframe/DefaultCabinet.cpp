@@ -584,11 +584,24 @@ bool DefaultCabinet::Load(const std::filesystem::path& folder)
       {
          m_displayWindow = GetWindow(c, fit);
          m_displayFlasher = CreateFlasher(m_displayWindow, VPXWindowId::VPXWINDOW_ScoreView, "SF_Cab_Display"s);
+         if (spike2Table && m_displayFlasher)
+         {
+            // Bind SPIKE 2's 16:9 speaker-panel flasher directly to the plugin's display source so a .directb2s
+            // file's embedded <DMDImage> cannot hijack VPXWINDOW_ScoreView and cover the live Stern LCD.
+            m_displayFlasher->m_d.m_renderMode = FlasherData::DISPLAY;
+            m_displayFlasher->m_d.m_renderStyle = 1; // Smoothed LCD (no CRT scanlines)
+            m_displayFlasher->m_d.m_imageSrcLink = "ctrl://spike2/display"s;
+            m_displayFlasher->m_d.m_color = RGB(255, 255, 255);
+            m_displayFlasher->m_d.m_alpha = 100;
+            m_displayFlasher->m_d.m_modulate_vs_add = 1.f;
+            m_displayFlasher->m_d.m_addBlend = FlasherData::AB_NONE;
+            m_displayFlasher->m_d.m_imagealignment = ImageModeWrap;
+         }
       }
    }
    cgltf_free(data);
-   // A display drawn with flashers beside the playfield, for the desktop view
-   if (m_displayFlasher)
+   // A display drawn with flashers beside the playfield, for the desktop view (not used on SPIKE 2, whose speaker panel always shows the Stern LCD)
+   if (m_displayFlasher && !spike2Table)
       FindDesktopDisplay();
    // On a non-VR SPIKE 2 table wrapped by the default cabinet, vrfit's standalone PadVrLcd flasher would sit inside/behind
    // the backbox; suppress it so only the 16:9 speaker-panel LCD renders.
