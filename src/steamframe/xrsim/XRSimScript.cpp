@@ -19,6 +19,13 @@
 //   pinone connect|disconnect           simulated PinOne (Bluetooth Xbox mode, see XRSimPinOne.cpp)
 //   pad <button> [ms], paddown <button>, padup <button>   its buttons: a b x y view start lb rb lt rt up down left right
 //   padaxis lx|ly|rx|ry|lt|rt <value> [dur]   its sticks (left = nudge, right y = plunger) and triggers, ramped over dur seconds
+//   ball <index>|play x y vx vy [z]     puts a ball (play: a free ball, see waitball) somewhere somewhere with a speed (table units, VPU and VPU per 10 ms), spin cleared
+//   waitball [launch] [start]           the scene time stops until a ball is free on the playfield for 0.5 s (not held, above the flippers, out of
+//                                       the shooter lane); with launch, the launch button is pressed every 2.5 s meanwhile; with start, Start
+//                                       (right A) is pressed after 12 s without a ball (the game is over: a new one, if there are credits)
+//   flipat l|r <fraction> [ms]          flips once, when a ball on that bottom flipper (lowered) passes the fraction of its length
+//                                       from the pivot (0 pivot, 1 tip), held ms (default 250): to show the aim assist line first
+// With the cheats' slow motion, the speed of the game is logged as "XRSIM-SPEED <epoch ms> <speed>" when it changes.
 // Marks are logged as "XRSIM-MARK <epoch ms> <label>" to align the recorded video with the script.
 
 #include "core/stdafx.h"
@@ -28,7 +35,9 @@
 #include "parts/ball.h"
 #include "parts/flipper.h"
 #include "lib/src/WebServer.h"
+#include "steamframe/BottomFlippers.h"
 #include "steamframe/Launcher.h"
+#include "steamframe/SlowMotion.h"
 #include "steamframe/ScoreTracker.h"
 #include "ui/live/LiveUI.h"
 
@@ -62,6 +71,10 @@ struct Runner
    vector<std::pair<uint32_t, uint16_t>> keyReleases;
    vector<std::pair<uint32_t, string>> inputReleases;
    vector<std::pair<uint32_t, string>> padReleases;
+   float flipAt[2] = { -1.f, -1.f }; // flipat: fraction armed per side (left, right), -1 when not armed
+   uint32_t flipAtHold[2] = { 250, 250 };
+   float loggedSpeed = 1.f;
+   uint32_t lastLaunch = 0, freeSince = 0, waitSince = 0;
    // UI panel, in the reference space (see VRDevice::UpdateUIPanel)
    bool panelPlaced = false;
    float panel[9] {};
@@ -154,6 +167,63 @@ void AutoFlip(Runner& r, Player* player, uint32_t now)
 
 const char* TriggerPath(XRSim::Hand hand) { return hand == XRSim::Left ? "/user/hand/left/input/trigger/value" : "/user/hand/right/input/trigger/value"; }
 
+// A ball free on the playfield: not held by a kicker (trough, locks), 30 VPU above the bottom flippers' pivots, out of the shooter lane (right
+// edge); the highest one. -1 when none
+int FreeBall(Player* player)
+{
+   string reason;
+   const VPX::SteamFrame::BottomFlippers flippers = VPX::SteamFrame::FindBottomFlippers(player->m_ptable, reason);
+   const float bottom = flippers.Found() ? std::min(flippers.left->m_d.m_Center.y, flippers.right->m_d.m_Center.y) - 30.f : player->m_ptable->m_bottom * 0.85f;
+   const float right = player->m_ptable->m_right - 90.f;
+   int best = -1;
+   for (size_t k = 0; k < player->m_vball.size(); k++)
+   {
+      const Ball* b = player->m_vball[k];
+      const vec3& p = b->GetPosition();
+      if (b->m_hitBall.m_d.m_lockedInKicker || p.y > bottom || p.x > right)
+         continue;
+      if (best < 0 || p.y < player->m_vball[best]->GetPosition().y)
+         best = static_cast<int>(k);
+   }
+   return best;
+}
+
+// flipat: the trigger of a side pulled once a ball rolling on its lowered bottom flipper passes the armed fraction of its length
+void FlipAt(Runner& r, Player* player, uint32_t now)
+{
+   if (r.flipAt[0] < 0.f && r.flipAt[1] < 0.f)
+      return;
+   string reason;
+   const VPX::SteamFrame::BottomFlippers flippers = VPX::SteamFrame::FindBottomFlippers(player->m_ptable, reason);
+   if (!flippers.Found())
+      return;
+   for (int s = 0; s < 2; s++)
+   {
+      if (r.flipAt[s] < 0.f)
+         continue;
+      const Flipper* fl = s == 0 ? flippers.left : flippers.right;
+      const float cx = fl->m_d.m_Center.x, cy = fl->m_d.m_Center.y;
+      const VPX::SteamFrame::FlipperPoint tip = VPX::SteamFrame::GetFlipperTip(fl, fl->m_d.m_StartAngle);
+      const float dx = tip.x - cx, dy = tip.y - cy, len = sqrtf(dx * dx + dy * dy);
+      if (len < 1.f)
+         continue;
+      for (const Ball* b : player->m_vball)
+      {
+         const vec3& p = b->GetPosition();
+         const float along = ((p.x - cx) * dx + (p.y - cy) * dy) / (len * len);
+         const float across = fabsf((p.x - cx) * dy - (p.y - cy) * dx) / len;
+         if (along >= r.flipAt[s] && along <= 1.1f && across < 60.f)
+         {
+            PLOGI << "XRSIM-MARK " << Epoch() << " flipat-" << (s == 0 ? 'l' : 'r') << " (ball at " << static_cast<int>(along * 100.f) << "% of the flipper)";
+            XRSim::SetInput(TriggerPath(s == 0 ? XRSim::Left : XRSim::Right), 1.f);
+            r.inputReleases.emplace_back(now + r.flipAtHold[s], TriggerPath(s == 0 ? XRSim::Left : XRSim::Right));
+            r.flipAt[s] = -1.f;
+            break;
+         }
+      }
+   }
+}
+
 } // namespace
 
 namespace XRSim
@@ -195,11 +265,13 @@ void UpdateScript(Player* player)
       r.scoredAt = 0;
       r.keyReleases.clear();
       r.panelPlaced = false;
+      r.flipAt[0] = r.flipAt[1] = -1.f;
+      r.loggedSpeed = 1.f;
    }
    if (player->GetCloseState() != Player::CS_PLAYING)
       r.playerClosing = true;
    InputManager& im = player->m_pininput;
-   const uint32_t now = msec();
+   const uint32_t now = static_cast<uint32_t>(SDL_GetTicks());
    if (r.start == 0 && !player->m_liveUI->IsLoadingScreenShown() && player->GetCloseState() == Player::CS_PLAYING)
    {
       r.start = now;
@@ -271,6 +343,63 @@ void UpdateScript(Player* player)
             for (const Ball* b : player->m_vball)
                ss << ' ' << static_cast<int>(b->GetPosition().x) << ',' << static_cast<int>(b->GetPosition().y) << ',' << static_cast<int>(b->GetPosition().z);
             PLOGI << "XRSIM-BALLS " << Epoch() << ss.str() << " (table " << static_cast<int>(player->m_ptable->m_right) << 'x' << static_cast<int>(player->m_ptable->m_bottom) << ')';
+         }
+         else if (c.op == "ball" && c.args.size() >= 5) // ball <index> x y vx vy [z]
+         {
+            size_t i = static_cast<size_t>(c.args[0] == "play" ? FreeBall(player) : static_cast<int>(c.Arg(0)));
+            if (i < player->m_vball.size())
+            {
+               HitBall& hb = player->m_vball[i]->m_hitBall;
+               hb.m_d.m_pos = Vertex3Ds(c.Arg(1), c.Arg(2), c.Arg(5, hb.m_d.m_radius));
+               hb.m_d.m_vel = Vertex3Ds(c.Arg(3), c.Arg(4), 0.f);
+               hb.m_angularmomentum = Vertex3Ds(0.f, 0.f, 0.f);
+#ifdef C_DYNAMIC
+               hb.m_dynamic = C_DYNAMIC;
+               hb.m_drsq = 0.f;
+#endif
+               PLOGI << "XRSIM-MARK " << Epoch() << " ball" << i;
+            }
+            else
+               PLOGW << "XR simulator script: no ball " << i << " in play (" << player->m_vball.size() << ')';
+         }
+         else if (c.op == "waitball")
+         {
+            // A ball free for half a second (a ball rolling to the drain may cross the line for a frame)
+            if (FreeBall(player) < 0)
+               r.freeSince = 0;
+            else if (r.freeSince == 0)
+               r.freeSince = now;
+            if (r.freeSince == 0 || now - r.freeSince < 500)
+            {
+               const bool launch = std::find(c.args.begin(), c.args.end(), "launch") != c.args.end();
+               if (r.waitSince == 0)
+                  r.waitSince = now;
+               if (std::find(c.args.begin(), c.args.end(), "start") != c.args.end() && now - r.waitSince > 12000)
+               {
+                  r.waitSince = now;
+                  PLOGI << "XRSIM-MARK " << Epoch() << " new-game";
+                  SetInput("/user/hand/right/input/a/click", 1.f);
+                  r.inputReleases.emplace_back(now + 150, "/user/hand/right/input/a/click");
+               }
+               if (launch && now - r.lastLaunch > 2500)
+               {
+                  r.lastLaunch = now;
+                  SetInput("/user/hand/right/input/thumbstick/click", 1.f);
+                  r.inputReleases.emplace_back(now + 150, "/user/hand/right/input/thumbstick/click");
+               }
+               r.next--;
+               r.start = now - static_cast<uint32_t>(c.t * 1000.f);
+               break;
+            }
+            r.freeSince = 0;
+            r.waitSince = 0;
+            PLOGI << "XRSIM-MARK " << Epoch() << " ball-free";
+         }
+         else if (c.op == "flipat" && c.args.size() >= 2) // flipat l|r <fraction> [ms]
+         {
+            const int side = c.args[0] == "l" ? 0 : 1;
+            r.flipAt[side] = c.Arg(1);
+            r.flipAtHold[side] = static_cast<uint32_t>(c.Arg(2, 250.f));
          }
          else if (c.op == "pinone" && !c.args.empty())
             PinOneConnect(c.args[0] == "connect");
@@ -369,6 +498,17 @@ void UpdateScript(Player* player)
       else
          ++it;
    UpdatePinOne();
+   if (!player->m_liveUI->IsInGameUIOpened())
+      FlipAt(r, player, now);
+   if (player->m_slowMotion) // The speed of the game, for the speed shown in the video
+   {
+      const float speed = player->m_slowMotion->GetSpeed();
+      if (fabsf(speed - r.loggedSpeed) > 0.004f || (speed == 1.f && r.loggedSpeed != 1.f))
+      {
+         r.loggedSpeed = speed;
+         PLOGI << "XRSIM-SPEED " << Epoch() << ' ' << speed;
+      }
+   }
    if (r.autoflip && !player->m_liveUI->IsInGameUIOpened())
       AutoFlip(r, player, now);
 }
