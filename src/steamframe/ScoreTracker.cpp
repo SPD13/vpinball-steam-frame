@@ -181,6 +181,18 @@ void ScoreTracker::Start()
 {
    PLOGI << "[Scores] Tracking the scores of '" << m_table.name << "' (" << m_table.uuid << ')';
    LoadRules(false);
+   // SPIKE 2 shadow-patched tribute tables run their original VBScript beside the Stern engine; its SaveValue default high scores
+   // are not real machine scores. Skip tracking unless an explicit source rule was configured.
+   if (!m_disabled && m_rule.source == Source::None && m_player && m_player->m_ptable)
+   {
+      const string lowerScript = ToLower(m_player->m_ptable->m_script_text);
+      if (lowerScript.find("spike2vpx.controller") != string::npos || lowerScript.find("pad.controller") != string::npos || lowerScript.find("padspike2.vbs") != string::npos)
+      {
+         m_disabled = true;
+         PLOGI << "[Scores] Disabled for SPIKE 2 table '" << m_table.name << "' (shadow script scores are not machine scores)";
+         return;
+      }
+   }
    LoadSavedValues();
    ProbeScript();
    m_lastPoll = std::chrono::steady_clock::now();

@@ -1,0 +1,790 @@
+#!/usr/bin/env python3
+"""s2v-engine - Steam Frame Linux engine adapter for spike2-vpx.
+
+Implements the exact s2v-engine CLI used by native_session.NativeLaunch so
+spike2-vpx's Bridge, table maps, switch/lamp/coil decoding and session locking
+run unmodified on Steam Frame (aarch64 SteamOS + OpenXR VR).
+
+Differences from spike2-vpx/tools/spike2_emu/linux-engine/s2v-engine:
+  1. Headless EGL (PAD_GL_HEADLESS=1): runs padglhost with EGL_PLATFORM=surfaceless
+     on the Snapdragon 8 Gen 3 Turnip Adreno 750 GPU (no X11 window / DISPLAY
+     required), publishing sRGB LCD frames directly to PAD_NATIVE_LCD (auto-building
+     a native 1360x768 padglhost via -include override without modifying spike2-vpx,
+     with automatic fallback to stock 640x360 padglhost).
+  2. Pre-extracted rootfs support: runs directly off $PAD_ROOT/games/<game>
+     (no x86_64 fuse2fs or debugfs required on SteamOS).
+  3. Initializes $PAD_ROOT/dump/padsw (since headless padglhost skips win_open)
+     and seeds boot latches (coin door interlock) from --switches.
+  4. Forwards --env analysis values (PAD_NB_OBJS, PAD_NB_SILENT, PAD_NB_SILENT_FF,
+     PAD_NB_IDENT, PAD_VAL_MOD, PAD_VAL_AUD, PAD_SW_STRUCT, ...) into run_game.sh,
+     copying upper/unspike/node_ident.txt into $PAD_ROOT/dump/node_ident.txt.
+  5. Spatial audio bridge: when PAD_VPX_AUDIO_FIFO is set by Spike2Plugin,
+     forwards alsastub.c's PCM FIFO (/dump/audio.fifo + /dump/audio.fmt) into
+     the plugin's VPX CTLPI_AUDIO_TARGET_BACKGLASS mixer.
+  6. Steam Frame CPU isolation: pins the emulator child tree (qemu-arm-static,
+     padglhost, padvidhost/ffmpeg) to VPX's emulator cores (2-4, i.e. 3-4 under
+     Steam's 3-7 cpuset) at nice +5 so they cannot preempt VPX's RenderThread
+     (core 7) or LogicThread / ball physics (cores 5-6).
+"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shlex
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+RIG = Path(os.environ.get("SPIKE2_VPX_RIG") or (Path.home() / "Spike2Vpx" / "rig")).resolve()
+if str(RIG) not in sys.path:
+    sys.path.insert(0, str(RIG))
+
+#: Derived profile env vars forwarded from native_card.engine_environment() into run_game.sh
+FORWARD_ENV_KEYS = (
+    "PAD_BALL_FEED", "PAD_AUTO_ATTRACT",
+    "PAD_NB_OBJS", "PAD_NB_SILENT", "PAD_NB_SILENT_FF", "PAD_NB_HEXREG", "PAD_NB_IDENT",
+    "PAD_VAL_MOD", "PAD_VAL_AUD",
+    "PAD_SW_STRUCT", "PAD_SW_COUNT",
+)
+
+
+def say(text):
+    sys.stdout.write("[s2v-frame] %s\n" % text)
+    sys.stdout.flush()
+
+
+def _is_steam_frame_cpu_layout():
+    """Match src/steamframe/ThreadPlacement.cpp's 8-core Steam Frame capacity layout."""
+    if os.cpu_count() != 8 or Path("/sys/devices/system/cpu/cpu8/cpu_capacity").exists():
+        return False
+    caps = []
+    for core in range(8):
+        p = Path("/sys/devices/system/cpu/cpu%d/cpu_capacity" % core)
+        try:
+            v = int(p.read_text("ascii").strip())
+        except (OSError, ValueError):
+            return False
+        if v <= 0:
+            return False
+        caps.append(v)
+    if caps[0] * 2 >= caps[7] or caps[1] * 2 >= caps[7]:
+        return False
+    return all(caps[c] * 2 >= caps[7] and caps[c] <= caps[7] for c in range(2, 7))
+
+
+def _apply_cpu_isolation(env):
+    """Pin emulator children off VPX's RenderThread (core 7) and LogicThread (cores 5-6).
+
+    Mirrors src/steamframe/ThreadPlacement.cpp: VPX places RenderThread on core 7,
+    LogicThread on cores 5-6, and background emulators (PinMAME/Audio/PuP) on
+    cores 2-4 (which intersects Steam's 3-7 cpuset to cores 3-4). Applying this
+    to s2v-engine before spawning children ensures qemu-arm-static, padglhost,
+    padvidhost.py and ffmpeg inherit both the affinity mask and lower priority,
+    while spike2_frame_sidecar.py (our parent) stays at normal priority for IPC.
+    """
+    if env.get("PAD_CPU_ISOLATE") == "0":
+        return "disabled"
+    if not hasattr(os, "sched_getaffinity") or not hasattr(os, "sched_setaffinity"):
+        return "unsupported"
+    try:
+        allowed = set(os.sched_getaffinity(0))
+    except OSError:
+        return "unreadable"
+
+    override = (env.get("PAD_CPU_AFFINITY") or "").strip()
+    if override:
+        target = set()
+        for part in override.split(","):
+            part = part.strip()
+            if "-" in part:
+                a, _, b = part.partition("-")
+                if a.isdigit() and b.isdigit():
+                    target.update(range(int(a), int(b) + 1))
+            elif part.isdigit():
+                target.add(int(part))
+        target &= allowed
+    elif _is_steam_frame_cpu_layout():
+        target = allowed & {2, 3, 4}
+        if not target:
+            target = allowed - {7}
+    else:
+        return "default"
+
+    parts = []
+    if target and target != allowed:
+        try:
+            os.sched_setaffinity(0, target)
+            parts.append("cores=%s (was %s)" % (
+                ",".join(str(c) for c in sorted(target)),
+                ",".join(str(c) for c in sorted(allowed)),
+            ))
+        except OSError as exc:
+            parts.append("affinity-err=%s" % exc)
+    else:
+        parts.append("cores=%s" % ",".join(str(c) for c in sorted(allowed)))
+
+    nice_delta = 5
+    try:
+        if (env.get("PAD_CPU_NICE") or "").strip():
+            nice_delta = int(env["PAD_CPU_NICE"])
+    except ValueError:
+        pass
+    if nice_delta > 0:
+        try:
+            new_nice = os.nice(nice_delta)
+            parts.append("nice=%+d" % new_nice)
+        except OSError:
+            pass
+    return " ".join(parts)
+
+
+def _find_qemu_arm(pad_home, env):
+    """Locate a static aarch64 qemu-arm interpreter for zero-sudo/no-binfmt execution."""
+    candidates = []
+    if env.get("PAD_QEMU_ARM"):
+        candidates.append(Path(env["PAD_QEMU_ARM"]))
+    candidates.append(pad_home / "bin" / "qemu-arm-static")
+    candidates.append(RIG.parent / "bin" / "qemu-arm-static")
+    for name in ("qemu-arm-static", "qemu-arm"):
+        found = shutil.which(name, path=env.get("PATH"))
+        if found:
+            candidates.append(Path(found))
+    for cand in candidates:
+        if cand.is_file() and os.access(cand, os.X_OK):
+            return cand.resolve()
+    return None
+
+
+def _stage_qemu_into_rootfs(qemu_src, pad_root):
+    """Copy static qemu-arm to $PAD_ROOT/.padqemu/game so comm stays 'game' inside chroot."""
+    dst = pad_root / ".padqemu" / "game"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    src_st = qemu_src.stat()
+    if dst.is_file():
+        dst_st = dst.stat()
+        if dst_st.st_size == src_st.st_size and dst_st.st_mtime_ns == src_st.st_mtime_ns:
+            return dst
+    tmp = dst.with_name("game.tmp.%d" % os.getpid())
+    shutil.copy2(qemu_src, tmp)
+    os.chmod(tmp, 0o755)
+    tmp.replace(dst)
+    return dst
+
+
+def _write_chroot_shim(shim_dir):
+    """Create a zero-sudo chroot shim that execs /.padqemu/game directly inside chroot.
+
+    Eliminates any dependency on /proc/sys/fs/binfmt_misc/qemu-arm (which requires
+    sudo and is lost on every Steam Frame reboot). Intercepts run_game.sh's
+    `exec chroot "$R" /bin/sh -c "cd /games/$GAME && LD_PRELOAD=... exec ./game"`
+    and runs os.chroot + os.chdir + os.execv("/.padqemu/game", ...).
+    """
+    shim_dir.mkdir(parents=True, exist_ok=True)
+    shim = shim_dir / "chroot"
+    shim.write_text(
+        f"#!{sys.executable}\n"
+        "import os, shlex, sys\n"
+        "\n"
+        "def _real_chroot(argv):\n"
+        "    for p in ('/usr/sbin/chroot', '/usr/bin/chroot', '/sbin/chroot', '/bin/chroot'):\n"
+        "        if os.path.isfile(p) and os.access(p, os.X_OK):\n"
+        "            os.execv(p, [p] + argv)\n"
+        "    sys.stderr.write('[chroot-shim] real chroot not found\\n')\n"
+        "    sys.exit(127)\n"
+        "\n"
+        "def main(argv):\n"
+        "    if len(argv) < 2:\n"
+        "        _real_chroot(argv)\n"
+        "    root = argv[0]\n"
+        "    qemu_in_root = os.path.join(root, '.padqemu', 'game')\n"
+        "    if not (os.path.isfile(qemu_in_root) and os.access(qemu_in_root, os.X_OK)):\n"
+        "        _real_chroot(argv)\n"
+        "    cmd = argv[1:]\n"
+        "    # Fast path: run_game.sh's `chroot $R /bin/sh -c \"cd /games/$GAME && VAR=... exec ./game\"`\n"
+        "    if len(cmd) == 3 and cmd[0] == '/bin/sh' and cmd[1] == '-c':\n"
+        "        script = cmd[2].strip()\n"
+        "        if script.startswith('cd ') and '&&' in script:\n"
+        "            cd_part, rest = script.split('&&', 1)\n"
+        "            cd_tokens = shlex.split(cd_part)\n"
+        "            rest_tokens = shlex.split(rest)\n"
+        "            if len(cd_tokens) == 2 and 'exec' in rest_tokens:\n"
+        "                exec_idx = rest_tokens.index('exec')\n"
+        "                env_tokens = rest_tokens[:exec_idx]\n"
+        "                target = rest_tokens[exec_idx + 1:]\n"
+        "                if target and all('=' in t for t in env_tokens):\n"
+        "                    qemu_args = ['/.padqemu/game']\n"
+        "                    host_env = dict(os.environ)\n"
+        "                    host_env.pop('LD_PRELOAD', None)\n"
+        "                    for tok in env_tokens:\n"
+        "                        k, v = tok.split('=', 1)\n"
+        "                        if k == 'LD_PRELOAD':\n"
+        "                            qemu_args.extend(['-E', f'LD_PRELOAD={v}'])\n"
+        "                        else:\n"
+        "                            host_env[k] = v\n"
+        "                    prog = target[0]\n"
+        "                    qemu_args.extend(['-0', prog, prog])\n"
+        "                    qemu_args.extend(target[1:])\n"
+        "                    os.chroot(root)\n"
+        "                    os.chdir(cd_tokens[1])\n"
+        "                    os.execve('/.padqemu/game', qemu_args, host_env)\n"
+        "    # Generic fallback: run any other 32-bit ARM guest command through /.padqemu/game\n"
+        "    host_env = dict(os.environ)\n"
+        "    host_env.pop('LD_PRELOAD', None)\n"
+        "    prog = cmd[0]\n"
+        "    qemu_args = ['/.padqemu/game', '-0', prog, prog] + cmd[1:]\n"
+        "    os.chroot(root)\n"
+        "    os.chdir('/')\n"
+        "    os.execve('/.padqemu/game', qemu_args, host_env)\n"
+        "\n"
+        "if __name__ == '__main__':\n"
+        "    main(sys.argv[1:])\n",
+        encoding="utf-8",
+    )
+    os.chmod(shim, 0o755)
+    return shim
+
+
+def _pad_home_and_root(env):
+    pad_home = Path(env.get("PAD_HOME") or RIG.parent).resolve()
+    pad_root = Path(env.get("PAD_ROOT") or (pad_home / "spike2root")).resolve()
+    return pad_home, pad_root
+
+
+def _init_padsw(sw_path, switches_spec):
+    """Create a 4096-byte padsw shared block and seed initial boot latches."""
+    import padsw
+
+    buf = bytearray(4096)
+    struct.pack_into("<I", buf, padsw.OFF_MAGIC, padsw.MAGIC)
+    seeded = []
+    if switches_spec:
+        # Format from native_card.py: "interlock=33,trough=66+67+68+69"
+        for group in switches_spec.split(","):
+            key, _, val = group.partition("=")
+            key = key.strip().lower()
+            # Coin door interlock must start closed (48V enabled); trough is managed by VPX table Init
+            if key == "interlock":
+                for tok in val.split("+"):
+                    tok = tok.strip()
+                    if tok.isdigit():
+                        sid = int(tok)
+                        if 0 <= sid < padsw.MAX_ID:
+                            buf[padsw.OFF_HELD + sid] = 1
+                            seeded.append(sid)
+    if seeded:
+        struct.pack_into("<I", buf, padsw.OFF_GEN, 1)
+    sw_path.parent.mkdir(parents=True, exist_ok=True)
+    with sw_path.open("wb") as f:
+        f.write(buf)
+    os.chmod(sw_path, 0o666)
+    return seeded
+
+
+def _link_session(volatile, dump):
+    staged = volatile / "dump"
+    if staged.is_dir() and not staged.is_symlink():
+        for path in staged.rglob("*"):
+            if path.is_file():
+                target = dump / path.relative_to(staged)
+                if not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(path, target)
+        shutil.rmtree(staged)
+    elif staged.is_symlink():
+        staged.unlink()
+    staged.symlink_to(dump)
+
+    shm = volatile / "dev" / "shm"
+    shm.mkdir(parents=True, exist_ok=True)
+    for name in ("padsw", "padled"):
+        (shm / name).unlink(missing_ok=True)
+        (shm / name).symlink_to(dump / name)
+
+
+def _follow_log(path, stop):
+    while not path.exists() and not stop.is_set():
+        time.sleep(0.05)
+    if not path.exists():
+        return
+    with path.open("rb") as log:
+        partial = b""
+        while True:
+            chunk = log.readline()
+            if chunk:
+                partial += chunk
+                if partial.endswith(b"\n"):
+                    sys.stdout.buffer.write(partial)
+                    sys.stdout.flush()
+                    partial = b""
+                continue
+            if stop.is_set():
+                return
+            try:
+                size = path.stat().st_size
+            except FileNotFoundError:
+                if stop.is_set():
+                    return
+                time.sleep(0.05)
+                continue
+            if log.tell() > size:
+                log.seek(0)
+            time.sleep(0.05)
+
+
+def _audio_forwarder(guest_fifo, guest_fmt, vpx_fifo, vpx_fmt, stop):
+    """Forward alsastub.c's PCM FIFO & format file from $ROOT/dump into VPX plugin's /dev/shm FIFO."""
+    import select
+
+    last_fmt = b""
+    try:
+        guest_fifo.unlink(missing_ok=True)
+        guest_fmt.unlink(missing_ok=True)
+        os.mkfifo(guest_fifo, 0o666)
+    except OSError as exc:
+        say("audio fifo setup failed: %s" % exc)
+        return
+
+    # Open guest FIFO O_RDWR|O_NONBLOCK so alsastub's O_WRONLY|O_NONBLOCK succeeds immediately
+    in_fd = os.open(str(guest_fifo), os.O_RDWR | os.O_NONBLOCK)
+    out_fd = -1
+    try:
+        while not stop.is_set():
+            # Sync audio.fmt whenever alsastub writes or updates it
+            if guest_fmt.is_file():
+                try:
+                    data = guest_fmt.read_bytes()
+                    if data and data != last_fmt:
+                        tmp = Path(str(vpx_fmt) + ".tmp")
+                        tmp.write_bytes(data)
+                        tmp.replace(vpx_fmt)
+                        last_fmt = data
+                except OSError:
+                    pass
+
+            if out_fd < 0 and Path(vpx_fifo).exists():
+                try:
+                    out_fd = os.open(str(vpx_fifo), os.O_WRONLY | os.O_NONBLOCK)
+                except OSError:
+                    out_fd = -1
+
+            r, _, _ = select.select([in_fd], [], [], 0.05)
+            if not r:
+                continue
+            try:
+                pcm = os.read(in_fd, 8192)
+            except BlockingIOError:
+                continue
+            except OSError:
+                break
+            if not pcm or out_fd < 0:
+                continue
+            try:
+                os.write(out_fd, pcm)
+            except BlockingIOError:
+                pass  # Drop frame rather than stalling guest
+            except OSError:
+                try:
+                    os.close(out_fd)
+                except OSError:
+                    pass
+                out_fd = -1
+    finally:
+        try:
+            os.close(in_fd)
+        except OSError:
+            pass
+        if out_fd >= 0:
+            try:
+                os.close(out_fd)
+            except OSError:
+                pass
+        guest_fifo.unlink(missing_ok=True)
+
+
+def _kill_pg(proc, sig=signal.SIGTERM, wait_s=2.0):
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, sig)
+    except ProcessLookupError:
+        return
+    try:
+        proc.wait(timeout=wait_s)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def _parse_lcd_size(spec):
+    """Parse 'WxH' into a supported (width, height) tuple, or None for stock 640x360."""
+    text = (spec or "").strip().lower()
+    if text in ("1360x768", "1360×768"):
+        return (1360, 768)
+    if text in ("1280x720", "1280×720"):
+        return (1280, 720)
+    return None
+
+
+def _padglhost_source_stamp(rig_dir, width, height):
+    h = hashlib.sha256()
+    h.update(f"padglhost-hd:{width}x{height}\n".encode("ascii"))
+    for name in ("padglhost.c", "padlcdstream.h", "padgl.h", "padsw.h", "padvid.h", "padled.h"):
+        p = rig_dir / name
+        if p.is_file():
+            h.update(name.encode("ascii") + b"\0")
+            h.update(p.read_bytes())
+    return h.hexdigest()
+
+
+def _ensure_padglhost(pad_home, env, rig_dir=None):
+    """Return (padglhost_path, resolution_label).
+
+    When PAD_VPX_LCD_SIZE requests 1360x768 (native 1:1 Stern framebuffer) or
+    1280x720, compiles and caches padglhost-<W>x<H> from the unmodified
+    rig/padglhost.c using gcc -include so spike2-vpx needs no upstream edits.
+    Falls back cleanly to stock 640x360 padglhost if gcc is unavailable or fails.
+    """
+    rig_dir = Path(rig_dir) if rig_dir is not None else RIG
+    stock_bin = pad_home / "padglhost"
+    want = _parse_lcd_size(env.get("PAD_VPX_LCD_SIZE"))
+    if want is None:
+        return stock_bin, "640x360"
+
+    w, h = want
+    label = f"{w}x{h}"
+    hd_bin = pad_home / f"padglhost-{label}"
+    stamp_path = pad_home / f".padglhost-{label}.stamp"
+    src_c = rig_dir / "padglhost.c"
+    if not src_c.is_file():
+        return stock_bin, "640x360"
+
+    want_stamp = _padglhost_source_stamp(rig_dir, w, h)
+    try:
+        if hd_bin.is_file() and os.access(hd_bin, os.X_OK) and stamp_path.is_file():
+            if stamp_path.read_text("ascii").strip() == want_stamp:
+                return hd_bin, label
+    except OSError:
+        pass
+
+    gcc = shutil.which("gcc")
+    if not gcc:
+        say("WARNING: gcc not found; falling back to stock 640x360 padglhost")
+        return stock_bin, "640x360"
+
+    hdr_text = (
+        "#ifndef PADLCDFRAME_H\n"
+        "#define PADLCDFRAME_H\n"
+        "#include <stddef.h>\n"
+        "#include <stdint.h>\n"
+        f"#define PADLCD_FRAME_WIDTH {w}\n"
+        f"#define PADLCD_FRAME_HEIGHT {h}\n"
+        "#define PADLCD_FRAME_BYTES (PADLCD_FRAME_WIDTH * PADLCD_FRAME_HEIGHT * 3)\n"
+        "#define PADLCD_FRAME_MAGIC UINT64_C(0x31424752444150)\n"
+        "struct padlcd_frame {\n"
+        "    uint64_t magic;\n"
+        "    uint64_t sequence;\n"
+        "    unsigned char rgb[PADLCD_FRAME_BYTES];\n"
+        "};\n"
+        "#define PADLCD_FRAME_HEADER_BYTES offsetof(struct padlcd_frame, rgb)\n"
+        "#define PADLCD_FRAME_PACKET_BYTES (PADLCD_FRAME_HEADER_BYTES + PADLCD_FRAME_BYTES)\n"
+        "#endif\n"
+    )
+    tmp_bin = pad_home / f".padglhost-{label}.tmp.{os.getpid()}"
+    try:
+        with tempfile.TemporaryDirectory(prefix="s2v-lcd-hdr-") as tmpdir:
+            hdr_path = Path(tmpdir) / "padlcdframe_override.h"
+            hdr_path.write_text(hdr_text, encoding="ascii")
+            cmd = [
+                gcc, "-std=gnu17", "-O2", "-Wall", "-Werror=implicit-function-declaration",
+                "-include", str(hdr_path),
+                f"-I{rig_dir}",
+                "-o", str(tmp_bin),
+                str(src_c),
+                "-pthread", "-l:libEGL.so.1", "-l:libX11.so.6",
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            if proc.returncode != 0:
+                say("WARNING: failed to build %s padglhost (%s); falling back to stock 640x360" % (
+                    label, (proc.stderr or proc.stdout).strip().splitlines()[-1:] or proc.returncode))
+                tmp_bin.unlink(missing_ok=True)
+                return stock_bin, "640x360"
+        os.chmod(tmp_bin, 0o755)
+        os.replace(tmp_bin, hd_bin)
+        stamp_path.write_text(want_stamp + "\n", encoding="ascii")
+        say("built HD padglhost (%s): %s" % (label, hd_bin))
+        return hd_bin, label
+    except Exception as exc:
+        say("WARNING: failed to build %s padglhost (%s); falling back to stock 640x360" % (label, exc))
+        tmp_bin.unlink(missing_ok=True)
+        return stock_bin, "640x360"
+
+
+def _run_headless(args):
+    env = dict(os.environ)
+    pad_home, pad_root = _pad_home_and_root(env)
+    dump = pad_root / "dump"
+    dump.mkdir(parents=True, exist_ok=True)
+
+    # Determine game title from --cwd (/games/<title>) or --card
+    game = ""
+    if args.cwd:
+        game = Path(args.cwd).name
+    if not game and args.card:
+        game = Path(args.card).name
+    if not game:
+        say("ERROR: could not determine game title from --cwd / --card")
+        return 2
+
+    game_dir = pad_root / "games" / game
+    if not (game_dir / "game").is_file():
+        say("ERROR: extracted game not found at %s" % (game_dir / "game"))
+        return 2
+
+    volatile = Path(args.volatile).resolve()
+    volatile.mkdir(parents=True, exist_ok=True)
+
+    # Zero-sudo / reboot-proof ARM32 execution: stage static qemu-arm inside
+    # $PAD_ROOT/.padqemu/game and prepend a chroot shim that execs it directly
+    # without requiring /proc/sys/fs/binfmt_misc/qemu-arm.
+    qemu_src = _find_qemu_arm(pad_home, env)
+    chroot_shim_dir = None
+    if qemu_src is not None:
+        _stage_qemu_into_rootfs(qemu_src, pad_root)
+        chroot_shim_dir = volatile / "bin"
+        _write_chroot_shim(chroot_shim_dir)
+    elif not Path("/proc/sys/fs/binfmt_misc/qemu-arm").exists():
+        say("WARNING: neither static qemu-arm nor /proc/sys/fs/binfmt_misc/qemu-arm found; 32-bit ARM exec may fail")
+
+    # Clean stale SHM blocks before linking
+    ring_host = dump / "padgl"
+    vid_host = dump / "padvid"
+    sw_host = dump / "padsw"
+    led_host = dump / "padled"
+    for p in (ring_host, vid_host, sw_host, led_host):
+        p.unlink(missing_ok=True)
+
+    seeded = _init_padsw(sw_host, args.switches or "")
+    # hwshim.c's led_map() opens PAD_LED_SHM with O_RDWR (no O_CREAT) and sizes its
+    # mmap from the file size, while native_session checks for 16384 bytes + PLED v9.
+    led_host.write_bytes(bytes(16384))
+    os.chmod(led_host, 0o666)
+    _link_session(volatile, dump)
+
+    # Forward derived --env values into run_game.sh
+    game_env = dict(env)
+    game_env.update({
+        "PAD_HOME": str(pad_home),
+        "PAD_ROOT": str(pad_root),
+        "PAD_GAME": game,
+        "PAD_SLOT": env.get("PAD_SLOT") or "0",
+        "PAD_BALL_FEED": "0",
+        "PAD_AUTO_ATTRACT": "0",
+        "PAD_SELECT": "0",
+        "PAD_TOPPER": "0",
+        "PAD_RECORD": "0",
+        "PAD_SAVESTATES": "0",
+        "PAD_PIVOT": "",
+        "PAD_CARD": "",
+        "PAD_CARD_PRECOPY": "0",
+        "PAD_THREAD_ENTRY": "1",
+        "PAD_AUDIO_UNGATE": "1",
+        "PAD_GL_BRIDGE": "/dump/padgl",
+        "PAD_SW_SHM": "/dump/padsw",
+        "PAD_LED_SHM": "/dump/padled",
+        "PAD_VID": "1",
+        "PAD_VID_SHM": "/dump/padvid",
+        "PAD_VID_ROOT": str(game_dir),
+        "PAD_GL_W": env.get("PAD_GL_W") or "1360",
+        "PAD_GL_H": env.get("PAD_GL_H") or "768",
+        "EGL_PLATFORM": env.get("EGL_PLATFORM") or "surfaceless",
+    })
+    game_env.pop("GALLIUM_DRIVER", None)
+    game_env.pop("LIBGL_ALWAYS_SOFTWARE", None)
+    # Strip Steam's x86/64 overlay preload so it never pollutes host helpers or guest chroot
+    game_env.pop("LD_PRELOAD", None)
+    if chroot_shim_dir is not None:
+        game_env["PATH"] = "%s:%s" % (chroot_shim_dir, game_env.get("PATH", "/usr/bin:/bin"))
+
+    for item in args.env or ():
+        key, _, val = item.partition("=")
+        if key in FORWARD_ENV_KEYS:
+            game_env[key] = val
+
+    # Stage node_ident.txt from upper/unspike/node_ident.txt into $PAD_ROOT/dump/node_ident.txt
+    if args.upper:
+        src_ident = Path(args.upper) / "unspike" / "node_ident.txt"
+        if src_ident.is_file():
+            dst_ident = dump / "node_ident.txt"
+            shutil.copyfile(src_ident, dst_ident)
+            game_env["PAD_NB_IDENT"] = "/dump/node_ident.txt"
+
+    lcd_path = env.get("PAD_VPX_LCD") or env.get("PAD_NATIVE_LCD") or ""
+    if lcd_path:
+        game_env["PAD_NATIVE_LCD"] = lcd_path
+        game_env["PAD_NATIVE_LCD_TRANSPORT"] = "file"
+        game_env["PAD_NATIVE_LCD_FPS"] = env.get("PAD_NATIVE_LCD_FPS") or "30"
+
+    padglhost_bin, lcd_res = _ensure_padglhost(pad_home, env)
+    if not padglhost_bin.is_file():
+        say("ERROR: padglhost binary not found at %s" % padglhost_bin)
+        return 2
+
+    cpu_iso = _apply_cpu_isolation(env)
+
+    say("headless Steam Frame run: game=%s root=%s lcd=%s (%s @ %sfps) seeded_sw=%s nb_silent=%s qemu=%s cpu=%s" % (
+        game, pad_root, lcd_path or "(none)", lcd_res, game_env.get("PAD_NATIVE_LCD_FPS", "30"),
+        seeded, game_env.get("PAD_NB_SILENT", ""),
+        "direct (%s)" % qemu_src if qemu_src else "binfmt",
+        cpu_iso))
+
+    vid_log = volatile / "padvid.log"
+    gl_log = volatile / "padglhost.log"
+    game_log = volatile / "rig-game.log"
+
+    stop_ev = threading.Event()
+    stopping = threading.Event()
+    vid_proc = None
+    gl_proc = None
+    game_proc = None
+    audio_thread = None
+    tail_thread = None
+
+    def _on_signal(_signum, _frame):
+        stopping.set()
+
+    signal.signal(signal.SIGTERM, _on_signal)
+    signal.signal(signal.SIGINT, _on_signal)
+
+    try:
+        # 1. Start native ffmpeg H.264 video host
+        with vid_log.open("wb") as vf:
+            vid_proc = subprocess.Popen(
+                [sys.executable, "-u", str(RIG / "padvidhost.py"), str(vid_host)],
+                env=game_env, stdin=subprocess.DEVNULL, stdout=vf, stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        for _ in range(60):
+            if vid_host.is_file() and vid_host.stat().st_size > 0:
+                break
+            if vid_proc.poll() is not None:
+                break
+            time.sleep(0.1)
+        if not (vid_host.is_file() and vid_host.stat().st_size > 0):
+            say("WARNING: padvidhost did not create %s; continuing with PAD_VID=0" % vid_host)
+            game_env["PAD_VID"] = "0"
+            game_env["PAD_VID_SHM"] = ""
+
+        # 2. Start headless Turnip Adreno 750 GLES host (publishing LCD to PAD_NATIVE_LCD)
+        gl_env = dict(game_env)
+        gl_env.pop("PAD_GL_WINDOW", None)
+        gl_env["PAD_SW_SHM"] = str(sw_host)
+        gl_env["PAD_VID_SHM"] = str(vid_host) if game_env.get("PAD_VID") == "1" else ""
+        with gl_log.open("wb") as gf:
+            gl_proc = subprocess.Popen(
+                [str(padglhost_bin), str(ring_host)],
+                env=gl_env, stdin=subprocess.DEVNULL, stdout=gf, stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        for _ in range(100):
+            if ring_host.is_file() and ring_host.stat().st_size > 0:
+                break
+            if gl_proc.poll() is not None:
+                break
+            time.sleep(0.1)
+        if gl_proc.poll() is not None:
+            say("ERROR: padglhost exited early (%s):" % gl_proc.returncode)
+            if gl_log.is_file():
+                say(gl_log.read_text("utf-8", "replace"))
+            return 1
+
+        # 3. Start spatial audio forwarder into VPX plugin's backglass audio FIFO (if enabled)
+        vpx_audio_fifo = env.get("PAD_VPX_AUDIO_FIFO")
+        vpx_audio_fmt = env.get("PAD_VPX_AUDIO_FMT")
+        if vpx_audio_fifo and vpx_audio_fmt:
+            guest_fifo = dump / "audio.fifo"
+            guest_fmt = dump / "audio.fmt"
+            game_env["PAD_AUDIO_PLAY"] = "/dump/audio.fifo"
+            game_env["PAD_AUDIO_FMT"] = "/dump/audio.fmt"
+            audio_thread = threading.Thread(
+                target=_audio_forwarder,
+                args=(guest_fifo, guest_fmt, Path(vpx_audio_fifo), Path(vpx_audio_fmt), stop_ev),
+                daemon=True,
+            )
+            audio_thread.start()
+
+        # 4. Start SPIKE 2 game inside chroot via run_game.sh.
+        # Wrap in an isolated user+network namespace (`unshare -r -n`) so the guest
+        # (which runs as PID 1 in run_game.sh's PID namespace) does not collide with
+        # host PID 1 on AF_NETLINK (which causes libnl-3.2.25's nl_cb_put assertion
+        # / SIGABRT when Batman 66 probes netlink ~17s into boot).
+        run_cmd = ["unshare", "-r", "-n", "bash", str(RIG / "run_game.sh")]
+        with game_log.open("wb") as lf:
+            game_proc = subprocess.Popen(
+                run_cmd,
+                env=game_env, stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+
+        tail_thread = threading.Thread(target=_follow_log, args=(game_log, stop_ev), daemon=True)
+        tail_thread.start()
+
+        while not stopping.is_set():
+            if game_proc.poll() is not None:
+                say("game process exited with code %s" % game_proc.returncode)
+                break
+            if gl_proc.poll() is not None:
+                say("padglhost exited unexpectedly with code %s" % gl_proc.returncode)
+                break
+            stopping.wait(0.1)
+
+        return 0 if stopping.is_set() else (game_proc.returncode or 1)
+    finally:
+        say("stopping Steam Frame SPIKE 2 runtime")
+        stop_ev.set()
+        _kill_pg(game_proc, signal.SIGTERM, 1.5)
+        subprocess.run(["pkill", "-9", "-x", "game"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["pkill", "-9", "-f", "nodebus\\.py"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _kill_pg(gl_proc, signal.SIGINT, 2.0)
+        _kill_pg(vid_proc, signal.SIGTERM, 1.5)
+        if tail_thread is not None:
+            tail_thread.join(timeout=1.5)
+        if audio_thread is not None:
+            audio_thread.join(timeout=1.5)
+
+
+def main(argv):
+    # --inspect-card or non-headless desktop Linux: delegate to upstream linux-engine/s2v-engine
+    upstream_engine = RIG / "linux-engine" / "s2v-engine"
+    if argv[:1] == ["--inspect-card"] or os.environ.get("PAD_GL_HEADLESS") != "1":
+        if upstream_engine.is_file():
+            os.execv(sys.executable, [sys.executable, str(upstream_engine)] + argv)
+        say("ERROR: upstream s2v-engine not found at %s" % upstream_engine)
+        return 2
+
+    ap = argparse.ArgumentParser(prog="s2v-engine")
+    ap.add_argument("--card", required=True)
+    ap.add_argument("--volatile", required=True)
+    ap.add_argument("--upper")
+    ap.add_argument("--switches")
+    ap.add_argument("--env", action="append")
+    for name in ("--root-part", "--boot-part", "--part", "--overlay", "--mains-hz", "--cwd"):
+        ap.add_argument(name)
+    for flag in ("--clearenv", "--display", "--no-activate"):
+        ap.add_argument(flag, action="store_true")
+    ap.add_argument("program", nargs=argparse.REMAINDER)
+    return _run_headless(ap.parse_args(argv))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -247,11 +247,15 @@ bool CabinetDisplays::FindDMDAnchor(Rect& rect)
    // flashers of the tables lie over the playfield or under the apron)
    const Flasher* best = nullptr;
    m_dmdAnchorFlasher = nullptr;
+   const DefaultCabinet* const cabinet = m_player->m_defaultCabinet.get();
    for (IEditable* part : table->GetParts())
    {
       if (part->GetItemType() != eItemFlasher)
          continue;
       Flasher* const flasher = static_cast<Flasher*>(part);
+      // Do not pick up the default cabinet's own display or vrfit's PadVrLcd (which DefaultCabinet suppressed in favor of its 16:9 speaker panel)
+      if (cabinet && (cabinet->IsOwnPart(part) || lowerCase(flasher->GetName()) == "padvrlcd"s))
+         continue;
       const FlasherData::RenderMode mode = flasher->m_d.m_renderMode;
       if (mode == FlasherData::EXT_RENDER || flasher->m_desktopBackdrop)
          continue;

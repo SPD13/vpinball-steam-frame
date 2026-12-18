@@ -38,6 +38,16 @@ using CF::Fit;
 namespace
 {
 
+bool IsSpike2Table(const PinTable* table)
+{
+   if (table == nullptr)
+      return false;
+   const string lowerScript = lowerCase(table->m_script_text);
+   return lowerScript.find("spike2vpx.controller") != string::npos
+      || lowerScript.find("pad.controller") != string::npos
+      || lowerScript.find("padspike2.vbs") != string::npos;
+}
+
 nlohmann::json Extras(const cgltf_extras& extras)
 {
    if (extras.data == nullptr)
@@ -530,9 +540,12 @@ bool DefaultCabinet::Load(const std::filesystem::path& folder)
    const Fit fit(nominal, geometry);
 
    const float launcherX = CF::LauncherX(choice, fit, nominal);
-   // The speaker panel: a 16:9 full DMD screen when the PinUP Player pack draws one, the 4:1 DMD window otherwise
-   m_fullDMD = CabinetDisplays::DrawsFullDMD(table);
-   PLOGI << "[DefaultCabinet] Speaker panel: " << (m_fullDMD ? "16:9 full DMD screen (PinUP Player pack)" : "DMD window");
+   // The speaker panel: a 16:9 full DMD screen when the PinUP Player pack draws one or the table runs SPIKE 2's 16:9 LCD, the 4:1 DMD window otherwise
+   const bool spike2Table = IsSpike2Table(table);
+   const bool pupFullDMD = CabinetDisplays::DrawsFullDMD(table);
+   m_fullDMD = pupFullDMD || spike2Table;
+   PLOGI << "[DefaultCabinet] Speaker panel: "
+         << (pupFullDMD ? "16:9 full DMD screen (PinUP Player pack)" : spike2Table ? "16:9 full DMD screen (SPIKE 2 LCD)" : "DMD window");
    PLOGI << "[DefaultCabinet] Table " << geometry.playfieldWidth << " x " << geometry.playfieldLength << " m, slope " << geometry.slope << ", lockbar "
          << geometry.lockbarTop << " m, glass " << geometry.glassBottom << " m (used: " << fit.GetTable().playfieldWidth << " x " << fit.GetTable().playfieldLength
          << ", " << fit.GetTable().slope << ", " << fit.GetTable().lockbarTop << ", " << fit.GetTable().glassBottom << "); "
@@ -571,12 +584,42 @@ bool DefaultCabinet::Load(const std::filesystem::path& folder)
       {
          m_displayWindow = GetWindow(c, fit);
          m_displayFlasher = CreateFlasher(m_displayWindow, VPXWindowId::VPXWINDOW_ScoreView, "SF_Cab_Display"s);
+         if (spike2Table && m_displayFlasher)
+         {
+            // Bind SPIKE 2's 16:9 speaker-panel flasher directly to the plugin's display source so a .directb2s
+            // file's embedded <DMDImage> cannot hijack VPXWINDOW_ScoreView and cover the live Stern LCD.
+            m_displayFlasher->m_d.m_renderMode = FlasherData::DISPLAY;
+            m_displayFlasher->m_d.m_renderStyle = 1; // Smoothed LCD (no CRT scanlines)
+            m_displayFlasher->m_d.m_imageSrcLink = "ctrl://spike2/display"s;
+            m_displayFlasher->m_d.m_color = RGB(255, 255, 255);
+            m_displayFlasher->m_d.m_alpha = 100;
+            m_displayFlasher->m_d.m_modulate_vs_add = 1.f;
+            m_displayFlasher->m_d.m_addBlend = FlasherData::AB_NONE;
+            m_displayFlasher->m_d.m_imagealignment = ImageModeWrap;
+         }
       }
    }
    cgltf_free(data);
-   // A display drawn with flashers beside the playfield, for the desktop view
-   if (m_displayFlasher)
+   // A display drawn with flashers beside the playfield, for the desktop view (not used on SPIKE 2, whose speaker panel always shows the Stern LCD)
+   if (m_displayFlasher && !spike2Table)
       FindDesktopDisplay();
+   // On a non-VR SPIKE 2 table wrapped by the default cabinet, vrfit's standalone PadVrLcd flasher would sit inside/behind
+   // the backbox; suppress it so only the 16:9 speaker-panel LCD renders.
+   if (spike2Table && m_displayFlasher)
+   {
+      for (IEditable* part : table->GetParts())
+      {
+         if (part->GetItemType() != eItemFlasher || IsOwnPart(part))
+            continue;
+         Flasher* const flasher = static_cast<Flasher*>(part);
+         if (lowerCase(flasher->GetName()) == "padvrlcd"s && !flasher->m_cabinetSuppressed)
+         {
+            flasher->m_cabinetSuppressed = true;
+            m_hiddenParts.push_back(HiddenPart { part });
+            PLOGI << "[DefaultCabinet] 'PadVrLcd' suppressed: the SPIKE 2 LCD shows in the 16:9 speaker panel instead";
+         }
+      }
+   }
    // The implicit VR backglass would float above the backbox (black without a backglass to show)
    if (m_player->m_implicitVRBackglass && m_player->m_implicitVRBackglass->m_d.m_isVisible)
    {
@@ -1270,6 +1313,8 @@ void DefaultCabinet::Remove()
             static_cast<Primitive*>(hidden.part)->m_d.m_visible = true;
          else if (hidden.part->GetItemType() == eItemRamp)
             static_cast<Ramp*>(hidden.part)->m_d.m_visible = true;
+         else if (hidden.part->GetItemType() == eItemFlasher)
+            static_cast<Flasher*>(hidden.part)->m_cabinetSuppressed = false;
       }
    m_hiddenParts.clear();
    table->RemoveInvalidReferences();
