@@ -726,7 +726,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrDestroyActionSet(XrActionSet actionSet)
 
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateAction(XrActionSet, const XrActionCreateInfo* createInfo, XrAction* action)
 {
-   // XRInputHandler gives the input path as the localized name of each action
+   // The input path of the action is set by its binding (xrSuggestInteractionProfileBindings)
    Action* a = new Action { createInfo->localizedActionName, createInfo->actionType };
    std::lock_guard lock(S().mutex);
    S().actions.push_back(a);
@@ -744,9 +744,18 @@ XRAPI_ATTR XrResult XRAPI_CALL xrDestroyAction(XrAction action)
 
 XRAPI_ATTR XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(XrInstance, const XrInteractionProfileSuggestedBinding* suggestedBindings)
 {
-   // The simulated controllers are Steam Frame controllers: every input of the list is theirs
+   // The simulated controllers are Steam Frame controllers: every input of the list is theirs. The binding gives each action its input path
+   // (the localized name of the actions was the path until upstream gave them readable names)
    std::lock_guard lock(S().mutex);
-   return S().paths[suggestedBindings->interactionProfile - 1] == kFrameProfile ? XR_SUCCESS : XR_ERROR_PATH_UNSUPPORTED;
+   if (S().paths[suggestedBindings->interactionProfile - 1] != kFrameProfile)
+      return XR_ERROR_PATH_UNSUPPORTED;
+   for (uint32_t i = 0; i < suggestedBindings->countSuggestedBindings; i++)
+   {
+      const XrActionSuggestedBinding& b = suggestedBindings->suggestedBindings[i];
+      if (b.binding > 0 && b.binding <= S().paths.size())
+         Get<Action>(b.action)->path = S().paths[b.binding - 1];
+   }
+   return XR_SUCCESS;
 }
 
 XRAPI_ATTR XrResult XRAPI_CALL xrAttachSessionActionSets(XrSession, const XrSessionActionSetsAttachInfo*) { return XR_SUCCESS; }
