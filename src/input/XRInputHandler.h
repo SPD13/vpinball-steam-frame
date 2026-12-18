@@ -240,8 +240,16 @@ public:
          // Steam Frame Edition: Y toggles the passthrough (src/steamframe/Passthrough.h). Left out of the check of the layout: a new entry there makes the
          // whole layout apply again, which drops the player's own mappings of the controllers. The action has Y as its own default mapping instead
          // (see InputManager::CheckPassthroughDefaultMapping), and the layout gives it when it is applied (first start, Defaults)
+         // The cheats' buttons the same way (X: drain bumpers, left d-pad down/up/left: slow motion, aim assist, rewind; the d-pad also navigates the
+         // menu): applying the layout clears every mapping of the controllers, theirs included, and their own default mapping is not given back
          if (!map.IsTestingMapping())
+         {
             map.MapAction(ButtonMapping::Create(joyId, 33), pininput->GetPassthroughActionId()); // Right Y button
+            map.MapAction(ButtonMapping::Create(joyId, 32), pininput->GetOutlaneDeflectorsActionId()); // Right X button
+            map.MapAction(ButtonMapping::Create(joyId, 35), pininput->GetSlowMotionActionId()); // Left d-pad down
+            map.MapAction(ButtonMapping::Create(joyId, 34), pininput->GetAimAssistActionId()); // Left d-pad up
+            map.MapAction(ButtonMapping::Create(joyId, 36), pininput->GetRewindActionId()); // Left d-pad left
+         }
          #endif
          std::unique_ptr<PlungerSensor> plunger = std::make_unique<PlungerSensor>(pininput);
          plunger->GetPositionSensor()->SetMapping(SensorMapping::Create(joyId, 23, SensorMapping::Type::Position)); // Right stick Y
