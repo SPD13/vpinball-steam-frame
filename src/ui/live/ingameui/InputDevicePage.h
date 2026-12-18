@@ -60,6 +60,7 @@ private:
 
    const uint16_t m_deviceId;
    const string m_deviceSettingId;
+   bool m_noAutoLayout = false;
    const DeviceLayout* m_layout = nullptr;
    ImTextureID m_layoutImage;
    bool m_layoutImageRequested = false;

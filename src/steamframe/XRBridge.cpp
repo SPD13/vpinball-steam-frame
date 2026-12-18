@@ -493,6 +493,7 @@ void VRDevice::BridgePollEvents()
             m_lost = true;
          }
          m_sessionState = stateChanged->state;
+         m_sessionFocused.store(m_sessionState == XR_SESSION_STATE_FOCUSED, std::memory_order_relaxed);
          break;
       }
       default: break;
