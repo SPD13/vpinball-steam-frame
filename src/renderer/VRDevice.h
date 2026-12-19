@@ -174,8 +174,8 @@ public:
 
    unsigned int GetEyeWidth() const { return m_eyeWidth; }
    unsigned int GetEyeHeight() const { return m_eyeHeight; }
-   #if defined(VPX_STEAM_FRAME)
-   bool IsSessionFocused() const { return m_sessionFocused.load(std::memory_order_relaxed); }
+   #if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+   bool IsSessionFocused() const { return m_sessionFocused.load(std::memory_order_relaxed); } // Steam Frame Edition: the OpenXR session has the input focus
    #endif
 
    struct SwapchainImageSize

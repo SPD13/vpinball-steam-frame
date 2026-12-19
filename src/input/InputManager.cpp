@@ -661,12 +661,12 @@ void InputManager::ProcessInput()
          else if (device.m_type == DeviceType::VRController)
          {
             // The propose-layout dialog isn't reachable in the headset before the VR controller is registered, so auto-apply
-            // once when the controller has no mappings yet; afterwards disable auto-layout so custom bindings are preserved
-            m_appSettings.Set(noAutoLayoutId, true, false);
+#if defined(VPX_STEAM_FRAME)
+            // Steam Frame Edition: only while the controllers have no mapping (first start, or erased in their page). The check of the layout
+            // fails as soon as the player changes one of its mappings, and applying it again would drop the player's mappings at every start
             if (!IsDeviceMapped(device.m_id))
-               ApplyDefaultDeviceMapping(device.m_id);
-            else
-               m_appSettings.Save();
+#endif
+            ApplyDefaultDeviceMapping(device.m_id);
             device.m_hasPendingLayoutApply = false;
          }
 #if defined(VPX_STEAM_FRAME)

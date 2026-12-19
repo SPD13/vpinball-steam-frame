@@ -60,7 +60,9 @@ private:
 
    const uint16_t m_deviceId;
    const string m_deviceSettingId;
-   bool m_noAutoLayout = false;
+#if defined(VPX_STEAM_FRAME)
+   bool m_noAutoLayout = false; // Steam Frame Edition: the 'Disable automatic layout' toggle as changed in the page, saved with it
+#endif
    const DeviceLayout* m_layout = nullptr;
    ImTextureID m_layoutImage;
    bool m_layoutImageRequested = false;
