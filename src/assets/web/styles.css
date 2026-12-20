@@ -1329,6 +1329,7 @@ body.dragging-files .file-list:has(.file-item.drag-over) {
 .table-tile-placeholder[hidden],
 .table-tile-badge[hidden],
 .table-tile-pup[hidden],
+.table-tile-vpmu[hidden],
 .table-tile-unknown[hidden],
 .table-tile-novr[hidden] {
   display: none;
@@ -1385,11 +1386,17 @@ body.dragging-files .file-list:has(.file-item.drag-over) {
   text-decoration: underline;
 }
 
-/* The table has its PinUP Player pack (bottom left, as in the table picker of the application) */
-.table-tile-pup {
+/* Tags in the bottom left corner, as in the table picker of the application: the table has its PinUP Player pack, runs on VPMU */
+.table-tile-tags {
   position: absolute;
   left: 0.5rem;
   bottom: 0.5rem;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.table-tile-pup,
+.table-tile-vpmu {
   padding: 0.125rem 0.5rem;
   border-radius: 999px;
   background: #409cff;
