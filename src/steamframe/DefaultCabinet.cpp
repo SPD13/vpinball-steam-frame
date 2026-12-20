@@ -21,6 +21,7 @@
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/Passthrough.h"
+#include "steamframe/PupPacks.h"
 #include "ui/VPXFileFeedback.h"
 
 #if !defined(ENABLE_XR)
@@ -37,6 +38,19 @@ using CF::Fit;
 
 namespace
 {
+
+// Whether the table runs a Stern SPIKE 2 game on VPMU (steamframe/vpmu.cmake), whose 16:9 LCD fills the speaker panel as a full DMD does.
+// VPMU's other machines (Chicago Gaming's, Pedretti Gaming's) keep the DMD window: their displays are not 16:9. Their sets are few and
+// named after the machine, and new SPIKE 2 sets come with each VPMU release, so a set of VPMU is taken for SPIKE 2 unless it is one of them.
+bool RunsVpmuSpike2(const PinTable* table)
+{
+   const PupPacks::TableUse use = PupPacks::GetTableUse(table->m_script_text);
+   if (!use.vpmu || use.rom.empty())
+      return false;
+   const string machine = lowerCase(use.rom.substr(0, use.rom.find('_')));
+   static constexpr const char* const otherMachines[] = { "afmr", "ccr", "mmr", "mbr", "pulpf", "fh2", "totanr", "whirltc" };
+   return std::ranges::find(otherMachines, machine) == std::end(otherMachines);
+}
 
 nlohmann::json Extras(const cgltf_extras& extras)
 {
@@ -530,9 +544,11 @@ bool DefaultCabinet::Load(const std::filesystem::path& folder)
    const Fit fit(nominal, geometry);
 
    const float launcherX = CF::LauncherX(choice, fit, nominal);
-   // The speaker panel: a 16:9 full DMD screen when the PinUP Player pack draws one, the 4:1 DMD window otherwise
-   m_fullDMD = CabinetDisplays::DrawsFullDMD(table);
-   PLOGI << "[DefaultCabinet] Speaker panel: " << (m_fullDMD ? "16:9 full DMD screen (PinUP Player pack)" : "DMD window");
+   // The speaker panel: a 16:9 full DMD screen when the PinUP Player pack draws one or the game is a SPIKE 2 one (its LCD), the 4:1 DMD window otherwise
+   const bool pupFullDMD = CabinetDisplays::DrawsFullDMD(table);
+   const bool spike2LCD = !pupFullDMD && RunsVpmuSpike2(table);
+   m_fullDMD = pupFullDMD || spike2LCD;
+   PLOGI << "[DefaultCabinet] Speaker panel: " << (pupFullDMD ? "16:9 full DMD screen (PinUP Player pack)" : spike2LCD ? "16:9 full DMD screen (SPIKE 2 LCD, VPMU)" : "DMD window");
    PLOGI << "[DefaultCabinet] Table " << geometry.playfieldWidth << " x " << geometry.playfieldLength << " m, slope " << geometry.slope << ", lockbar "
          << geometry.lockbarTop << " m, glass " << geometry.glassBottom << " m (used: " << fit.GetTable().playfieldWidth << " x " << fit.GetTable().playfieldLength
          << ", " << fit.GetTable().slope << ", " << fit.GetTable().lockbarTop << ", " << fit.GetTable().glassBottom << "); "

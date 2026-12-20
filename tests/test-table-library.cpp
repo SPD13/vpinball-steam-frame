@@ -1357,6 +1357,11 @@ TEST_CASE("TableLibrary: a table asking for an unknown game gets its alias and i
          use.rom = "zzzunknown";
       else if (name == "AFM")
          use.rom = "afm_113b";
+      else if (name == "Godzilla") {
+         use.rom = "godzilla_117h"; // A SPIKE 2 set of VPMU, unknown to PinMAME
+         use.games = { "simpprty" }; // A clue that must not make an alias
+         use.vpmu = true;
+      }
       return use;
    };
 
@@ -1374,6 +1379,9 @@ TEST_CASE("TableLibrary: a table asking for an unknown game gets its alias and i
    Fixture::Touch(f.tables / "AFM" / "AFM.vpx");
    Fixture::Touch(f.tables / "AFM" / "extras" / "afm_113b.zip", "other rom");
    Fixture::Touch(roms / "afm_113b.zip", "installed rom");
+   // A VPMU table with its ROM set in its folder: no alias, not unknown, its set goes to the ROM folder that VPMU shares with PinMAME
+   Fixture::Touch(f.tables / "Godzilla" / "Godzilla.vpx");
+   Fixture::Touch(f.tables / "Godzilla" / "godzilla_117h.zip", "vpmu set");
 
    TableLibrary library(config);
    library.Rescan();
@@ -1387,6 +1395,8 @@ TEST_CASE("TableLibrary: a table asking for an unknown game gets its alias and i
    CHECK(Fixture::Read(roms / "simpprty.zip") == "muted rom");
    CHECK(Fixture::Read(roms / "afm_113b.zip") == "installed rom");
    CHECK(fs::exists(f.tables / "AFM" / "extras" / "afm_113b.zip"));
+   CHECK_FALSE(RomAliases::FindAlias(aliasFile, "godzilla_117h"));
+   CHECK(Fixture::Read(roms / "godzilla_117h.zip") == "vpmu set");
 
    std::vector<TableLibrary::UnknownGame> unknown = library.GetUnknownGames();
    REQUIRE(unknown.size() == 1);

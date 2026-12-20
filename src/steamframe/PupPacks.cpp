@@ -162,7 +162,10 @@ TableUse GetTableUse(const string& script)
          use.names.push_back(rom);
    // The ROM is the first name which is not commented out ('Const cGameName = "..." lines of other versions are often kept as comments),
    // for the tables starting PinMAME only: original tables name themselves with cGameName too, for their PuP pack or their backglass
-   const bool usesPinMame = StartsPinMame(script, lowerScript);
+   // VPMU's games (steamframe/vpmu.cmake) are PinMAME's too, for the ROM: its tables name their set with cGameName
+   for (size_t pos = lowerScript.find("vpmu.controller"); pos != string::npos && !use.vpmu; pos = lowerScript.find("vpmu.controller", pos + 1))
+      use.vpmu = !IsCommented(script, pos);
+   const bool usesPinMame = StartsPinMame(script, lowerScript) || use.vpmu;
    const auto active = std::find(commented.begin(), commented.end(), false);
    if (usesPinMame && !roms.empty())
       use.rom = active != commented.end() ? roms[active - commented.begin()] : roms.front();

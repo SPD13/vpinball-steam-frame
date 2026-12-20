@@ -52,6 +52,7 @@ struct Table {
    int64_t pupScannedAt = 0;
    bool hasPupPack = false;
    std::string rom; // The PinMAME ROM the script names (cGameName), read and cached along the packs
+   bool vpmu = false; // 'rom' is a set of VPMU (Stern SPIKE 2...), unknown to PinMAME: no alias (see PupUse::vpmu), read and cached along the packs
    bool madeForVR = true; // Has a VR room or cabinet (see Config::readMadeForVR), read and cached along the packs
 };
 
@@ -76,6 +77,7 @@ public:
       std::vector<std::string> names; // Candidate pack names, by order of preference
       std::string rom; // PinMAME ROM, empty for the other tables
       std::vector<std::string> games; // Other PinMAME games the script quotes, clues for the alias of a 'rom' PinMAME does not know
+      bool vpmu = false; // 'rom' is a set of VPMU (Stern SPIKE 2...), which PinMAME does not know and must not get an alias
    };
 
    struct Config {

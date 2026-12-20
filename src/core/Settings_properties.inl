@@ -1583,6 +1583,9 @@ PropBoolDyn(PluginDMDUtil, Enable, "Enable"s, "Enable DMDUtil plugin"s, false);
 #ifdef VPX_STEAM_FRAME // DOF on by default in the fork: the table drives the PinOne's outputs (USB, or Bluetooth in its Xbox mode), see docs/Steam Frame Branch.md
 PropBoolDyn(PluginDOF, Enable, "DOF Enable"s, "Enable DOF plugin"s, true);
 #endif
+#ifdef VPX_STEAM_FRAME // VPMU (Stern SPIKE 2), shipped in the fork's packages (steamframe/vpmu.cmake): on, as PinMAME, since it only answers the tables made for it
+PropBoolDyn(PluginVPMU, Enable, "Enable"s, "Enable VPMU plugin"s, true);
+#endif
 PropBoolDyn(PluginFlexDMD, Enable, "Enable"s, "Enable FlexDMD plugin"s, true);
 PropBoolDyn(PluginPinMAME, Enable, "Enable"s, "Enable PinMAME plugin"s, true);
 PropBoolDyn(PluginPUP, Enable, "Enable"s, "Enable PinUp Player plugin"s, true);

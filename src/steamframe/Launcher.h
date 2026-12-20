@@ -58,6 +58,10 @@ public:
    // so that ROMs can be added like tables, for example from a browser. Must be called before the plugins are loaded.
    void SetupSharedPinMAMEFolder();
    bool IsSharedPinMAMEFolderUsed() const { return m_isSharedPinMAMEFolderApplied; }
+   // VPMU (Stern SPIKE 2) gets the PinMAME folder of PinMAME when its own is not defined. Called after SetupSharedPinMAMEFolder.
+   void SetupVpmuFolder();
+   // Tells the player, and the web server's list of missing ROMs, when the VPMU table being started has no ROM set (see the definition)
+   void CheckVpmuRom(Player* player);
    // Same for PinUP Player packs: when no PinUP Player folder is defined, use a 'pinupsystem' folder inside the tables folder, holding the
    // packs in its 'pupvideos' sub folder like PinUP Player's own folder on Windows. Must be called before the plugins are loaded.
    void SetupSharedPupFolder();
@@ -164,6 +168,7 @@ private:
    std::unique_ptr<VPinballLib::ScoreStore> m_scoreStore;
    bool m_isSharedPinMAMEFolderApplied = false;
    bool m_isSharedPupFolderApplied = false;
+   string m_appliedVpmuFolder; // The PinMAME folder given to VPMU by SetupVpmuFolder, empty if none
    bool m_shutdownRequested = false;
 #ifdef VPX_TABLE_WEBSERVER
    std::unique_ptr<WebServer> m_webServer;
