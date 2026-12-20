@@ -165,6 +165,8 @@ set_source_files_properties(
    PROPERTIES SKIP_PRECOMPILE_HEADERS ON
 )
 
+include(${CMAKE_CURRENT_LIST_DIR}/vpmu.cmake)
+
 # The fork's code in the PinUP Player and PinMAME plugins is guarded by VPX_STEAM_FRAME too. The plugins are defined after this file
 # (make/CMakeLists_plugins.txt), hence a call deferred to the end of the root folder
 function(steamframe_plugin_definitions)
@@ -176,6 +178,7 @@ function(steamframe_plugin_definitions)
       # The procedures of the ROM fixes (see src/steamframe/TableFixes.h)
       target_sources(PinMAMEPlugin PRIVATE ${CMAKE_SOURCE_DIR}/plugins/pinmame/RomFix.h ${CMAKE_SOURCE_DIR}/plugins/pinmame/RomFix.cpp)
    endif()
+   steamframe_vpmu() # VPMU (Stern SPIKE 2), a pinned release copied to the plugins folder
 endfunction()
 cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL steamframe_plugin_definitions)
 

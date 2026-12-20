@@ -21,6 +21,7 @@ struct TableUse
    std::vector<std::string> names; // Candidate pack names, by order of preference
    std::string rom; // The ROM of a PinMAME game (cGameName, when the script loads PinMAME), empty for the other tables
    std::vector<std::string> games; // The other PinMAME game names the script quotes: Controller.Games("..."), cGameName values of other lines
+   bool vpmu = false; // The game runs on VPMU (CreateObject("VPMU.Controller"), Stern SPIKE 2...): 'rom' is a set of VPMU's, unknown to PinMAME
 };
 
 TableUse GetTableUse(const std::string& script);

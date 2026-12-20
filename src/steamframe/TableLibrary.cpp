@@ -27,8 +27,8 @@ constexpr const char* const SIDECAR_EXTENSIONS[] = { ".ini", ".vbs", ".directb2s
 // Version of what Config::readPupUse finds in the scripts, saved with it in table-stats.json: raised when it finds other things (2: the ROM
 // of the first line which is not commented out, and none for the tables not starting PinMAME; 3: whether the table is made for VR, see
 // Config::readMadeForVR; 4: no ROM for the tables which paste Controller.vbs but do not call LoadVPM; 5: the tables whose file is named VR
-// are made for VR), so that the tables are read again
-constexpr int SCRIPT_SCAN_VERSION = 5;
+// are made for VR; 6: the ROM of the tables of VPMU, CreateObject("VPMU.Controller")), so that the tables are read again
+constexpr int SCRIPT_SCAN_VERSION = 6;
 
 string ToLower(string value)
 {
@@ -78,7 +78,7 @@ bool SameTable(const Table& a, const Table& b)
 {
    return a.uuid == b.uuid && a.name == b.name && a.path == b.path && a.image == b.image && a.createdAt == b.createdAt && a.modifiedAt == b.modifiedAt
       && a.lastPlayedAt == b.lastPlayedAt && a.playCount == b.playCount && a.favorite == b.favorite && a.performance == b.performance && a.usesPup == b.usesPup && a.pupPacks == b.pupPacks
-      && a.pupScannedAt == b.pupScannedAt && a.hasPupPack == b.hasPupPack && a.rom == b.rom && a.madeForVR == b.madeForVR;
+      && a.pupScannedAt == b.pupScannedAt && a.hasPupPack == b.hasPupPack && a.rom == b.rom && a.vpmu == b.vpmu && a.madeForVR == b.madeForVR;
 }
 
 }
@@ -315,6 +315,7 @@ static void ParseStats(const nlohmann::json& stats, std::vector<Table>& tables)
          table.pupPacks = it->value("pupPacks", std::vector<string>());
          table.pupScannedAt = it->value("pupScannedAt", int64_t(0));
          table.rom = it->value("rom", ""s);
+         table.vpmu = it->value("vpmu", false);
          table.madeForVR = it->value("madeForVR", true);
          if (it->value("scanVersion", 0) < SCRIPT_SCAN_VERSION)
             table.pupScannedAt = 0; // Read by an older version, which did not find the same things in the script: read again
@@ -371,6 +372,7 @@ void TableLibrary::SaveJson()
             stats[table.uuid]["pupPacks"] = table.pupPacks;
             stats[table.uuid]["pupScannedAt"] = table.pupScannedAt;
             stats[table.uuid]["rom"] = table.rom;
+            stats[table.uuid]["vpmu"] = table.vpmu;
             stats[table.uuid]["madeForVR"] = table.madeForVR;
             stats[table.uuid]["scanVersion"] = SCRIPT_SCAN_VERSION;
          }
@@ -607,6 +609,7 @@ void TableLibrary::UpdatePupPacks(std::vector<Table>& tables) const
             table.usesPup = use.usesPup;
             table.pupPacks = use.names;
             table.rom = use.rom;
+            table.vpmu = use.vpmu;
          } catch (const std::exception& e) {
             Log(LogLevel::Warn, "Failed to read the script of " + tablePath.string() + ": " + e.what());
          }
@@ -1319,7 +1322,10 @@ void TableLibrary::CollectAliasHints(const fs::path& bundleFolder)
    for (const fs::path& file : ListTableFiles(bundleFolder, 0)) {
       string rom;
       try {
-         rom = m_config.readPupUse(file).rom;
+         const PupUse use = m_config.readPupUse(file);
+         if (use.vpmu)
+            continue; // A set of VPMU, not an alias of a PinMAME game
+         rom = use.rom;
       } catch (const std::exception&) {
          continue;
       }
@@ -1347,6 +1353,12 @@ void TableLibrary::ResolveGameAliases(const std::vector<Table>& tables)
       const fs::path tablePath = BuildPath(table.path);
       const fs::path tableFolder = tablePath.parent_path();
       string game = ToLower(table.rom);
+      // A set of VPMU (Stern SPIKE 2...), which runs it with its own PinMAME: no alias, as VPMU reads the same alias file, but its ROM is
+      // moved to the ROM folder like PinMAME's, which VPMU shares (see Launcher::SetupVpmuFolder)
+      if (table.vpmu) {
+         MoveTableRom(tableFolder, game);
+         continue;
+      }
       if (!m_gameCatalog.IsGame(game)) {
          const fs::path aliasFile = GetTableAliasFilePath(tableFolder);
          std::lock_guard lock(m_aliasFileMutex);
@@ -1460,7 +1472,7 @@ std::vector<TableLibrary::UnknownGame> TableLibrary::GetUnknownGames()
    if (m_config.romsPath.empty() || !m_gameCatalog.IsAvailable())
       return unknown;
    for (const Table& table : GetTables()) {
-      if (table.rom.empty() || m_gameCatalog.IsGame(table.rom))
+      if (table.rom.empty() || table.vpmu || m_gameCatalog.IsGame(table.rom))
          continue;
       const fs::path aliasFile = GetTableAliasFilePath(BuildPath(table.path).parent_path());
       std::lock_guard lock(m_aliasFileMutex);

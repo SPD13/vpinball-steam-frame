@@ -68,6 +68,13 @@ static VPX::Properties::PropertyRegistry::PropId GetPinMAMEPathPropId()
       "Plugin.PinMAME"s, "PinMAMEPath"s, "PinMAME Path"s, "Folder that contains PinMAME subfolders (roms, nvram, ...)"s, false, ""s));
 }
 
+// Same definition as the one of the VPMU plugin (Stern SPIKE 2, steamframe/vpmu.cmake), which reads its value when a game starts
+static VPX::Properties::PropertyRegistry::PropId GetVpmuPinMAMEPathPropId()
+{
+   return Settings::GetRegistry().Register(std::make_unique<VPX::Properties::StringPropertyDef>(
+      "Plugin.VPMU"s, "PinMAMEPath"s, "PinMAME Folder"s, "Folder that contains PinMAME subfolders (roms, nvram, ...)"s, false, ""s));
+}
+
 // Same definition as the one of the PinUP Player plugin, which reads its value when it is loaded
 static VPX::Properties::PropertyRegistry::PropId GetPupFolderPropId()
 {
@@ -88,6 +95,8 @@ Launcher::~Launcher()
 #endif
    if (m_isSharedPinMAMEFolderApplied)
       g_settingsService.GetAppSettings().Reset(GetPinMAMEPathPropId());
+   if (!m_appliedVpmuFolder.empty())
+      g_settingsService.GetAppSettings().Reset(GetVpmuPinMAMEPathPropId());
    if (m_isSharedPupFolderApplied)
       g_settingsService.GetAppSettings().Reset(GetPupFolderPropId());
    g_launcher = nullptr;
@@ -111,7 +120,7 @@ VPinballLib::TableLibrary& Launcher::GetTableLibrary()
       config.readPupUse = [](const std::filesystem::path& tablePath)
       {
          const PupPacks::TableUse use = PupPacks::GetTableUse(PupPacks::ReadTableScript(tablePath));
-         return VPinballLib::TableLibrary::PupUse { use.usesPup, use.names, use.rom, use.games };
+         return VPinballLib::TableLibrary::PupUse { use.usesPup, use.names, use.rom, use.games, use.vpmu };
       };
       config.readMadeForVR = [](const std::filesystem::path& tablePath) { return ReadMadeForVR(tablePath); };
       // Where ROMs found in uploads go: the ROM folder of PinMAME, as SetupSharedPinMAMEFolder chooses it (the user's PinMAME folder, the
@@ -231,6 +240,80 @@ void Launcher::SetupSharedPinMAMEFolder()
       PLOGI << "PinMAME folder is not defined, using the one shared by the tables of the table library: " << pinmamePath;
    }
    m_isSharedPinMAMEFolderApplied = true;
+}
+
+void Launcher::SetupVpmuFolder()
+{
+   // VPMU is PinMAME's plugin made for the machines it adds, with a PinMAME folder setting of its own: when the user left it empty, it gets PinMAME's
+   // (the user's, or the shared one), so that ROM sets uploaded from a browser go to the same 'roms' folder for both. Its NVRAM files, named
+   // after VPMU's own sets, sit beside PinMAME's in the 'nvram' folder. Without a PinMAME folder, both use '~/.pinmame'.
+   const auto propId = GetVpmuPinMAMEPathPropId();
+   const string definedPath = g_settingsService.GetAppSettings().GetString(propId);
+   if (!definedPath.empty() && definedPath != m_appliedVpmuFolder)
+      return; // The user's choice
+   const string pinmamePath = g_settingsService.GetAppSettings().GetString(GetPinMAMEPathPropId());
+   if (pinmamePath == definedPath)
+      return;
+   if (pinmamePath.empty())
+      g_settingsService.GetAppSettings().Reset(propId);
+   else
+      g_settingsService.GetAppSettings().Set(propId, pinmamePath, false); // A default, reset when closing as PinMAME's (see the destructor)
+   m_appliedVpmuFolder = pinmamePath;
+   PLOGI << "VPMU folder: " << (pinmamePath.empty() ? "VPMU's default ('~/.pinmame')"s : "PinMAME's, " + pinmamePath);
+}
+
+// The ROM sets of VPMU are made by each user from the game software of their own machine, so a missing one is expected, and VPMU's plugin
+// (VPX's PinMAME plugin at an earlier revision) does not tell the player: told here as the PinMAME plugin does (plugins/pinmame/Controller.cpp)
+void Launcher::CheckVpmuRom(Player* player)
+{
+   const PupPacks::TableUse use = PupPacks::GetTableUse(player->m_ptable->m_script_text);
+   if (!use.vpmu || use.rom.empty())
+      return;
+   const string tableName = !player->m_ptable->m_tableName.empty() ? player->m_ptable->m_tableName : player->m_ptable->m_filename.stem().string();
+   if (const auto enable = Settings::GetRegistry().GetPropertyId("Plugin.VPMU"s, "Enable"s); enable.has_value() && !g_settingsService.GetAppSettings().GetBool(*enable))
+   {
+      player->m_liveUI->ShowMessage("The table can not work: VPMU is off"s,
+         "This table runs its game, '" + use.rom + "', on VPMU, the plugin for Stern SPIKE 2 (and Chicago Gaming's machines), which is turned off.\n"
+         "Turn it on in the settings of the plugins (VPMU, Enable), then start the table again."s);
+      return;
+   }
+   // The ROM folder VPMU uses (see its PinMAMEPlugin.cpp): a 'pinmame/roms' folder beside the table, else its PinMAME folder setting, else '~/.pinmame'
+   const auto findFolder = [](const std::filesystem::path& parent, const string& name) -> std::filesystem::path
+   {
+      std::error_code ec;
+      for (auto it = std::filesystem::directory_iterator(parent, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+         if (it->is_directory(ec) && lowerCase(it->path().filename().string()) == name)
+            return it->path();
+      return {};
+   };
+   std::filesystem::path romsPath;
+   if (const std::filesystem::path tablePinmame = findFolder(player->m_ptable->m_filename.parent_path(), "pinmame"s); !tablePinmame.empty())
+      romsPath = findFolder(tablePinmame, "roms"s);
+   if (romsPath.empty())
+   {
+      std::filesystem::path pinmamePath = g_settingsService.GetAppSettings().GetString(GetVpmuPinMAMEPathPropId());
+      if (const char* home = getenv("HOME"); pinmamePath.empty() && home != nullptr)
+         pinmamePath = std::filesystem::path(home) / ".pinmame";
+      if (pinmamePath.empty())
+         return;
+      romsPath = pinmamePath / "roms";
+   }
+   // PinMAME takes a zip or 7z archive, or a folder of the files
+   std::error_code ec;
+   for (auto it = std::filesystem::directory_iterator(romsPath, ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+   {
+      const std::filesystem::path& path = it->path();
+      const string ext = lowerCase(path.extension().string());
+      if (lowerCase(path.stem().string()) == lowerCase(use.rom) && (it->is_directory(ec) || ext == ".zip" || ext == ".7z"))
+         return;
+   }
+   PLOGW << "VPMU ROM set '" << use.rom << "' not found in " << romsPath;
+   player->m_liveUI->ShowMessage("The table can not work: ROM set missing"s,
+      "!This table runs the SPIKE 2 (or Chicago Gaming) game '" + use.rom + "' on VPMU, which needs its ROM set '" + use.rom + ".zip'.\n"
+      "\nVPMU's ROM sets are not downloaded: each player makes them from the game software of their own machine, with the VPMU app on a computer "
+      "(Add a game; see VPMU's README on github.com/VPMUnleashed/vpmu).\n"
+      "\nUpload the zip from a browser (it goes to the ROM folder), or copy it, zipped, to:\n" + romsPath.string() + '\n');
+   GetTableLibrary().AddMissingRom(use.rom + ".zip", romsPath, {}, tableName);
 }
 
 std::filesystem::path Launcher::GetSharedPupVideosPath()
@@ -1187,6 +1270,7 @@ void Launcher::OnBeforeLoadTable()
 {
    Backup::ApplyPendingSettings(); // Restored from the browser, before the folders below are defined again
    SetupSharedPinMAMEFolder();
+   SetupVpmuFolder();
    SetupSharedPupFolder();
 }
 
@@ -1264,6 +1348,7 @@ void Launcher::OnPlayerCreated(Player* player, bool isLobby)
             "This table has no VR room or cabinet: it was made for desktops and cabinets.\n"
             "In the headset, only its playfield is shown, floating in the void, without a cabinet or a backglass.\n"
             "Look for a version of this table named 'VR' or 'VR Room'."s);
+      CheckVpmuRom(player);
       return;
    }
    if (m_cabinetMode)

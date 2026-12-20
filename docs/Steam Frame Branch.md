@@ -1126,6 +1126,22 @@ Files: `src/steamframe/SlowMotion.h/.cpp`, `AimAssist.h/.cpp`, `BottomFlippers.h
   left out). Sounds: `rewind-loop.wav` and `rewind-end.wav`, from the same tool. Files: `src/steamframe/Rewind.h/.cpp` (new), the same
   hooks as above.
 
+## 45. Stern SPIKE 2 with VPMU (branch `vpmu`, 2026-12-19)
+
+- **What.** The packages ship [VPMU](https://github.com/VPMUnleashed/vpmu) 1.2.17, VPMUnleashed's VPX plugin that runs Stern SPIKE 2 games
+  (and Chicago Gaming's and Pedretti Gaming's machines) from ROM sets the players make from their own machine's software. It is on by
+  default and only answers the tables made for it (`CreateObject("VPMU.Controller")`); VPX's own PinMAME keeps every other machine.
+- **How.** `steamframe/vpmu.cmake` downloads the pinned release for the platform when CMake configures, checks its SHA-256 and copies its
+  plugin folder (with its licences and plugin source) to `plugins/vpmu` and its two script stubs to `scripts` (`-DSTEAMFRAME_VPMU=OFF`:
+  none). The fork gives it PinMAME's folder when its own setting is empty (`Launcher::SetupVpmuFolder`), reads the set of a VPMU table as
+  its ROM without giving it a ROM alias (`PupPacks::TableUse::vpmu`, `TableLibrary::ResolveGameAliases`), puts the 16:9 speaker panel in
+  the default cabinet for a SPIKE 2 set (`DefaultCabinet::Load`), and tells the player, and the web server's missing ROMs, when the set
+  is missing (`Launcher::CheckVpmuRom`). Design, licences and the players' guide (ROM sets, converting tables): `docs/steam-frame/Stern SPIKE 2 Tables.md`.
+
+Files: `steamframe/vpmu.cmake` (new), `docs/steam-frame/Stern SPIKE 2 Tables.md` (new), `steamframe/steamframe.cmake`,
+`src/core/Settings_properties.inl`, `src/steamframe/Launcher.h/.cpp`, `src/steamframe/PupPacks.h/.cpp`, `src/steamframe/TableLibrary.h/.cpp`,
+`src/steamframe/DefaultCabinet.cpp`.
+
 ## Effects on existing builds
 
 - Every build with the bgfx renderer: with Fast, Standard or Quality FXAA, the tonemap writes the luma of the image in the alpha channel of the post-processing target and FXAA reads it with texture gathers (`docs/Performance on the Steam Frame.md`, section 8.5; not guarded, a candidate for upstream): the same image, the FXAA pass 23 % cheaper on the Frame.
@@ -1145,6 +1161,8 @@ Files: `src/steamframe/SlowMotion.h/.cpp`, `AimAssist.h/.cpp`, `BottomFlippers.h
 - Standalone desktop builds write their log file and console from a `LogWriter` thread (section 24): the same lines, in the same order; those of the last moment may be missing after a crash.
 - Standalone desktop builds have the PinMAME plugin's `Cheat` setting on by default (section 6): WPC machines skip the checksum of their ROMs at power-on.
 - Every build: play also preloads the images named by a string literal of the table script (`Player.PreloadScriptImages`, on by default, section 28; not guarded, a candidate for upstream): no stop when the script first shows one of them, a longer first start and more memory on tables whose script names large images; and the texture manager logs the images that take 10 ms or more to load when drawn.
+- Standalone builds of Linux, macOS and windows-mingw ship VPMU in `plugins/vpmu`, on by default (section 45): CMake downloads it from
+  GitHub when it configures (`-DSTEAMFRAME_VPMU=OFF` to build offline without it); tables that do not create `VPMU.Controller` do not use it.
 - The Visual Studio project files (`make/*.vcxproj`) were not updated. None of the new files is needed by a non-standalone build; the CMake build lists them.
 
 ## Files
@@ -1155,6 +1173,7 @@ New:
 .github/README.md                       README of the fork (the root README.md stays upstream's)
 steamframe/README.md                    how the fork is organized, and how to sync with upstream
 steamframe/steamframe.cmake             build of the fork (sources, VPX_STEAM_FRAME, libraries)
+steamframe/vpmu.cmake                   VPMU (Stern SPIKE 2): a pinned release copied to plugins/vpmu (section 45)
 steamframe/deps/libarchive.sh           xz + libarchive, run by platforms/*/external.sh
 steamframe/patches/bgfx/                bgfx patches (see below)
 steamframe/tools/                       sync-upstream.sh, fold-fixups.py, upstream-report.sh
