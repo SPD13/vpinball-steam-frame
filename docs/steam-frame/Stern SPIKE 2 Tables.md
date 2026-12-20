@@ -7,50 +7,71 @@ Madness, Monster Bash, Pulp Fiction) and Pedretti Gaming's kits (FunHouse 2.0, W
 play the same way.
 
 It works with [VPMU](https://github.com/VPMUnleashed/vpmu), a free plugin by VPMUnleashed that comes with the game: there is nothing to
-install on the Frame. You bring two things: the **ROM set** of the game, which the Frame makes from the game's software, and a
-**table made for VPMU**, which the Frame can often make from an existing table. Both are done from the **Spike 2** page of the browser.
+install on the Frame. You bring two things: the **ROM set** of the game, made from the game's software, and a **table made for VPMU**,
+often made from an existing table. The Frame does both itself, from the **Spike 2** page of the browser, with the two tools that come
+with the game: the VPMU app, which makes ROM sets, and [vpmu-patcher](https://github.com/stenou/vpmu-patcher), which converts tables.
+A computer can do both too.
 
 - [1. What you need](#1-what-you-need)
-- [2. Make the ROM set](#2-make-the-rom-set)
-- [3. Get a table made for VPMU](#3-get-a-table-made-for-vpmu)
-- [4. Add them to the Frame](#4-add-them-to-the-frame)
-- [5. Playing](#5-playing)
-- [6. If it does not work](#6-if-it-does-not-work)
-- [7. How it works](#7-how-it-works)
-- [8. For developers](#8-for-developers)
-- [9. Status](#9-status)
+- [2. The short way](#2-the-short-way)
+- [3. Make the ROM set](#3-make-the-rom-set)
+- [4. Get a table made for VPMU](#4-get-a-table-made-for-vpmu)
+- [5. Bring sets and tables made on a computer](#5-bring-sets-and-tables-made-on-a-computer)
+- [6. Playing](#6-playing)
+- [7. If it does not work](#7-if-it-does-not-work)
+- [8. How it works](#8-how-it-works)
+- [9. For developers](#9-for-developers)
+- [10. Status](#10-status)
 
 ## 1. What you need
 
 | | Where it comes from |
 |---|---|
 | The game's software for your machine | You obtain it yourself. For a SPIKE 2 game it is the game's SD card image, a `.sdcard.raw.zip` file (or the `.sdcard.raw` file in it). No ROM or game software comes with the game, with VPMU or with the tools below, and none will. |
-| A computer with a browser | To upload the SD card image and to choose the tables to convert: the Frame makes the ROM set and converts the tables itself (sections 2 and 3). |
-| A table made for VPMU | Published so, or converted with [vpmu-patcher](https://github.com/stenou/vpmu-patcher), which comes with the game (section 3). An ordinary table of a SPIKE 2 game, made for PinMAME, does not start the real game. |
+| A computer, phone or tablet with a browser | To upload the SD card image and the tables, and to choose the tables to convert: the Frame makes the ROM set and converts the tables itself (section 2). |
+| A table made for VPMU | Published so, or converted from an existing table by vpmu-patcher (section 4). An ordinary table of a SPIKE 2 game, made for PinMAME, does not start the real game. |
 
 A ROM set is one code version of one model: `godzilla_117h` is Godzilla Limited Edition (the `h`) 1.17.0, `godzilla_117` the Pro
 model of the same version. The table names the set it needs, and only that set works with it.
 
 **Never share a ROM set**: it is the maker's software. A converted table is still its authors' work: ask them before passing it on.
 
-## 2. Make the ROM set
+## 2. The short way
 
-### On the Frame, from the browser (SPIKE 2)
+Everything happens in the browser, with the Frame awake:
+
+1. In the game, turn **Wi-Fi upload** on (table picker, **Add tables from a browser**) and open the address it shows.
+2. **Upload the table** of the game as any other table: **Add table** on the **Tables** page opens the **Files** page, where `.vpx`
+   files, or a `.zip` of the table's folder, are uploaded.
+3. Open the **Spike 2** page (in the menu at the top of every page). It has two parts:
+   - **ROM sets from SD card images**: choose the game's SD card image. The Frame makes the set and puts it in the ROM folder
+     (section 3).
+   - **Convert tables for VPMU**: the Frame lists the tables of your library that VPMU can run, or that it can convert to run on VPMU.
+     Tick the ones you want and click **Convert**: each gets a copy, `<table> (VPMU)`, beside it in the library (section 4).
+4. **Play** the ` (VPMU)` table from the table picker (section 6). The original table stays as it was; delete it from the library if you
+   no longer want it.
+
+A table that is published for VPMU needs no conversion: it shows under **Ready for VPMU**, and only needs its set.
+
+## 3. Make the ROM set
+
+### On the Frame, from the Spike 2 page
 
 The game comes with the VPMU app, and makes the set itself from the game's SD card image:
 
-1. In the game, turn **Wi-Fi upload** on and open the address it shows in a browser on your computer.
-2. Open the **Spike 2** page (in the menu at the top; the ROM folder of the Files page and its **⋮** menu, **Advanced > SPIKE 2 ROM sets
-   and tables**, lead there too).
-3. Under **ROM sets from SD card images**, click **Choose the SD card image** and pick the `.sdcard.raw.zip` file (or the
+1. Open the **Spike 2** page (the ROM folder of the Files page and its **⋮** menu, **Advanced > SPIKE 2 ROM sets and tables**, lead there
+   too).
+2. Under **ROM sets from SD card images**, click **Choose the SD card image** and pick the `.sdcard.raw.zip` file (or the
    `.sdcard.raw` in it).
-4. Keep the page open while the image uploads (several gigabytes take a while over Wi-Fi). The Frame then makes the set with the VPMU
+3. Keep the page open while the image uploads (several gigabytes take a while over Wi-Fi). The Frame then makes the set with the VPMU
    app, which recognises the machine and the code version and checks every ROM in it; its progress shows on the page.
-5. The set (`godzilla_117h.zip`...) goes to the ROM folder, and the table that was missing it no longer is. The image is deleted, whether
-   the set could be made or not.
+4. The set (`godzilla_117h.zip`...) goes to the ROM folder, and the table that was missing it no longer is; the tables of the
+   conversion list that need it show it as there. The image is deleted, whether the set could be made or not.
 
 The Frame needs room for the image while the set is made. One set at a time; the build runs at a low priority, so a table can be played
-meanwhile. Chicago Gaming's and Pedretti Gaming's software, and a folder of several games, are made on a computer (below).
+meanwhile. **Stop** ends it (the image is deleted). The page takes one file: software that comes in several files (Pedretti Gaming's
+FunHouse 2.0 and Whirlwind kits) and a folder of several games are made on a computer (below); Chicago Gaming's single `.7z` file
+should work as an SD card image does, but has not been tried yet.
 
 ### On a computer, with the VPMU app
 
@@ -60,7 +81,7 @@ From [VPMU's releases](https://github.com/VPMUnleashed/vpmu/releases), take the 
 
 - **Windows**: `VPMU-<version>-windows-x64-setup.exe`. Run it. It is not signed, so Windows may say "Windows protected your PC": click
   **More info**, then **Run anyway**. If Visual Pinball X is installed on the computer it sets VPMU up for it too, which vpmu-patcher
-  expects (section 3).
+  expects (section 4).
 - **macOS**: `VPMU-<version>-macos-arm64.tar.gz` (Apple silicon) or `-macos-x64.tar.gz` (Intel). Unpack it and double-click
   `Install VPMU.command`; if macOS says it cannot check the file, open **System Settings > Privacy & Security** and click
   **Open Anyway**. The app is `VPMU` in your Applications folder.
@@ -91,11 +112,12 @@ version that VPMU has no set for still gives a zip, named after the game's folde
 | FunHouse 2.0 / Rudy's Nightmare, Whirlwind: Total Chaos | the kit's SD card image and its game packages (`.code` files): any one of them, the others are found beside it |
 | Tales of the Arabian Nights (Pedretti Gaming remake) | the machine's SD card image, or the zip it comes in |
 
-## 3. Get a table made for VPMU
+## 4. Get a table made for VPMU
 
 A table plays on VPMU when its script asks for VPMU's controller, `CreateObject("VPMU.Controller")`, and names a VPMU set as its game
 (`cGameName`). Some tables are published that way. For others, **vpmu-patcher** makes a copy that runs on VPMU: it comes with the game,
-which runs it on the Frame from the Spike 2 page, and it runs on Windows too.
+which runs it on the Frame from the Spike 2 page, and it runs on Windows too. It changes the table's script, and nothing else of the
+table: the playfield, the VR room and the sounds stay as they are.
 
 ### Tables vpmu-patcher converts
 
@@ -116,27 +138,65 @@ As of vpmu-patcher 0.2.12 (December 2026), from its README:
 
 [Its README](https://github.com/stenou/vpmu-patcher#readme) has the current list.
 
-### On the Frame, from the browser
+### On the Frame, from the Spike 2 page
 
-1. Upload the table as any other (see section 4), and open the **Spike 2** page.
-2. Under **Convert tables for VPMU**, the page lists the tables of the library as vpmu-patcher sees them. The Frame reads their scripts
-   when the page opens (a few seconds; a table is read again when its file changes, and **Scan the library again** reads the new ones):
-   - **Can be converted**: what the conversion does (a script update for a table made for `spike2.vbs` or `cgc.vbs`; a Williams game
-     played as its remake; or, for the tables above without the game's ROM, the real game run with one of vpmu-patcher's maps), the set
-     it needs and whether it is in the ROM folder, and **What changes** in its script;
+1. Upload the table as any other (section 2), and open the **Spike 2** page.
+2. Under **Convert tables for VPMU**, the page lists the tables of the library as vpmu-patcher sees them (how it decides: below). The
+   Frame reads their scripts when the page opens: about ten seconds for 150 tables the first time, then only the new and changed tables
+   (**Scan the library again** reads the ones added since):
+   - **Can be converted**: what the conversion does, the set it needs and whether it is in the ROM folder, and **What changes** in its
+     script, with what to check after;
    - **Ready for VPMU**: the tables that run on VPMU already, the copies made here included, with their set;
-   - **Other tables**: the others, each with the reason (VPMU does not run its machine, or it is an original table).
-3. Tick the tables to convert, and click **Convert**. Two options apply to them: **Lamp fades** (`UseVPMModSol = 2`; check the table's
-   flashers after) and **Show VPMU's display on the DMD flashers that have no link** (for a table whose display stays blank).
+   - **Other tables**: the others, each with the reason.
+3. Tick the tables to convert, and click **Convert**. Two options apply to the tables of that conversion:
+   - **Lamp fades** (`UseVPMModSol = 2`): the lamps and flashers fade as in the machine, instead of switching on and off. A script
+     written for the old values (0 to 255) may then light its flashers wrong: try the table, and convert it again without the option if
+     they do.
+   - **Show VPMU's display on the table's DMD flashers that have no link**: for a table whose display stays blank after the conversion.
 4. Each table gets its copy, ` (VPMU)` at the end of its name, in its folder; the original is not changed. The copy joins the library
-   with the original's image (its backglass and settings files are copied too when the patcher converts with a map); the page shows
-   what vpmu-patcher did, and why when it could not. A table marked **Converted** can be converted again: its copy is replaced.
+   under that name, with the original's image (a conversion by map also copies the backglass and settings files to the new name). The
+   page shows what vpmu-patcher did for each table, and why when it could not. A table marked **Converted** can be converted again, with
+   other options: its copy is replaced.
 
-A conversion with a map needs the set in the ROM folder first (make it above); a script update does not, but the table needs it to play.
-A conversion takes a few seconds; the Frame converts one table at a time, at a low priority. Maps of your own (below) are used on a
-computer.
+A conversion takes one or two seconds; the Frame converts one table at a time, at a low priority, so a table can be played meanwhile.
+**Stop** ends it: the table being written is thrown away, the others are not converted.
+
+### How the Frame picks the tables it can convert
+
+The page asks vpmu-patcher's own rules, the ones it applies before it converts a table, and writes nothing. For each table it reads the
+script Visual Pinball X runs (the `.vbs` file beside the table when there is one, else the table's own), then:
+
+1. **Ready for VPMU** if the script already creates VPMU's controller, was converted by vpmu-patcher, or loads `spike2.vbs` with nothing
+   left to change.
+2. Otherwise it tries vpmu-patcher's script update, in memory. The update works for a table that loads a system script VPMU runs:
+   - `spike2.vbs` (Stern SPIKE 2) or `cgc.vbs` (Chicago Gaming): **script update**, the same game on VPMU;
+   - `WPC.VBS`, when the table's game is Attack From Mars, Cactus Canyon, Medieval Madness, Monster Bash or FunHouse (the set's name
+     starts with `afm_`, `cc_`, `mm_`, `mb_` or `fh_`): **remake**, the table then plays the Chicago Gaming or Pedretti Gaming remake,
+     whose set it needs (`afmr_100`, `ccr_115`, `mmr_300`, `mbr_103`, `fh2_11`).
+
+   The update refuses the others, with a reason the page shows: no PinMAME system script (an EM or original table), a system VPMU does
+   not run (Stern SAM and Whitestar, Sega, Data East, Gottlieb, Bally, the other Williams games...), no `cGameName`, or the table's own
+   copy of the controller's loader.
+3. For a refused table, it looks for one of vpmu-patcher's **maps**: each map lists words that must all be in the script (and some that
+   must not). A table that fits one is converted **by map**: VPMU runs the real game, the map says which part of the table is which
+   switch, coil and light of the machine, and the table's own rules, music and display are turned off. Maps come with vpmu-patcher for
+   the tables of its list above without a ROM of their own (Deadpool, Godzilla, John Wick, Foo Fighters, Jurassic Park, Star Wars,
+   Sword of Rage). A conversion by map needs the set in the ROM folder first: the patcher reads the machine's switches and lamps from it.
+4. **Other tables**: the rest.
+
+A script update or a remake does not need the set to convert, but the table needs it to play: the page says whether it is in the ROM
+folder.
+
+The rules read the script, not what the table is, so check two cases:
+
+- **A table built on another game's ROM**: a retheme that runs Attack From Mars's ROM for its own artwork (Mass Effect, for one) is
+  offered as an Attack From Mars remake. Its copy plays Attack From Mars Remastered, not the retheme's rules.
+- **A map fits one table and version**: a map is chosen by words of the script, so another version of the table may match it with some
+  shots or lights not working. The patcher's list above says which version each map was made for.
 
 ### On a computer (Windows)
+
+On a computer, vpmu-patcher converts one table at a time, and takes maps of your own (below).
 
 1. Download `vpmu-patcher-windows-x64.zip` from [vpmu-patcher's releases](https://github.com/stenou/vpmu-patcher/releases) and unzip
    it. Nothing needs installing.
@@ -156,7 +216,7 @@ computer.
 5. The backglass is found by the table's file name: copy the table's `.directb2s` file to the same name as the new table,
    `Godzilla (Stern 2021) (VPMU).directb2s`.
 
-vpmu-patcher also lists Visual Pinball X with VPMU on the computer among its requirements: the Windows setup of section 2 sets that up
+vpmu-patcher also lists Visual Pinball X with VPMU on the computer among its requirements: the Windows setup of section 3 sets that up
 when Visual Pinball X is installed. It helps to try the new table on the computer before copying it to the Frame.
 
 When the window shows an error:
@@ -172,7 +232,7 @@ When the window shows an error:
 
 A table of a SPIKE 2 game that vpmu-patcher does not know can be converted with a *map*, a file that says which part of the table is
 which switch and light of the real machine. This is experimental, and a map holds code that ends up in your table: only use maps you
-trust. The maps of [Pinball Asset Decryptor](https://github.com/davidvanderburgh/pinball-asset-decryptor/tree/main/tools/spike2_emu/vpx)
+trust; the Frame only uses the maps that come with vpmu-patcher. The maps of [Pinball Asset Decryptor](https://github.com/davidvanderburgh/pinball-asset-decryptor/tree/main/tools/spike2_emu/vpx)
 work (`.shadow.json` files; **Download raw file**, saved beside `vpmu-patcher.exe`). Then, in a terminal in vpmu-patcher's folder, give
 the table, the map and the set:
 
@@ -183,9 +243,10 @@ the table, the map and the set:
 A map fits one table and version; with another, shots or lights may not work. The maps of Batman, Foo Fighters, Jaws and Rush convert,
 but some mechanisms do not work.
 
-## 4. Add them to the Frame
+## 5. Bring sets and tables made on a computer
 
-A set made on the Frame (section 2) and a table converted there (section 3) are already in place. Otherwise, as for any table (see "5. Add tables" in the [README](/.github/README.md#5-add-tables)):
+A set made on the Frame (section 3) and a table converted there (section 4) are already in place. A set or a table made on a computer is
+uploaded as any table (see "5. Add tables" in the [README](/.github/README.md#5-add-tables)):
 
 1. In the game, turn **Wi-Fi upload** on and open the address it shows in a browser on your computer.
 2. Upload the table made for VPMU (the ` (VPMU)` one if you converted it), with its `.directb2s`.
@@ -195,7 +256,7 @@ A set made on the Frame (section 2) and a table converted there (section 3) are 
 The ROM folder is the same as PinMAME's, so a backup (Backup page of the browser) keeps the sets with the other ROMs, and the game's
 saved data (NVRAM) sits beside the other machines' in `Tables/pinmame/nvram`.
 
-## 5. Playing
+## 6. Playing
 
 Start the table from the table picker as any other. It takes a few seconds longer to start while the machine boots.
 
@@ -207,19 +268,26 @@ Start the table from the table picker as any other. It takes a few seconds longe
 - **Scores**: the Frame's leaderboards do not record the games of VPMU tables yet: VPMU does not report the score to the game.
 
 VPMU runs on the cores the game keeps for background work, not on the ones that draw the frames or run the physics, so the table keeps
-its frame rate: Star Wars LE ran at the full resolution of the headset, with the game at its own speed (section 9).
+its frame rate: Star Wars LE ran at the full resolution of the headset, with the game at its own speed (section 10).
 
-## 6. If it does not work
+## 7. If it does not work
 
 | What happens | Why, and what to do |
 |---|---|
-| "The table can not work: ROM set missing" | The set the table names is not in the ROM folder. The message names it, and the web page lists it with the missing ROMs. Make it (section 2) and upload it as it is, without renaming it. |
+| "The table can not work: ROM set missing" | The set the table names is not in the ROM folder. The message names it, and the web page lists it with the missing ROMs. Make it (section 3), or upload one made on a computer as it is, without renaming it. |
 | "The table can not work: VPMU is off" | VPMU was turned off. Turn it on again in the settings of the plugins (VPMU, Enable), then start the table again. |
-| A table of a SPIKE 2 game reports a missing ROM, or its game does not start, though you made the set | The table is not made for VPMU: it asks PinMAME for the game, and PinMAME does not run SPIKE 2. Use a table made for VPMU, or convert it (section 3). |
-| The table says its script is out of date | It loads `spike2.vbs` itself, the older way. It still plays; VPMU will drop that way one day. A newer version of the table, or vpmu-patcher, fixes it. |
+| A table of a SPIKE 2 game reports a missing ROM, or its game does not start, though you made the set | The table is not made for VPMU: it asks PinMAME for the game, and PinMAME does not run SPIKE 2. Play its ` (VPMU)` copy, or convert it (section 4). |
+| The table says its script is out of date | It loads `spike2.vbs` itself, the older way. It still plays; VPMU will drop that way one day. A newer version of the table, or vpmu-patcher (the Spike 2 page offers its script update), fixes it. |
 | The game's code version differs from the set | Each table works with the set it names. Make the set of that version. |
+| The Spike 2 page lists a table under **Other tables** | VPMU does not run its game, or vpmu-patcher has no conversion for it: the reason is under its name (section 4, "How the Frame picks the tables it can convert"). |
+| A new table is missing from the page's lists | It was added after the page was opened: click **Scan the library again**. |
+| "... needs the ROM set ... in the ROM folder to be converted" | A conversion by map: make the set first (section 3). |
+| "Not converted: ..." under a table | vpmu-patcher's reason. "... exists and VPX would run it instead of the new script": a `<table> (VPMU).vbs` file is in the table's folder; delete it from the Files page and convert again. |
+| "Python 3 (python3) could not start" | The conversion uses the Python 3 of SteamOS. A system without it (or Windows, which the page does not support yet) converts on a computer instead. |
+| The copy's flashers light wrong | It was converted with **Lamp fades**: convert it again without. |
+| The copy's display stays blank | Convert it again with **Show VPMU's display on the table's DMD flashers that have no link**. |
 
-## 7. How it works
+## 8. How it works
 
 A SPIKE 2 machine is a small computer: a 32-bit ARM board running Stern's Linux and the game's own program, which drives the playfield
 through node boards, shows an LCD with video clips, and plays the sound. VPMU runs that program as it is: it translates the program's
@@ -242,7 +310,7 @@ Stern's operating system with the game, beside Visual Pinball X, with a picture 
 programs. VPMU was chosen because it runs inside the game with nothing else to install or to stop, it has its own Linux ARM64 build, and
 the libraries it needs are already on the Frame. spike2-vpx itself now runs its tables on VPMU with Visual Pinball X 10.9.
 
-## 8. For developers
+## 9. For developers
 
 ### In the package
 
@@ -318,7 +386,7 @@ without it.
 VPMU's threads run on the cores of the other threads (2 to 4, section 23 of `docs/Steam Frame Branch.md`), off the render and logic
 cores. Scores are not recorded on VPMU tables yet: its plugin publishes no game state for the score tracker.
 
-## 9. Status
+## 10. Status
 
 - macOS (Apple silicon), 2026-12-19, VPMU 1.2.17: the plugin loads, gets the shared folder, recognises `godzilla_117h` and adds
   `spike2.vbs`; without the set, the player message is queued and the missing-ROM entry written; the default cabinet picks the 16:9 panel.
@@ -335,5 +403,9 @@ cores. Scores are not recorded on VPMU tables yet: its plugin publishes no game 
   library, Attack From Mars's with its image, read as VPMU tables with their sets (`afmr_100`, `godzilla_117h`); VPX loads the copy and
   VPMU starts `afmr_100` (the set itself was not there). Converting again (with **Lamp fades**) replaced the copy; **Stop** during a
   conversion left nothing behind.
-- Not tested yet on the Frame: a table converted on the Frame (its Python version), a ROM set made on the Frame from a real SD card image, the default cabinet's 16:9 panel (a SPIKE 2 table without a VR room), the missing set message, the coin
+- Steam Frame, 2026-12-20 (Python 3.14.3 of SteamOS): the scan of the library's 148 tables in 10.6 s (4 `remake`: Attack From Mars,
+  Medieval Madness, FunHouse, and Mass Effect, a retheme on Attack From Mars's ROM; 2 `map`: Black Knight Sword of Rage; 2 `vpmu`: Star
+  Wars LE, Jurassic Park LE); Attack From Mars converted in 1.5 s, outside the library: the signature checks, and of its 846 streams
+  only `GameData` (the script) and `MAC` (the signature) changed.
+- Not tested yet on the Frame: the Spike 2 page in use (a converted table played on VPMU), a ROM set made on the Frame from a real SD card image, the default cabinet's 16:9 panel (a SPIKE 2 table without a VR room), the missing set message, the coin
   door's service buttons from the controllers, Stern's Guided Setup on a blank NVRAM.
