@@ -263,7 +263,7 @@ saved data (NVRAM) sits beside the other machines' in `Tables/pinmame/nvram`.
 
 ## 6. Playing
 
-Start the table from the table picker as any other. The picker's **VPMU** tab lists the tables that run on VPMU, the converted
+Start the table from the table picker as any other. The picker's **VPMU** tab, and the one of the browser's Tables page, list the tables that run on VPMU, the converted
 ` (VPMU)` copies included (it shows once the library has one). A table takes a few seconds longer to start while the machine boots.
 
 - **The LCD**: on the table's backbox or speaker panel, where the table puts it. A table without a VR room of its own stands in the

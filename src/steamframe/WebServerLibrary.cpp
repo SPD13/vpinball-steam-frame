@@ -460,6 +460,7 @@ void WebServer::Tables(struct mg_connection *c, struct mg_http_message* hm)
          { "pupPack", table.pupPacks.empty() ? ""s : table.pupPacks.front() },
          { "hasPupPack", table.hasPupPack },
          { "madeForVR", table.madeForVR },
+         { "vpmu", table.vpmu },
          { "unknownGame", unknownGame == unknownGames.end() ? ""s : unknownGame->second },
          { "fixesAvailable", fixSummary.available },
          { "fixesApplied", fixSummary.applied },
