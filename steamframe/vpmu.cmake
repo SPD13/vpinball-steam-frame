@@ -3,6 +3,8 @@
 #
 # The release is downloaded when CMake configures, checked against its SHA-256, and its plugin folder copied to the plugins folder
 # ('plugins/vpmu'), with its licences and the source of its plugin, and its two script stubs (spike2.vbs, cgc.vbs) to the scripts folder.
+# The VPMU app's program goes there too, as plugins/vpmu/vpmu-app (vpmu-app.exe on Windows): the web server runs its build mode
+# (--build <image> --out <folder>) to make a ROM set from a game's SD card image (RomSetBuilder).
 # Nothing of it is built here: VPMU's plugin is VPX's PinMAME plugin, renamed, that loads VPMU's own libpinmame (libvpmu), and its API
 # headers match ours (the fork only appends to the API structures). To move to another release: change VPMU_VERSION and the hashes, from
 # the release's SHA256SUMS.txt. -DSTEAMFRAME_VPMU=OFF builds without it.
@@ -57,6 +59,18 @@ function(steamframe_vpmu)
       file(ARCHIVE_EXTRACT INPUT "${work}/${archive}" DESTINATION "${work}")
    endif()
 
+   # The VPMU app: a program of its own on Linux and Windows, the executable of its bundle on macOS (its build mode needs nothing else)
+   if(package STREQUAL "windows-x64")
+      set(app "${root}/VPMU.exe")
+      set(app_name "vpmu-app.exe")
+   elseif(PLATFORM STREQUAL "macos")
+      set(app "${root}/VPMU.app/Contents/MacOS/VPMU")
+      set(app_name "vpmu-app")
+   else()
+      set(app "${root}/vpmu")
+      set(app_name "vpmu-app")
+   endif()
+
    if(PLATFORM STREQUAL "macos")
       set(scripts_dir "$<TARGET_FILE_DIR:vpinball>/../Resources/scripts")
    else()
@@ -70,9 +84,10 @@ function(steamframe_vpmu)
       COMMAND "${CMAKE_COMMAND}" -E copy "${root}/THIRD_PARTY_NOTICES.md" "${PLUGINS_DIR}/vpmu/THIRD_PARTY_NOTICES.md"
       COMMAND "${CMAKE_COMMAND}" -E copy "${root}/README.md" "${PLUGINS_DIR}/vpmu/README.md"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${root}/source" "${PLUGINS_DIR}/vpmu/source"
+      COMMAND "${CMAKE_COMMAND}" -E copy "${app}" "${PLUGINS_DIR}/vpmu/${app_name}"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${scripts_dir}"
       COMMAND "${CMAKE_COMMAND}" -E copy "${root}/scripts/spike2.vbs" "${root}/scripts/cgc.vbs" "${scripts_dir}"
-      COMMENT "VPMU ${VPMU_VERSION} (${package}): plugins/vpmu and its script stubs"
+      COMMENT "VPMU ${VPMU_VERSION} (${package}): plugins/vpmu, its app and its script stubs"
       VERBATIM)
    add_dependencies(VPMUPlugin vpinball)
    message(STATUS "VPMU: ${VPMU_VERSION} (${package}) shipped in plugins/vpmu")

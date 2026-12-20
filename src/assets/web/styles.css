@@ -1834,6 +1834,42 @@ body.dragging-files .file-list:has(.file-item.drag-over) {
 }
 
 /* Table and ROM fixes (Files page, Advanced menu) */
+.tables-dialog.romset-dialog {
+  width: min(48rem, calc(100% - 2rem));
+}
+
+.romset-state {
+  min-height: 1.5rem;
+  margin: 0.75rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.romset-state.success {
+  color: var(--success-color);
+}
+
+.romset-state.error {
+  color: var(--danger-color);
+}
+
+.romset-log {
+  max-height: min(40vh, 18rem);
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--background-color);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.roms-help-action {
+  margin-top: 0.5rem;
+}
+
 .tables-dialog.fixes-dialog {
   width: min(48rem, calc(100% - 2rem));
   max-height: calc(100vh - 2rem);

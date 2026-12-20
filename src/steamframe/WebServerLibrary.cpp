@@ -12,6 +12,7 @@
 #include "parts/pintable.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/PupPackOptions.h"
+#include "steamframe/RomSetBuilder.h"
 #include "steamframe/ScoreStore.h"
 #include "steamframe/TableFixes.h"
 #include "steamframe/TableLibrary.h"
@@ -56,6 +57,7 @@ WebServer::RouteHandler WebServer::GetLibraryRoute(struct mg_http_message* hm)
 {
    static constexpr std::pair<const char*, RouteHandler> routes[] = {
       { "/missing-roms", &WebServer::MissingRoms },
+      { "/romset-build", &WebServer::RomSetBuild },
       { "/tables", &WebServer::Tables },
       { "/table-image", &WebServer::TableImage },
       { "/table-favorite", &WebServer::TableFavorite },
@@ -108,6 +110,51 @@ void WebServer::MissingRoms(struct mg_connection *c, struct mg_http_message* hm)
    for (const VPinballLib::TableLibrary::MissingRom& missing : library.GetMissingRoms())
       list.push_back({ { "rom", missing.rom }, { "folder", missing.folder }, { "files", missing.files }, { "table", missing.table }, { "reportedAt", missing.reportedAt } });
    const string response = json { { "missingRoms", list } }.dump();
+   mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.c_str());
+}
+
+// GET: the state of the ROM set build (see RomSetBuilder). POST with 'file': make the ROM set of that SD card image, uploaded to the folder
+// pinmame/sdcard-images of the tables folder (assets/web/app.js); with 'cancel': stop the build. The image is deleted when the build ends.
+void WebServer::RomSetBuild(struct mg_connection *c, struct mg_http_message* hm)
+{
+   using VPinballLib::RomSetBuilder;
+   RomSetBuilder& builder = RomSetBuilder::Get();
+   if (mg_strcmp(hm->method, mg_str("POST")) == 0) {
+      char cancel[8];
+      mg_http_get_var(&hm->query, "cancel", cancel, sizeof(cancel));
+      if (*cancel != '\0') {
+         PLOGI.printf("ROM set build cancelled from the web page");
+         builder.Cancel();
+      }
+      else {
+         char file[512];
+         mg_http_get_var(&hm->query, "file", file, sizeof(file));
+         const string name = file;
+         const std::filesystem::path image = BuildTablePath("pinmame/sdcard-images") / PathFromUTF8(name);
+         std::error_code ec;
+         if (name.empty() || name[0] == '.' || name.find_first_of("/\\") != string::npos || !mg_path_is_sane(mg_str(file))
+            || !std::filesystem::is_regular_file(image, ec)) {
+            mg_http_reply(c, STATUS_BAD_REQUEST, "", "%s", RESPONSE_BAD_REQUEST);
+            return;
+         }
+         const std::filesystem::path app = RomSetBuilder::FindApp(g_app->m_fileLocator.GetPluginFolders());
+         string error;
+         if (app.empty())
+            error = "The VPMU app is not in this build (plugins/vpmu/vpmu-app).";
+         else // 'error' says why when it does not start
+            builder.Start(app, image, g_launcher->GetTableLibrary().GetRomsPath(),
+               { [](const string& set) { g_launcher->GetTableLibrary().OnFileAdded(set); }, [](const string& line) { PLOGI << line; } }, error);
+         if (!error.empty()) {
+            PLOGW << "ROM set build not started: " << error;
+            mg_http_reply(c, STATUS_CONFLICT, HEADER_JSON, "%s", json { { "error", error } }.dump().c_str());
+            return;
+         }
+      }
+   }
+   const RomSetBuilder::Status status = builder.GetStatus();
+   static constexpr const char* states[] = { "idle", "running", "done", "failed" };
+   const string response = json { { "state", states[static_cast<int>(status.state)] }, { "image", status.image }, { "log", status.log },
+      { "sets", status.sets }, { "message", status.message }, { "romsFolder", PathToUTF8(g_launcher->GetTableLibrary().GetRomsPath()) } }.dump();
    mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.c_str());
 }
 

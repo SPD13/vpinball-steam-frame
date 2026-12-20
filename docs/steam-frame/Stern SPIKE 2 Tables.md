@@ -25,8 +25,7 @@ install on the Frame. You bring two things: the **ROM set** of the game, which y
 | | Where it comes from |
 |---|---|
 | The game's software for your machine | You obtain it yourself. For a SPIKE 2 game it is the game's SD card image, a `.sdcard.raw.zip` file (or the `.sdcard.raw` file in it). No ROM or game software comes with the game, with VPMU or with the tools below, and none will. |
-| A computer (Windows, macOS or Linux) | To make the ROM set with the VPMU app. Converting a table (section 3) needs Windows. |
-| The VPMU app | Free, from [VPMU's releases](https://github.com/VPMUnleashed/vpmu/releases). |
+| A computer with a browser | To upload the SD card image: the Frame makes the ROM set itself (section 2). Converting a table (section 3) needs Windows. |
 | A table made for VPMU | Published so, or converted with [vpmu-patcher](https://github.com/stenou/vpmu-patcher) (section 3). An ordinary table of a SPIKE 2 game, made for PinMAME, does not start the real game. |
 
 A ROM set is one code version of one model: `godzilla_117h` is Godzilla Limited Edition (the `h`) 1.17.0, `godzilla_117` the Pro
@@ -36,7 +35,25 @@ model of the same version. The table names the set it needs, and only that set w
 
 ## 2. Make the ROM set
 
-### Install the VPMU app
+### On the Frame, from the browser (SPIKE 2)
+
+The game comes with the VPMU app, and makes the set itself from the game's SD card image:
+
+1. In the game, turn **Wi-Fi upload** on and open the address it shows in a browser on your computer.
+2. Open the ROM folder (the **ROMs** tab of the Files page) and click **Make a ROM set from an SD card image** (also in the **⋮** menu,
+   **Advanced > SPIKE 2 ROM set from an SD card image**).
+3. Click **Choose the SD card image** and pick the `.sdcard.raw.zip` file (or the `.sdcard.raw` in it).
+4. Keep the page open while the image uploads (several gigabytes take a while over Wi-Fi). The Frame then makes the set with the VPMU
+   app, which recognises the machine and the code version and checks every ROM in it; its progress shows in the window.
+5. The set (`godzilla_117h.zip`...) goes to the ROM folder, and the table that was missing it no longer is. The image is deleted, whether
+   the set could be made or not.
+
+The Frame needs room for the image while the set is made. One set at a time; the build runs at a low priority, so a table can be played
+meanwhile. Chicago Gaming's and Pedretti Gaming's software, and a folder of several games, are made on a computer (below).
+
+### On a computer, with the VPMU app
+
+#### Install the VPMU app
 
 From [VPMU's releases](https://github.com/VPMUnleashed/vpmu/releases), take the latest release for your computer:
 
@@ -49,7 +66,7 @@ From [VPMU's releases](https://github.com/VPMUnleashed/vpmu/releases), take the 
 - **Linux**: `VPMU-<version>-linux-x64.tar.gz`. Unpack it and run `sh install.sh` in its folder. The app is `VPMU` in the applications
   menu.
 
-### Add a game
+#### Add a game
 
 1. Open the VPMU app and click **Add a game**.
 2. Choose the game's software, the `.sdcard.raw.zip` file (or drop it on the app's window). A folder works too: the app makes a set from
@@ -146,7 +163,7 @@ but some mechanisms do not work.
 
 ## 4. Add them to the Frame
 
-As for any table (see "5. Add tables" in the [README](/.github/README.md#5-add-tables)):
+A set made on the Frame (section 2) is already in place: only the table is left to upload. Otherwise, as for any table (see "5. Add tables" in the [README](/.github/README.md#5-add-tables)):
 
 1. In the game, turn **Wi-Fi upload** on and open the address it shows in a browser on your computer.
 2. Upload the table made for VPMU (the ` (VPMU)` one if you converted it), with its `.directb2s`.
@@ -213,7 +230,9 @@ against its SHA-256 and copies:
 - its plugin folder to `plugins/vpmu` (`plugin.cfg`, `plugin-vpmu`, `libvpmu`; on macOS and Windows the ANGLE libraries it draws with),
   with its `LICENSE`, `THIRD_PARTY_NOTICES.md`, `README.md` and the source of its plugin;
 - its two script stubs, `spike2.vbs` and `cgc.vbs`, to the `scripts` folder: the plugin holds the system scripts and adds the one a game
-  needs when the table names its game; the stubs serve the tables that load the file themselves.
+  needs when the table names its game; the stubs serve the tables that load the file themselves;
+- the VPMU app's program, as `plugins/vpmu/vpmu-app` (`vpmu-app.exe` on Windows; on macOS the executable of `VPMU.app`, which its build
+  mode runs alone), for the ROM sets made on the device.
 
 The plugin is VPX's PinMAME plugin of VPX 10.9.0 (Rev 7267) with its API headers; the fork only appends to the API structures, so the
 prebuilt plugin loads as it is. On the Frame, `libvpmu.so` needs only libstdc++, libm, libgcc_s and libc; the games draw with the
@@ -235,6 +254,13 @@ without it.
   panel, as the PinUP Player tables with a full DMD do, so the LCD fills it instead of shrinking into the 4:1 DMD window. A set is taken
   for SPIKE 2 unless it is one of VPMU's Chicago Gaming or Pedretti Gaming machines (`afmr`, `ccr`, `mmr`, `mbr`, `pulpf`, `fh2`,
   `totanr`, `whirltc`), whose displays are not 16:9.
+- **ROM sets made on the device** (`RomSetBuilder`, the web server's `romset-build` route, the ROM set window of the Files page in
+  `assets/web/app.js` and `vpx.html`): the page uploads the SD card image to `pinmame/sdcard-images` of the tables folder with the usual
+  chunked upload, then asks for the build. The builder runs `vpmu-app --build <image> --out <work folder>` as a child process in a
+  process group of its own, under `nice -n 10`, keeps its output for the page, moves the zips it wrote to the ROM folder (the library's,
+  `TableLibrary::GetRomsPath`), tells the library (its missing ROMs) and deletes the image, whatever the outcome. The work folder,
+  `.romset-build` next to the ROM folder, is on the same disk. **Stop** kills the process group. Not on Windows yet (the app there is a
+  windowed program; it says so).
 - **A missing ROM set** (`Launcher::CheckVpmuRom`): VPMU only logs it; when the table starts, the player is told which set is missing,
   and the web server lists it with the other missing ROMs.
 
@@ -250,5 +276,8 @@ cores. Scores are not recorded on VPMU tables yet: its plugin publishes no game 
   on the Frame's GPU, its video clips decoded by VPX's libavcodec; the table stays at the native 2160x2160 (99 % on average over 39
   readings, 70 % at worst), GPU 9.1 ms of 13.9 ms on average, 9 frames missed. VPMU logged 15 short sound underruns in 3 minutes. Medieval
   Madness (VPX's PinMAME) played normally after it.
-- Not tested yet on the Frame: the default cabinet's 16:9 panel (a SPIKE 2 table without a VR room), the missing set message, the coin
+- macOS, 2026-12-20: the ROM set window, an upload through the page and a build by the VPMU app (an image that is not one: refused with
+  its reason, the image deleted); a build that writes a set (a stand-in for the app): the set in the ROM folder, the missing ROM
+  cleared, nothing left over; Stop ends the build at once.
+- Not tested yet on the Frame: a ROM set made on the Frame from a real SD card image, the default cabinet's 16:9 panel (a SPIKE 2 table without a VR room), the missing set message, the coin
   door's service buttons from the controllers, Stern's Guided Setup on a blank NVRAM.
