@@ -4,6 +4,8 @@
 // InGameUIPage::Render), defined here to keep the upstream file close to upstream's.
 
 #include "core/stdafx.h"
+
+#include <ranges>
 #include "ui/live/ingameui/InGameUIPage.h"
 
 #include "ui/live/LiveUI.h"
@@ -70,13 +72,18 @@ void InGameUIPage::RenderTile(int index, const ImVec2& pos, const ImVec2& size, 
          }
       }
 
-      // Tag, in the bottom left corner of the image (the toggle is in the top right one)
-      if (!item->m_tileBadge.empty())
+      // Tags, in the bottom left corner of the image (the toggle is in the top right one), one per line of m_tileBadge
+      float badgeX = imagePos.x + padding.x;
+      for (const auto& part : std::views::split(item->m_tileBadge, '\n'))
       {
-         const ImVec2 textSize = ImGui::CalcTextSize(item->m_tileBadge.c_str());
-         const ImVec2 badgeMin(imagePos.x + padding.x, imagePos.y + imageSize.y - textSize.y - 2.f * padding.y);
+         const string badge(part.begin(), part.end());
+         if (badge.empty())
+            continue;
+         const ImVec2 textSize = ImGui::CalcTextSize(badge.c_str());
+         const ImVec2 badgeMin(badgeX, imagePos.y + imageSize.y - textSize.y - 2.f * padding.y);
          drawList->AddRectFilled(badgeMin, badgeMin + textSize + ImVec2(2.f * padding.x, padding.y), IM_COL32(40, 120, 230, 230), 0.25f * textSize.y);
-         drawList->AddText(ImVec2(badgeMin.x + padding.x, badgeMin.y + 0.5f * padding.y), IM_COL32_WHITE, item->m_tileBadge.c_str());
+         drawList->AddText(ImVec2(badgeMin.x + padding.x, badgeMin.y + 0.5f * padding.y), IM_COL32_WHITE, badge.c_str());
+         badgeX += textSize.x + 3.f * padding.x;
       }
 
       // Warning, in the top left corner of the image

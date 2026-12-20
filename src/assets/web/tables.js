@@ -237,7 +237,10 @@ function createTile(uuid) {
       <span class="table-tile-placeholder"></span>
       <img alt="" loading="lazy" decoding="async">
       <span class="table-tile-badge" hidden>Playing</span>
-      <span class="table-tile-pup" hidden title="Its PinUP Player pack is installed">PuP</span>
+      <span class="table-tile-tags">
+        <span class="table-tile-pup" hidden title="Its PinUP Player pack is installed">PuP</span>
+        <span class="table-tile-vpmu" hidden title="Runs on VPMU: the game of a Stern SPIKE 2 or Chicago Gaming machine, from its ROM set">VPMU</span>
+      </span>
       <a class="table-tile-unknown" href="vpx.html?aliases" hidden>&#9888; Unknown game</a>
       <span class="table-tile-novr" hidden title="No VR room or cabinet: this table was made for desktops and cabinets, it plays in a default pinball cabinet, in the room of the lobby">No VR room</span>
       <a class="table-tile-fix" href="vpx.html?fixes" hidden></a>
@@ -256,6 +259,7 @@ function createTile(uuid) {
     placeholder: tile.querySelector('.table-tile-placeholder'),
     badge: tile.querySelector('.table-tile-badge'),
     pup: tile.querySelector('.table-tile-pup'),
+    vpmu: tile.querySelector('.table-tile-vpmu'),
     unknown: tile.querySelector('.table-tile-unknown'),
     noVr: tile.querySelector('.table-tile-novr'),
     fix: tile.querySelector('.table-tile-fix'),
@@ -282,6 +286,7 @@ function updateTile(refs, table) {
   refs.placeholder.textContent = (table.name.trim()[0] || '#').toUpperCase();
   refs.badge.hidden = !table.playing;
   refs.pup.hidden = !table.hasPupPack;
+  refs.vpmu.hidden = !table.vpmu;
   refs.unknown.hidden = !table.unknownGame;
   refs.unknown.title = table.unknownGame ? getUnknownGameText(table) : '';
   refs.noVr.hidden = !State.vr || table.madeForVR !== false;

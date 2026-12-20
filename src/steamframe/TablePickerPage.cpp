@@ -850,6 +850,8 @@ void TablePickerPage::BuildPage()
          label = ICON_FK_STAR " "s + label;
       if (!gridView && table.hasPupPack)
          label += "  [PuP]";
+      if (!gridView && table.vpmu)
+         label += "  [VPMU]";
       // The tables without a VR room only show their playfield in a headset: a warning in VR only (desktops and cabinets play them as made)
       const bool noVRRoom = !table.madeForVR && m_player->m_vrDevice != nullptr;
       if (!gridView && noVRRoom)
@@ -869,6 +871,8 @@ void TablePickerPage::BuildPage()
          item.m_tileToggleAction = [uuid, favorite = table.favorite]() { g_launcher->GetTableLibrary().SetFavorite(uuid, !favorite); }; // The page is rebuilt as the library changes
          if (table.hasPupPack)
             item.m_tileBadge = "PuP"s;
+         if (table.vpmu)
+            item.m_tileBadge += item.m_tileBadge.empty() ? "VPMU"s : "\nVPMU"s;
          if (noVRRoom)
             item.m_tileWarning = "No VR room"s;
       }
@@ -1533,6 +1537,9 @@ void TableActionsPage::BuildPage()
          AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Error,
             "No VR room or cabinet: this table was made for desktops and cabinets, only its playfield shows in the headset"s));
    }
+
+   if (table->vpmu)
+      AddItem(std::make_unique<InGameUIItem>(InGameUIItem::LabelType::Info, "Runs on VPMU: the game of a Stern SPIKE 2 or Chicago Gaming machine, from its ROM set"s));
 
    // PinUP Player pack: installed, or missing (only for the tables whose script uses PinUP Player, a PinMAME game may have none)
    if (table->hasPupPack)

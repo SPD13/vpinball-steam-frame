@@ -10,6 +10,8 @@
 // Interactions go through the methods of the page (AdjustItem, Save, ...), so that their rules apply to both views.
 
 #include "core/stdafx.h"
+
+#include <ranges>
 #include "PageView.h"
 
 #include "ComposedPage.h"
@@ -317,14 +319,19 @@ const InGameUIItem* InGameUIPageView::RenderContent(InGameUIPage& page, bool sho
             }
             ImGui::SetCursorScreenPos(ImVec2(imagePos.x, imagePos.y + imageSize.y + pad * 0.6f));
             Widgets::TextEllipsis(item->m_label.c_str(), imageSize.x, hovered || selected ? Theme::kText : Theme::kTextMuted);
-            // Tag, in the bottom left corner of the image (the toggle is in the top right one)
-            if (!item->m_tileBadge.empty())
+            // Tags, in the bottom left corner of the image (the toggle is in the top right one), one per line of m_tileBadge
+            float badgeX = imagePos.x + Theme::Px(0.3f);
+            for (const auto& part : std::views::split(item->m_tileBadge, '\n'))
             {
-               const ImVec2 textSize = ImGui::CalcTextSize(item->m_tileBadge.c_str());
+               const string badge(part.begin(), part.end());
+               if (badge.empty())
+                  continue;
+               const ImVec2 textSize = ImGui::CalcTextSize(badge.c_str());
                const ImVec2 badgePad(Theme::Px(0.35f), Theme::Px(0.1f));
-               const ImVec2 badgeMin(imagePos.x + Theme::Px(0.3f), imagePos.y + imageSize.y - textSize.y - 2.f * badgePad.y - Theme::Px(0.3f));
+               const ImVec2 badgeMin(badgeX, imagePos.y + imageSize.y - textSize.y - 2.f * badgePad.y - Theme::Px(0.3f));
                drawList->AddRectFilled(badgeMin, badgeMin + textSize + badgePad * 2.f, Theme::kAccent, Theme::Px(0.3f));
-               drawList->AddText(badgeMin + badgePad, IM_COL32_WHITE, item->m_tileBadge.c_str());
+               drawList->AddText(badgeMin + badgePad, IM_COL32_WHITE, badge.c_str());
+               badgeX += textSize.x + badgePad.x * 2.f + Theme::Px(0.25f);
             }
             // Warning, in the top left corner of the image
             if (!item->m_tileWarning.empty())
