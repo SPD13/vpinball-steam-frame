@@ -59,8 +59,8 @@ WebServer::RouteHandler WebServer::GetLibraryRoute(struct mg_http_message* hm)
    static constexpr std::pair<const char*, RouteHandler> routes[] = {
       { "/missing-roms", &WebServer::MissingRoms },
       { "/romset-build", &WebServer::RomSetBuild },
-      { "/spike2-tables", &WebServer::Spike2Tables },
-      { "/spike2-convert", &WebServer::Spike2Convert },
+      { "/vpmu-tables", &WebServer::VpmuTables },
+      { "/vpmu-convert", &WebServer::VpmuConvert },
       { "/tables", &WebServer::Tables },
       { "/table-image", &WebServer::TableImage },
       { "/table-favorite", &WebServer::TableFavorite },
@@ -183,8 +183,8 @@ namespace {
 }
 
 // GET: the tables of the library as vpmu-patcher sees them (scanned, see TableConverter::Scan), and the state of the scan and of the last
-// conversion (assets/web/spike2.js). POST with 'scan': scan the tables not scanned yet; with 'cancel': stop the scan or the conversion.
-void WebServer::Spike2Tables(struct mg_connection *c, struct mg_http_message* hm)
+// conversion (assets/web/vpmu.js). POST with 'scan': scan the tables not scanned yet; with 'cancel': stop the scan or the conversion.
+void WebServer::VpmuTables(struct mg_connection *c, struct mg_http_message* hm)
 {
    using VPinballLib::TableConverter;
    TableConverter& converter = TableConverter::Get();
@@ -260,7 +260,7 @@ void WebServer::Spike2Tables(struct mg_connection *c, struct mg_http_message* hm
 
 // POST {"uuids": [...], "modsol": bool, "linkDmd": bool}: convert these tables of the library for VPMU, each to '<table> (VPMU).vpx' beside it
 // (a copy converted before is replaced). The new tables join the library, with the image of their original.
-void WebServer::Spike2Convert(struct mg_connection *c, struct mg_http_message* hm)
+void WebServer::VpmuConvert(struct mg_connection *c, struct mg_http_message* hm)
 {
    using VPinballLib::TableConverter;
    if (mg_strcmp(hm->method, mg_str("POST")) != 0) {

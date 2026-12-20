@@ -18,7 +18,7 @@ namespace VPinballLib {
 
 // Converts tables to run on VPMU (Stern SPIKE 2 games, and the Williams games VPMU runs as their remakes), with vpmu-patcher shipped in
 // plugins/vpmu/patcher (steamframe/vpmu.cmake, steamframe/vpmu-patcher/frame_patcher.py), run by the system's Python 3, for the web
-// server's Spike 2 page (docs/steam-frame/Stern SPIKE 2 Tables.md). One task at a time, in a thread of its own:
+// server's VPMU page (docs/steam-frame/Stern SPIKE 2 Tables.md). One task at a time, in a thread of its own:
 // - Scan: what the patcher would do with each table (its own rules, nothing written), kept per table file until the file changes;
 // - Convert: a copy of each table, '<table> (VPMU).vpx' beside it, as the patcher writes it; the original is left as it is.
 class TableConverter final
