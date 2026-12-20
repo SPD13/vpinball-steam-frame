@@ -685,6 +685,133 @@ function closeAliasesDialog() {
   byId('aliases-dialog').close();
 }
 
+// ROM sets of Stern SPIKE 2 games (Advanced menu, and the ROM folder): the game's SD card image is uploaded to SDCARD_FOLDER, then the
+// application makes the set with the VPMU app, moves it to the ROM folder and deletes the image (romset-build, see RomSetBuilder.h)
+const SDCARD_FOLDER = 'pinmame/sdcard-images';
+let _romsetPoll = null;
+let _romsetUpload = null; // { name, size, offset } while an image uploads
+let _romsetLastState = '';
+
+function formatSize(bytes) {
+  return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
+}
+
+function openRomSetDialog() {
+  byId('romset-status').textContent = '';
+  const dialog = byId('romset-dialog');
+  if (!dialog.open)
+    dialog.showModal();
+  refreshRomSet();
+}
+
+function closeRomSetDialog() {
+  if (_romsetUpload && !confirm('The image is still uploading: it goes on while this page stays open. Close the window anyway?'))
+    return;
+  byId('romset-dialog').close();
+}
+
+function renderRomSet(data) {
+  const state = byId('romset-state');
+  const log = byId('romset-log');
+  const running = data.state === 'running';
+  if (_romsetUpload) {
+    const { name, size, offset } = _romsetUpload;
+    state.textContent = `Uploading ${name}: ${Math.floor((offset * 100) / Math.max(size, 1))} % (${formatSize(offset)} of ${formatSize(size)})`;
+    state.className = 'romset-state';
+  } else if (running) {
+    state.textContent = `Making the ROM set from ${data.image}...`;
+    state.className = 'romset-state';
+  } else if (data.state === 'done') {
+    const sets = data.sets || [];
+    state.textContent = `${sets.length > 1 ? 'ROM sets' : 'ROM set'} added to the ROM folder: ${sets.join(', ')}` + (data.message ? ` (${data.message})` : '');
+    state.className = 'romset-state success';
+  } else if (data.state === 'failed') {
+    state.textContent = `No ROM set was made from ${data.image}: ${data.message} The image was deleted.`;
+    state.className = 'romset-state error';
+  } else {
+    state.textContent = '';
+  }
+  if (!_romsetUpload) {
+    const lines = data.log || [];
+    log.textContent = lines.join('\n');
+    log.hidden = lines.length === 0;
+    log.scrollTop = log.scrollHeight;
+  }
+  byId('romset-cancel').hidden = !running;
+  byId('romset-choose').disabled = running || _romsetUpload !== null;
+  // A set was added: the ROM folder and its missing ROMs, when they are shown
+  if (_romsetLastState === 'running' && data.state !== 'running' && isRomsFolder(_directory))
+    refreshFiles();
+  _romsetLastState = data.state;
+}
+
+function refreshRomSet() {
+  return fetch('romset-build')
+    .then((response) => response.json())
+    .then((data) => {
+      renderRomSet(data);
+      if (data.state === 'running' && !_romsetPoll)
+        _romsetPoll = setInterval(refreshRomSet, 1000);
+      else if (data.state !== 'running' && _romsetPoll) {
+        clearInterval(_romsetPoll);
+        _romsetPoll = null;
+      }
+      return data;
+    })
+    .catch((error) => showStatusMessage('romset-status', `Failed to read the ROM set build: ${error.message}`, 'error', true));
+}
+
+function chooseSdImage() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.addEventListener('change', () => {
+    if (input.files.length > 0)
+      uploadSdImage(input.files[0]);
+  });
+  input.click();
+}
+
+async function uploadSdImage(file) {
+  byId('romset-status').textContent = '';
+  const current = await refreshRomSet();
+  if (current && current.state === 'running') {
+    showStatusMessage('romset-status', 'A ROM set is being made: wait for it to end.', 'error', true);
+    return;
+  }
+  const path = joinPath(SDCARD_FOLDER, file.name);
+  _romsetUpload = { name: file.name, size: file.size, offset: 0 };
+  let uploaded = false;
+  try {
+    await fetch(`/folder?q=${encodeURIComponent(SDCARD_FOLDER)}`, { method: 'POST' }).catch(() => {});
+    renderRomSet({});
+    await uploadBlob(path, file, (offset) => {
+      _romsetUpload.offset = offset;
+      renderRomSet({});
+    });
+    uploaded = true;
+    _romsetUpload = null;
+    const response = await fetch(`romset-build?file=${encodeURIComponent(file.name)}`, { method: 'POST' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok)
+      throw new Error(data.error || `status ${response.status}`);
+    renderRomSet(data);
+    if (!_romsetPoll)
+      _romsetPoll = setInterval(refreshRomSet, 1000);
+  } catch (error) {
+    _romsetUpload = null;
+    showStatusMessage('romset-status', `No ROM set made: ${error.message}`, 'error', true);
+    if (uploaded) // The build did not start: the image would stay
+      fetch(`delete?q=${encodeURIComponent(path)}`, { method: 'DELETE' }).catch(() => {});
+    refreshRomSet();
+  }
+}
+
+function cancelRomSet() {
+  fetch('romset-build?cancel=1', { method: 'POST' })
+    .then(() => refreshRomSet())
+    .catch((error) => showStatusMessage('romset-status', `Failed to stop: ${error.message}`, 'error', true));
+}
+
 // Table and ROM fixes (Advanced menu of the main actions): the tables of the library that fixes match, with their state and a button to patch
 // them, and the recipes shipped with the application (see TableFixes.h). Each recipe has its full record in the documentation of the fork.
 const FIXES_DOC_URL = 'https://github.com/SPD13/vpinball-steam-frame/blob/master/docs/Table%20and%20ROM%20Fixes.md';
