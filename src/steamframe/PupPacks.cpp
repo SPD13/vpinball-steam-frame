@@ -40,6 +40,9 @@ void FindQuotedValues(const string& script, const string& lowerScript, const str
 {
    for (size_t pos = lowerScript.find(lowerKey); pos != string::npos; pos = lowerScript.find(lowerKey, pos + 1))
    {
+      // The key, not the end of another name: 'cGameName' in 'B2ScGameName', which vpmu-patcher adds above the cGameName it changes
+      if (pos > 0 && (isalnum(static_cast<unsigned char>(lowerScript[pos - 1])) || lowerScript[pos - 1] == '_'))
+         continue;
       size_t i = pos + lowerKey.size();
       const size_t lineEnd = std::min(script.find('\n', i), script.size());
       const auto skipBlanks = [&]() { while (i < lineEnd && (script[i] == ' ' || script[i] == '\t')) i++; };
@@ -163,8 +166,11 @@ TableUse GetTableUse(const string& script)
    // The ROM is the first name which is not commented out ('Const cGameName = "..." lines of other versions are often kept as comments),
    // for the tables starting PinMAME only: original tables name themselves with cGameName too, for their PuP pack or their backglass
    // VPMU's games (steamframe/vpmu.cmake) are PinMAME's too, for the ROM: its tables name their set with cGameName
-   for (size_t pos = lowerScript.find("vpmu.controller"); pos != string::npos && !use.vpmu; pos = lowerScript.find("vpmu.controller", pos + 1))
-      use.vpmu = !IsCommented(script, pos);
+   // A table that loads spike2.vbs itself (LoadVPMALT "", "spike2.vbs", 3.61, the older way) is one too: VPMU's stub runs the system
+   // script, which makes VPMU's controller (cgc.vbs leaves the controller to controller.vbs, so such a table needs vpmu-patcher first)
+   for (const char* const key : { "vpmu.controller", "\"spike2.vbs\"" })
+      for (size_t pos = lowerScript.find(key); pos != string::npos && !use.vpmu; pos = lowerScript.find(key, pos + 1))
+         use.vpmu = !IsCommented(script, pos);
    const bool usesPinMame = StartsPinMame(script, lowerScript) || use.vpmu;
    const auto active = std::find(commented.begin(), commented.end(), false);
    if (usesPinMame && !roms.empty())

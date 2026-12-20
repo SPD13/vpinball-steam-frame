@@ -57,6 +57,9 @@ private:
    void MissingRoms(struct mg_connection *c, struct mg_http_message* hm);
    // A ROM set made with the VPMU app from a Stern SPIKE 2 SD card image uploaded to pinmame/sdcard-images (see steamframe/RomSetBuilder.h)
    void RomSetBuild(struct mg_connection *c, struct mg_http_message* hm);
+   // The library's tables as vpmu-patcher sees them, and their conversion to run on VPMU (see steamframe/TableConverter.h)
+   void Spike2Tables(struct mg_connection *c, struct mg_http_message* hm);
+   void Spike2Convert(struct mg_connection *c, struct mg_http_message* hm);
    // The table library, for the tables page: list, image, favorite, display name and deletion (desktop builds, the mobile launchers own their library)
    void Tables(struct mg_connection *c, struct mg_http_message* hm);
    void TableImage(struct mg_connection *c, struct mg_http_message* hm);
