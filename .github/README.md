@@ -393,6 +393,14 @@ The file has one alias per line, `name,game`: `name` is what the table asks for,
 
 Over ssh, the file can also be edited directly, for example `ssh steamos@frame.local 'echo "simpprtyh,simpprty" >> Documents/VPinballX/Tables/pinmame/alias.txt'` (the file must end with a new line before you add one). More details: [PinMAME ROM aliases](/docs/PinMAME%20ROM%20Aliases.md).
 
+## Stern SPIKE 2 tables
+
+The tables of Stern's SPIKE 2 machines, and of Chicago Gaming's remakes, play the real game through [VPMU](https://github.com/VPMUnleashed/vpmu), which comes with the game. On the **VPMU** page of the browser, choose the SD card image of your machine: the Frame makes the game's ROM set. Tables made for VPMU are uploaded as any other; tables made for PinMAME get a ` (VPMU)` copy that runs on VPMU with **Convert selected**. The **VPMU** tab of the table picker and of the browser's Tables page lists the tables that run on VPMU. No ROM set or game software comes with the game: you obtain your machine's software yourself, and never share a set ([the full guide](/docs/steam-frame/Stern%20SPIKE%202%20Tables.md)).
+
+**▶ [See this in video](https://youtu.be/8jkbyk_3pjQ)**
+
+**▶ [See instructions](/docs/tutorials/SPIKE%202%20Tables%20with%20VPMU.md)**
+
 ## PinOne pinball controller
 
 The PinOne pinball controller (Cleveland Software Design) works in the game by USB, and over Bluetooth in its **Xbox mode**, where it presents itself as an Xbox controller. The game reads it directly, with Steam Input left on. Technical details: [PinOne Integration](/docs/steam-frame/PinOne%20Integration.md).
