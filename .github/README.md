@@ -630,6 +630,10 @@ The Steam Frame controllers work out of the box. Each button has a default role,
 
 Under **Cheats**, a line tells which button does what, named after the button it is mapped to at that moment: *Pressing Right X button makes drain bumpers appear to avoid draining on the sides*. When the button is mapped to something else, the line follows (*Pressing 'X' makes...* for the X key of a keyboard); when no button is mapped, it says so and points to the controls.
 
+**▶ [See this in video](https://youtu.be/jn8qLhFvtic)**
+
+**▶ [See instructions](/docs/tutorials/Cheats.md)**
+
 ### The buttons
 
 | Action | Default | Effect | Change it |
