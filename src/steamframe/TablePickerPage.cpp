@@ -37,12 +37,26 @@ namespace VPX::InGameUI
 {
 
 // State of the picker, kept while the application runs (the page is recreated each time it is opened)
-enum class PickerTab { All, Recent, NewlyAdded, MostPlayed, Favorites, Scores, Menu }; // Scores: the leaderboards, Menu: the options of the library and the application, instead of a list
-static constexpr const char* TAB_NAMES[] = { "All", "Recent", "New", "Most played", "Favorites", "Scores", "MENU" }; // Short names: the tabs fit on one line in VR
+// Vpmu: the tables run by VPMU (Stern SPIKE 2, Chicago Gaming...), Scores: the leaderboards, Menu: the options of the library and the application,
+// instead of a list
+enum class PickerTab { All, Recent, NewlyAdded, MostPlayed, Favorites, Vpmu, Scores, Menu };
+static constexpr const char* TAB_NAMES[] = { "All", "Recent", "New", "Most played", "Favorites", "VPMU", "Scores", "MENU" }; // Short names: the tabs fit on one line in VR
 static PickerTab s_tab = PickerTab::All;
 // Tabs of the new VR menu, in order: its Scores and System screens replace the last two tabs
-static constexpr PickerTab NEW_VIEW_TABS[] = { PickerTab::All, PickerTab::Recent, PickerTab::Favorites, PickerTab::MostPlayed, PickerTab::NewlyAdded };
-static constexpr const char* NEW_VIEW_TAB_NAMES[] = { "All", "Recent", "Favorites", "Most played", "Newly added" };
+static constexpr PickerTab NEW_VIEW_TABS[] = { PickerTab::All, PickerTab::Recent, PickerTab::Favorites, PickerTab::MostPlayed, PickerTab::NewlyAdded, PickerTab::Vpmu };
+static constexpr const char* NEW_VIEW_TAB_NAMES[] = { "All", "Recent", "Favorites", "Most played", "Newly added", "VPMU" };
+// The VPMU tab is only shown when a table of the library runs on VPMU (Table::vpmu, updated by BuildPage)
+static bool s_hasVpmuTables = false;
+static bool IsTabShown(PickerTab tab) { return tab != PickerTab::Vpmu || s_hasVpmuTables; }
+// The tabs of the new VR menu shown now, with their names
+static vector<std::pair<PickerTab, const char*>> GetNewViewTabs()
+{
+   vector<std::pair<PickerTab, const char*>> tabs;
+   for (size_t i = 0; i < std::size(NEW_VIEW_TABS); i++)
+      if (IsTabShown(NEW_VIEW_TABS[i]))
+         tabs.emplace_back(NEW_VIEW_TABS[i], NEW_VIEW_TAB_NAMES[i]);
+   return tabs;
+}
 // Icon buttons at the right end of the tab row of the new VR menu, from left to right: the buttons reach them after the last tab
 enum TabIcon { TAB_ICON_REFRESH, TAB_ICON_VIEW, TAB_ICON_SORT, TAB_ICON_COUNT };
 static string s_search;
@@ -280,12 +294,18 @@ void TablePickerPage::StepTab(int direction)
 {
    if (!m_newView)
    {
-      SetTab(static_cast<int>(s_tab) + direction);
+      const int nTabs = static_cast<int>(std::size(TAB_NAMES));
+      int tab = static_cast<int>(s_tab);
+      do
+         tab = (tab + direction + nTabs) % nTabs;
+      while (!IsTabShown(static_cast<PickerTab>(tab)));
+      SetTab(tab);
       return;
    }
    // First level of the buttons: the tabs, the icon buttons, the search field and the button clearing it (when there is a search), the letter
    // filter (when shown), then back to the first tab. Confirm gets to the tables (see ActivateItem), or edits the letter.
-   const int nTabs = static_cast<int>(std::size(NEW_VIEW_TABS));
+   const vector<std::pair<PickerTab, const char*>> tabs = GetNewViewTabs();
+   const int nTabs = static_cast<int>(tabs.size());
    const int searchStop = nTabs + TAB_ICON_COUNT;
    const int filterStop = searchStop + (s_search.empty() ? 1 : 2);
    const int filterItem = FindFilterItem();
@@ -298,7 +318,7 @@ void TablePickerPage::StepTab(int direction)
       index = filterStop;
    else if (m_tabIcon < 0)
       for (int i = 0; i < nTabs; i++)
-         if (NEW_VIEW_TABS[i] == s_tab)
+         if (tabs[i].first == s_tab)
             index = i;
    index = (index + direction + nStops) % nStops;
    if (index == filterStop)
@@ -321,8 +341,8 @@ void TablePickerPage::StepTab(int direction)
       return;
    }
    m_tabIcon = -1;
-   if (NEW_VIEW_TABS[index] != s_tab)
-      SetTab(static_cast<int>(NEW_VIEW_TABS[index]));
+   if (tabs[index].first != s_tab)
+      SetTab(static_cast<int>(tabs[index].first));
 }
 
 bool TablePickerPage::SelectFirstTable()
@@ -566,6 +586,8 @@ void TablePickerPage::RenderTabs()
    ImGui::PushID(TABS_ITEM);
    for (int i = 0; i < static_cast<int>(std::size(TAB_NAMES)); i++)
    {
+      if (!IsTabShown(static_cast<PickerTab>(i)))
+         continue;
       const ImVec2 textSize = ImGui::CalcTextSize(TAB_NAMES[i]);
       const ImVec2 size = textSize + padding * 2.f;
       if (i > 0)
@@ -689,8 +711,12 @@ void TablePickerPage::BuildPage()
    m_scoresRevision = g_launcher->GetScoreStore().GetRevision();
    const bool gridView = g_settingsService.GetAppSettings().GetStandalone_TablePickerGridView();
    const bool sortAscending = g_settingsService.GetAppSettings().GetStandalone_TablePickerSortAscending();
-   vector<LibraryTable> tables = library.GetTables(s_tab != PickerTab::All || sortAscending);
+   // The VPMU list follows the sort order of the whole list, which it is a part of
+   vector<LibraryTable> tables = library.GetTables((s_tab != PickerTab::All && s_tab != PickerTab::Vpmu) || sortAscending);
    const size_t tableCount = tables.size();
+   s_hasVpmuTables = std::ranges::any_of(tables, [](const LibraryTable& table) { return table.vpmu; });
+   if (!IsTabShown(s_tab)) // Its last table was removed
+      s_tab = PickerTab::All;
 
    // Names are displayed, and identify the menu items: tables sharing a name are told apart by their folder
    ankerl::unordered_dense::map<string, int> nameCounts;
@@ -728,6 +754,10 @@ void TablePickerPage::BuildPage()
    case PickerTab::Favorites:
       std::erase_if(tables, [](const LibraryTable& table) { return !table.favorite; });
       emptyMessage = "No favorite yet: use the star of a table, or 'Add to favorites' in its page";
+      break;
+   case PickerTab::Vpmu:
+      std::erase_if(tables, [](const LibraryTable& table) { return !table.vpmu; });
+      emptyMessage = "No table runs on VPMU: see the VPMU page of the browser";
       break;
    case PickerTab::Scores:
    case PickerTab::Menu:
@@ -1108,13 +1138,13 @@ void TablePickerPage::RenderTabsNewView()
       m_tabIcon = -1; // Back on the tabs when the row is selected again
    ImGui::PushID(TABS_ITEM);
    float x = left;
-   for (int i = 0; i < static_cast<int>(std::size(NEW_VIEW_TABS)); i++)
+   for (const auto& [tab, name] : GetNewViewTabs())
    {
-      const bool isActive = s_tab == NEW_VIEW_TABS[i];
+      const bool isActive = s_tab == tab;
       ImGui::SetCursorScreenPos(ImVec2(x, y));
-      if (Widgets::Pill(NEW_VIEW_TAB_NAMES[i], nullptr, NEW_VIEW_TAB_NAMES[i], height, true, hasFocus && isActive && m_tabIcon < 0, isActive))
-         SetTab(static_cast<int>(NEW_VIEW_TABS[i]));
-      x += Widgets::PillWidth(nullptr, NEW_VIEW_TAB_NAMES[i], height) + gap;
+      if (Widgets::Pill(name, nullptr, name, height, true, hasFocus && isActive && m_tabIcon < 0, isActive))
+         SetTab(static_cast<int>(tab));
+      x += Widgets::PillWidth(nullptr, name, height) + gap;
    }
    const bool gridView = g_settingsService.GetAppSettings().GetStandalone_TablePickerGridView();
    const bool sortAscending = g_settingsService.GetAppSettings().GetStandalone_TablePickerSortAscending();

@@ -263,7 +263,8 @@ saved data (NVRAM) sits beside the other machines' in `Tables/pinmame/nvram`.
 
 ## 6. Playing
 
-Start the table from the table picker as any other. It takes a few seconds longer to start while the machine boots.
+Start the table from the table picker as any other. The picker's **VPMU** tab lists the tables that run on VPMU, the converted
+` (VPMU)` copies included (it shows once the library has one). A table takes a few seconds longer to start while the machine boots.
 
 - **The LCD**: on the table's backbox or speaker panel, where the table puts it. A table without a VR room of its own stands in the
   default cabinet, which then gets a 16:9 screen for the LCD instead of the narrow DMD window.
@@ -349,6 +350,8 @@ without it.
   the table's ROM, so a ROM zip uploaded to the root or bundled with the table goes to the ROM folder; the ROM aliases (section 6 of
   `docs/Steam Frame Branch.md`) leave VPMU's sets alone (`Table::vpmu`, cached with the ROM): no alias is written for them, as PinMAME does
   not know them and VPMU reads the same alias file, and the web server does not list them as unknown games.
+  The table picker's VPMU tab lists the tables `Table::vpmu` marks (`TablePickerPage`, `PickerTab::Vpmu`, in both views of the picker;
+  hidden while the library has none).
 - **The LCD in the default cabinet** (`DefaultCabinet::Load`): a table without a VR room that runs a SPIKE 2 game gets the 16:9 speaker
   panel, as the PinUP Player tables with a full DMD do, so the LCD fills it instead of shrinking into the 4:1 DMD window. A set is taken
   for SPIKE 2 unless it is one of VPMU's Chicago Gaming or Pedretti Gaming machines (`afmr`, `ccr`, `mmr`, `mbr`, `pulpf`, `fh2`,
