@@ -14,6 +14,7 @@
 #include "steamframe/PupPackOptions.h"
 #include "steamframe/RomSetBuilder.h"
 #include "steamframe/ScoreStore.h"
+#include "steamframe/TableConverter.h"
 #include "steamframe/TableFixes.h"
 #include "steamframe/TableLibrary.h"
 #include "steamframe/vrui/UpdateCheck.h"
@@ -58,6 +59,8 @@ WebServer::RouteHandler WebServer::GetLibraryRoute(struct mg_http_message* hm)
    static constexpr std::pair<const char*, RouteHandler> routes[] = {
       { "/missing-roms", &WebServer::MissingRoms },
       { "/romset-build", &WebServer::RomSetBuild },
+      { "/spike2-tables", &WebServer::Spike2Tables },
+      { "/spike2-convert", &WebServer::Spike2Convert },
       { "/tables", &WebServer::Tables },
       { "/table-image", &WebServer::TableImage },
       { "/table-favorite", &WebServer::TableFavorite },
@@ -156,6 +159,180 @@ void WebServer::RomSetBuild(struct mg_connection *c, struct mg_http_message* hm)
    const string response = json { { "state", states[static_cast<int>(status.state)] }, { "image", status.image }, { "log", status.log },
       { "sets", status.sets }, { "message", status.message }, { "romsFolder", PathToUTF8(g_launcher->GetTableLibrary().GetRomsPath()) } }.dump();
    mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.c_str());
+}
+
+namespace {
+   // The kinds of tables vpmu-patcher converts (see frame_patcher.py)
+   bool IsConvertible(const string& kind) { return kind == "patch" || kind == "remake" || kind == "map"; }
+
+   // The set's zip in the ROM folder, empty when it is not there
+   std::filesystem::path FindVpmuSet(const string& set)
+   {
+      if (set.empty())
+         return {};
+      std::error_code ec;
+      const std::filesystem::path zip = g_launcher->GetTableLibrary().GetRomsPath() / PathFromUTF8(set + ".zip");
+      return std::filesystem::is_regular_file(zip, ec) ? zip : std::filesystem::path();
+   }
+
+   void ReplyConverterError(struct mg_connection *c, const string& error)
+   {
+      PLOGW << "Table conversion: " << error;
+      mg_http_reply(c, STATUS_CONFLICT, HEADER_JSON, "%s", json { { "error", error } }.dump().c_str());
+   }
+}
+
+// GET: the tables of the library as vpmu-patcher sees them (scanned, see TableConverter::Scan), and the state of the scan and of the last
+// conversion (assets/web/spike2.js). POST with 'scan': scan the tables not scanned yet; with 'cancel': stop the scan or the conversion.
+void WebServer::Spike2Tables(struct mg_connection *c, struct mg_http_message* hm)
+{
+   using VPinballLib::TableConverter;
+   TableConverter& converter = TableConverter::Get();
+   VPinballLib::TableLibrary& library = g_launcher->GetTableLibrary();
+   const std::filesystem::path patcher = TableConverter::FindPatcher(g_app->m_fileLocator.GetPluginFolders());
+   const std::vector<VPinballLib::Table> tables = library.GetTables();
+   if (mg_strcmp(hm->method, mg_str("POST")) == 0) {
+      char scan[8], cancel[8];
+      mg_http_get_var(&hm->query, "scan", scan, sizeof(scan));
+      mg_http_get_var(&hm->query, "cancel", cancel, sizeof(cancel));
+      if (*cancel != '\0') {
+         PLOGI.printf("Table scan or conversion stopped from the web page");
+         converter.Cancel();
+      }
+      else if (*scan != '\0') {
+         if (patcher.empty()) {
+            ReplyConverterError(c, "vpmu-patcher is not in this build (plugins/vpmu/patcher).");
+            return;
+         }
+         std::vector<std::filesystem::path> paths;
+         for (const VPinballLib::Table& table : tables)
+            paths.push_back(library.GetFullPath(table));
+         string error;
+         if (!converter.Scan(patcher, paths, [](const string& line) { PLOGI << line; }, error)) {
+            ReplyConverterError(c, error);
+            return;
+         }
+      }
+      else {
+         mg_http_reply(c, STATUS_BAD_REQUEST, "", "%s", RESPONSE_BAD_REQUEST);
+         return;
+      }
+   }
+
+   json list = json::array();
+   std::error_code ec;
+   for (const VPinballLib::Table& table : tables) {
+      const std::filesystem::path path = library.GetFullPath(table);
+      json entry { { "uuid", table.uuid }, { "name", table.name }, { "path", table.path } };
+      if (const auto scan = converter.GetScan(path)) {
+         entry["kind"] = scan->kind;
+         entry["set"] = scan->set;
+         entry["system"] = scan->system;
+         entry["setPresent"] = !FindVpmuSet(scan->set).empty();
+         entry["reason"] = scan->reason;
+         entry["map"] = scan->map;
+         entry["title"] = scan->title;
+         entry["changes"] = scan->changes;
+         entry["warnings"] = scan->warnings;
+         if (IsConvertible(scan->kind)) {
+            const std::filesystem::path output = TableConverter::GetOutputPath(path);
+            if (std::filesystem::is_regular_file(output, ec)) {
+               const auto converted = library.FindTable(output);
+               entry["converted"] = converted ? converted->name : PathToUTF8(output.stem());
+            }
+         }
+      }
+      else
+         entry["kind"] = "unknown";
+      list.push_back(std::move(entry));
+   }
+   static constexpr const char* jobStates[] = { "pending", "running", "done", "failed", "cancelled" };
+   const TableConverter::Status status = converter.GetStatus();
+   json jobs = json::array();
+   for (const TableConverter::Job& job : status.jobs)
+      jobs.push_back({ { "uuid", job.uuid }, { "name", job.name }, { "state", jobStates[static_cast<int>(job.state)] }, { "message", job.message },
+         { "output", PathToUTF8(job.output.filename()) } });
+   const string response = json { { "available", !patcher.empty() }, { "scanning", status.scanning }, { "scanDone", status.scanDone },
+      { "scanTotal", status.scanTotal }, { "converting", status.converting }, { "message", status.message }, { "log", status.log },
+      { "jobs", jobs }, { "tables", list }, { "romsFolder", PathToUTF8(library.GetRomsPath()) } }.dump();
+   mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.c_str());
+}
+
+// POST {"uuids": [...], "modsol": bool, "linkDmd": bool}: convert these tables of the library for VPMU, each to '<table> (VPMU).vpx' beside it
+// (a copy converted before is replaced). The new tables join the library, with the image of their original.
+void WebServer::Spike2Convert(struct mg_connection *c, struct mg_http_message* hm)
+{
+   using VPinballLib::TableConverter;
+   if (mg_strcmp(hm->method, mg_str("POST")) != 0) {
+      mg_http_reply(c, STATUS_METHOD_NOT_ALLOWED, "", "%s", RESPONSE_METHOD_NOT_ALLOWED);
+      return;
+   }
+   const json body = json::parse(string(hm->body.buf, hm->body.len), nullptr, false);
+   if (!body.is_object() || !body.contains("uuids") || !body["uuids"].is_array()) {
+      mg_http_reply(c, STATUS_BAD_REQUEST, "", "%s", RESPONSE_BAD_REQUEST);
+      return;
+   }
+   TableConverter& converter = TableConverter::Get();
+   VPinballLib::TableLibrary& library = g_launcher->GetTableLibrary();
+   const std::filesystem::path patcher = TableConverter::FindPatcher(g_app->m_fileLocator.GetPluginFolders());
+   if (patcher.empty()) {
+      ReplyConverterError(c, "vpmu-patcher is not in this build (plugins/vpmu/patcher).");
+      return;
+   }
+   std::vector<TableConverter::Job> jobs;
+   std::error_code ec;
+   for (const json& uuid : body["uuids"]) {
+      const auto table = uuid.is_string() ? library.GetTable(uuid.get<string>()) : std::nullopt;
+      if (!table)
+         continue;
+      TableConverter::Job job;
+      job.uuid = table->uuid;
+      job.name = table->name;
+      job.source = library.GetFullPath(*table);
+      const auto scan = converter.GetScan(job.source);
+      if (!scan || !IsConvertible(scan->kind)) {
+         ReplyConverterError(c, table->name + " cannot be converted (scan the tables again).");
+         return;
+      }
+      job.output = TableConverter::GetOutputPath(job.source);
+      job.replace = std::filesystem::exists(job.output, ec);
+      // A conversion by map runs the machine's own game: the patcher reads the set's devices (switches, lamps...)
+      if (scan->kind == "map") {
+         job.rom = FindVpmuSet(scan->set);
+         if (job.rom.empty()) {
+            ReplyConverterError(c, table->name + " needs the ROM set " + scan->set + " in the ROM folder to be converted.");
+            return;
+         }
+      }
+      jobs.push_back(std::move(job));
+   }
+   TableConverter::Options options;
+   options.modsol = body.value("modsol", false);
+   options.linkDmd = body.value("linkDmd", false);
+   TableConverter::Callbacks callbacks;
+   callbacks.log = [](const string& line) { PLOGI << line; };
+   callbacks.onFinished = [](const std::vector<TableConverter::Job>& done) {
+      // The new tables join the library, with the image of the table they come from
+      VPinballLib::TableLibrary& library = g_launcher->GetTableLibrary();
+      if (std::none_of(done.begin(), done.end(), [](const TableConverter::Job& job) { return job.state == TableConverter::Job::State::Done; }))
+         return;
+      library.Rescan();
+      for (const TableConverter::Job& job : done) {
+         if (job.state != TableConverter::Job::State::Done)
+            continue;
+         const auto converted = library.FindTable(job.output);
+         const auto original = library.GetTable(job.uuid);
+         if (converted && original && converted->image.empty() && !original->image.empty())
+            library.SetImage(converted->uuid, PathToUTF8(library.GetImagePath(*original)));
+         PLOGI << "Table converted for VPMU: " << job.name << " -> " << PathToUTF8(job.output.filename());
+      }
+   };
+   string error;
+   if (!converter.Convert(patcher, std::move(jobs), options, std::move(callbacks), error)) {
+      ReplyConverterError(c, error);
+      return;
+   }
+   mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", json { { "started", true } }.dump().c_str());
 }
 
 // GET: the options of the PinUP Player pack in the folder 'q' (relative to the tables folder). POST with 'option': apply it, with 'restore': put

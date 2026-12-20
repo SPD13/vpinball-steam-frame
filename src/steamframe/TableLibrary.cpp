@@ -27,8 +27,9 @@ constexpr const char* const SIDECAR_EXTENSIONS[] = { ".ini", ".vbs", ".directb2s
 // Version of what Config::readPupUse finds in the scripts, saved with it in table-stats.json: raised when it finds other things (2: the ROM
 // of the first line which is not commented out, and none for the tables not starting PinMAME; 3: whether the table is made for VR, see
 // Config::readMadeForVR; 4: no ROM for the tables which paste Controller.vbs but do not call LoadVPM; 5: the tables whose file is named VR
-// are made for VR; 6: the ROM of the tables of VPMU, CreateObject("VPMU.Controller")), so that the tables are read again
-constexpr int SCRIPT_SCAN_VERSION = 6;
+// are made for VR; 6: the ROM of the tables of VPMU, CreateObject("VPMU.Controller"); 7: cGameName not read in B2ScGameName, and the
+// tables loading spike2.vbs are VPMU's), so that the tables are read again
+constexpr int SCRIPT_SCAN_VERSION = 7;
 
 string ToLower(string value)
 {

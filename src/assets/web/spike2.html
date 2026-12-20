@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Visual Pinball Spike 2</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Stern SPIKE 2 games with VPMU (docs/steam-frame/Stern SPIKE 2 Tables.md): ROM sets made from SD card images (steamframe/RomSetBuilder.h),
+       and tables converted with vpmu-patcher (steamframe/TableConverter.h) -->
+  <div class="app-container">
+    <header class="app-header">
+      <div class="logo-container">
+        <div class="logo-title">
+          <img src="/assets/vpinball.png" alt="Visual Pinball Logo">
+          <h1>Visual Pinball Spike 2</h1>
+        </div>
+        <div id="version-info" class="version-info"></div>
+      </div>
+      <nav class="page-nav">
+        <a href="/" class="page-nav-item">Tables</a>
+        <a href="scores.html" class="page-nav-item">Scores</a>
+        <a href="vpx.html" class="page-nav-item">Files</a>
+        <a href="spike2.html" class="page-nav-item current">Spike 2</a>
+        <a href="backup.html" class="page-nav-item">Backup</a>
+      </nav>
+    </header>
+
+    <main class="main-container backup-page">
+      <div class="tables-scroll spike2-columns">
+        <section class="backup-card" aria-labelledby="romset-title">
+          <h2 id="romset-title">ROM sets from SD card images</h2>
+          <p class="backup-hint">
+            The tables of Stern SPIKE 2 games (and of Chicago Gaming's remakes) run the real game with VPMU, which needs the game's ROM set,
+            made from the game's software for your machine. Choose its SD card image, the <code>.sdcard.raw.zip</code> file (or the
+            <code>.sdcard.raw</code> in it): it is uploaded to the Steam Frame, the VPMU app makes the set and checks it, the set goes to the
+            ROM folder, and the image is deleted, whether the set could be made or not. The set is named after the game and its code version,
+            as tables ask for it (<code>godzilla_117h</code>).
+          </p>
+          <p class="backup-hint">Keep this page open until the upload ends: the set is then made on the Steam Frame. Never share a set: it is the maker's software.</p>
+          <div class="backup-footer">
+            <span id="romset-status" class="status-message"></span>
+            <button type="button" id="romset-cancel" class="btn btn-secondary" hidden>Stop</button>
+            <button type="button" id="romset-choose" class="btn btn-primary">Choose the SD card image</button>
+          </div>
+          <p id="romset-state" class="romset-state"></p>
+          <pre id="romset-log" class="romset-log" hidden></pre>
+        </section>
+
+        <section class="backup-card" aria-labelledby="convert-title">
+          <h2 id="convert-title">Convert tables for VPMU</h2>
+          <p class="backup-hint">
+            Tables made for VPinMAME's way of running a game get a copy that runs the game on VPMU, made by
+            <a href="https://github.com/stenou/vpmu-patcher" target="_blank" rel="noopener">vpmu-patcher</a> on the Steam Frame:
+            <code>&lt;table&gt; (VPMU).vpx</code>, beside the table, which is left as it is. Its script is updated, and nothing else of the
+            table changes. The copy joins the library under its own name. Like the tables, the copies are their authors' work: keep them for
+            your own use.
+          </p>
+          <div class="backup-footer">
+            <span id="scan-state" class="backup-total"></span>
+            <button type="button" id="scan-start" class="btn btn-secondary">Scan the library again</button>
+          </div>
+
+          <h3 class="spike2-heading">Can be converted</h3>
+          <ul id="convert-list" class="spike2-list"></ul>
+          <div id="convert-options" class="spike2-options" hidden>
+            <label><input type="checkbox" id="option-modsol"> Lamp fades (<code>UseVPMModSol = 2</code>): check the table's flashers after</label>
+            <label><input type="checkbox" id="option-link-dmd"> Show VPMU's display on the table's DMD flashers that have no link</label>
+          </div>
+          <div class="backup-footer">
+            <span id="convert-status" class="status-message"></span>
+            <button type="button" id="convert-cancel" class="btn btn-secondary" hidden>Stop</button>
+            <button type="button" id="convert-start" class="btn btn-primary" disabled>Convert selected</button>
+          </div>
+          <ul id="convert-jobs" class="spike2-jobs" hidden></ul>
+          <pre id="convert-log" class="romset-log" hidden></pre>
+
+          <h3 class="spike2-heading">Ready for VPMU</h3>
+          <ul id="ready-list" class="spike2-list"></ul>
+
+          <details id="other-tables" class="backup-skipped">
+            <summary id="other-summary">Other tables</summary>
+            <ul id="other-list" class="spike2-other"></ul>
+          </details>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="spike2.js"></script>
+</body>
+</html>
