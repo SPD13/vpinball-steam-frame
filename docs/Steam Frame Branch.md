@@ -1136,16 +1136,16 @@ Files: `src/steamframe/SlowMotion.h/.cpp`, `AimAssist.h/.cpp`, `BottomFlippers.h
   none). The fork gives it PinMAME's folder when its own setting is empty (`Launcher::SetupVpmuFolder`), reads the set of a VPMU table as
   its ROM without giving it a ROM alias (`PupPacks::TableUse::vpmu`, `TableLibrary::ResolveGameAliases`), puts the 16:9 speaker panel in
   the default cabinet for a SPIKE 2 set (`DefaultCabinet::Load`), and tells the player, and the web server's missing ROMs, when the set
-  is missing (`Launcher::CheckVpmuRom`). The Spike 2 page of the browser (`assets/web/spike2.html`) makes a SPIKE 2 set on the device from the game's SD card image,
+  is missing (`Launcher::CheckVpmuRom`). The VPMU page of the browser (`assets/web/vpmu.html`) makes a SPIKE 2 set on the device from the game's SD card image,
   with the VPMU app shipped in `plugins/vpmu/vpmu-app` (`RomSetBuilder`, route `romset-build`, 2026-12-20), and converts the library's
   tables for VPMU with vpmu-patcher, shipped in `plugins/vpmu/patcher` with the fork's portable table writer and MD2 in place of its
-  Windows-only parts (`steamframe/vpmu-patcher`, `TableConverter`, routes `spike2-tables` and `spike2-convert`, 2026-12-20). Design, licences and the players' guide (ROM sets, converting tables): `docs/steam-frame/Stern SPIKE 2 Tables.md`.
+  Windows-only parts (`steamframe/vpmu-patcher`, `TableConverter`, routes `vpmu-tables` and `vpmu-convert`, 2026-12-20). Design, licences and the players' guide (ROM sets, converting tables): `docs/steam-frame/Stern SPIKE 2 Tables.md`.
 
 Files: `steamframe/vpmu.cmake` (new), `docs/steam-frame/Stern SPIKE 2 Tables.md` (new), `steamframe/steamframe.cmake`,
 `src/core/Settings_properties.inl`, `src/steamframe/Launcher.h/.cpp`, `src/steamframe/PupPacks.h/.cpp`, `src/steamframe/TableLibrary.h/.cpp`,
 `src/steamframe/DefaultCabinet.cpp`, `src/steamframe/RomSetBuilder.h/.cpp` (new), `src/steamframe/TableConverter.h/.cpp` (new),
 `src/steamframe/ChildProcess.h/.cpp` (new), `steamframe/vpmu-patcher/` (new), `src/steamframe/WebServerLibrary.cpp`, `lib/src/WebServer.h`,
-`src/assets/web/spike2.html`, `spike2.js` (new), `vpx.html`, `app.js`, `tables.html`, `scores.html`, `backup.html`, `styles.css`,
+`src/assets/web/vpmu.html`, `vpmu.js` (new), `vpx.html`, `app.js`, `tables.html`, `scores.html`, `backup.html`, `styles.css`,
 `tests/test-child-process.cpp` (new).
 
 ## Effects on existing builds

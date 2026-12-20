@@ -1,8 +1,8 @@
 // Stern SPIKE 2 games with VPMU (docs/steam-frame/Stern SPIKE 2 Tables.md in the application's source):
 // - ROM sets: the game's SD card image is uploaded to SDCARD_FOLDER, then the application makes the set with the VPMU app, moves it to the ROM
 //   folder and deletes the image (romset-build, see RomSetBuilder.h);
-// - tables: the library as vpmu-patcher sees it (spike2-tables, scanned by the application), and the conversion of the tables chosen here
-//   (spike2-convert, see TableConverter.h).
+// - tables: the library as vpmu-patcher sees it (vpmu-tables, scanned by the application), and the conversion of the tables chosen here
+//   (vpmu-convert, see TableConverter.h).
 
 const SDCARD_FOLDER = 'pinmame/sdcard-images';
 const UPLOAD_CHUNK_SIZE = 1024 * 512;
@@ -199,9 +199,21 @@ function cancelRomSet() {
 const CONVERTIBLE = ['patch', 'remake', 'map'];
 
 // What the conversion does, for each kind of table (see frame_patcher.py)
+// The remakes VPMU runs in place of Williams and Bally games (vpmu-patcher's REMAKES), by the prefix of their set
+const REMAKES = {
+  afmr_: ['Chicago Gaming', 'Attack From Mars Remake'],
+  ccr_: ['Chicago Gaming', 'Cactus Canyon Remake'],
+  mmr_: ['Chicago Gaming', 'Medieval Madness Remake'],
+  mbr_: ['Chicago Gaming', 'Monster Bash Remake'],
+  fh2_: ['Pedretti Gaming', 'FunHouse 2.0']
+};
+
 function describe(table) {
-  if (table.kind === 'remake')
-    return `A Williams game, played as its remake (${table.set}): another game, with its own rules and software.`;
+  if (table.kind === 'remake') {
+    const [maker, game] = Object.entries(REMAKES).find(([prefix]) => (table.set || '').startsWith(prefix))?.[1] || ['its maker', 'the remake'];
+    return `This table plays the original Williams or Bally game with PinMAME, and keeps doing so. Its copy would play ${maker}'s ${game} instead `
+      + `(set ${table.set}): another program, with its own rules, whose set is made from ${maker}'s software for that machine.`;
+  }
   if (table.kind === 'map')
     return `A table without the game's ROM: VPMU runs the real game (${table.title || table.set}) with the map ${table.map}. Experimental: the table's own rules, music and DMD are off.`;
   if (table.system === 'cgc.vbs')
@@ -212,20 +224,20 @@ function describe(table) {
 function setLine(table) {
   if (!table.set)
     return null;
-  const line = element('div', `spike2-set ${table.setPresent ? 'present' : 'missing'}`);
+  const line = element('div', `vpmu-set ${table.setPresent ? 'present' : 'missing'}`);
   line.textContent = table.setPresent ? `ROM set ${table.set}: in the ROM folder`
     : `ROM set ${table.set}: not in the ROM folder${table.kind === 'map' ? ', needed to convert the table' : ', needed to play'} (make it above)`;
   return line;
 }
 
-function renderConvertible(tables, busy) {
-  const list = $('convert-list');
+function renderConvertible(listId, tables, busy, emptyText) {
+  const list = $(listId);
   list.replaceChildren();
-  if (tables.length === 0)
-    list.appendChild(element('li', 'spike2-empty', 'No table of the library can be converted.'));
+  if (tables.length === 0 && emptyText)
+    list.appendChild(element('li', 'vpmu-empty', emptyText));
   for (const table of tables) {
-    const item = element('li', 'spike2-item');
-    const label = element('label', 'spike2-item-header');
+    const item = element('li', 'vpmu-item');
+    const label = element('label', 'vpmu-item-header');
     const box = element('input');
     box.type = 'checkbox';
     const blocked = table.kind === 'map' && !table.setPresent;
@@ -239,44 +251,43 @@ function renderConvertible(tables, busy) {
       updateConvertButton();
     });
     label.appendChild(box);
-    const title = element('span', 'spike2-item-title');
+    const title = element('span', 'vpmu-item-title');
     title.appendChild(element('strong', '', table.name));
     if (table.converted)
-      title.appendChild(element('span', 'spike2-badge', 'Converted'));
+      title.appendChild(element('span', 'vpmu-badge', 'Converted'));
     label.appendChild(title);
     item.appendChild(label);
-    const body = element('div', 'spike2-item-body');
-    body.appendChild(element('div', 'spike2-path', table.path));
+    const body = element('div', 'vpmu-item-body');
+    body.appendChild(element('div', 'vpmu-path', table.path));
     body.appendChild(element('div', '', describe(table)));
     const set = setLine(table);
     if (set)
       body.appendChild(set);
     if (table.converted)
-      body.appendChild(element('div', 'spike2-note', `Copy in the library: ${table.converted}. Converting again replaces it.`));
+      body.appendChild(element('div', 'vpmu-note', `Copy in the library: ${table.converted}. Converting again replaces it.`));
     if ((table.changes || []).length > 0 || (table.warnings || []).length > 0) {
-      const details = element('details', 'spike2-details');
+      const details = element('details', 'vpmu-details');
       details.appendChild(element('summary', '', 'What changes'));
       const changes = element('ul');
       for (const change of table.changes || [])
         changes.appendChild(element('li', '', change));
       for (const warning of table.warnings || [])
-        changes.appendChild(element('li', 'spike2-warning', warning));
+        changes.appendChild(element('li', 'vpmu-warning', warning));
       details.appendChild(changes);
       body.appendChild(details);
     }
     item.appendChild(body);
     list.appendChild(item);
   }
-  $('convert-options').hidden = tables.length === 0;
 }
 
 function renderReady(tables) {
   const list = $('ready-list');
   list.replaceChildren();
   if (tables.length === 0)
-    list.appendChild(element('li', 'spike2-empty', 'No table of the library runs on VPMU yet.'));
+    list.appendChild(element('li', 'vpmu-empty', 'No table of the library runs on VPMU yet.'));
   for (const table of tables) {
-    const item = element('li', 'spike2-item');
+    const item = element('li', 'vpmu-item');
     item.appendChild(element('strong', '', table.name));
     const set = setLine(table);
     if (set)
@@ -291,7 +302,7 @@ function renderOthers(tables) {
   for (const table of tables) {
     const item = element('li');
     item.appendChild(element('strong', '', table.name));
-    item.appendChild(element('div', 'spike2-reason', table.kind === 'unknown' ? 'Not scanned yet.' : table.reason));
+    item.appendChild(element('div', 'vpmu-reason', table.kind === 'unknown' ? 'Not scanned yet.' : table.reason));
     list.appendChild(item);
   }
   $('other-summary').textContent = `Other tables (${tables.length}): VPMU does not run their game`;
@@ -304,11 +315,11 @@ function renderJobs(data) {
   list.replaceChildren();
   const labels = { pending: 'Waiting', running: 'Converting...', done: 'Converted', failed: 'Not converted', cancelled: 'Stopped' };
   for (const job of jobs) {
-    const item = element('li', `spike2-job ${job.state}`);
+    const item = element('li', `vpmu-job ${job.state}`);
     item.appendChild(element('strong', '', job.name));
-    item.appendChild(element('span', 'spike2-job-state', job.state === 'done' ? `${labels.done}: ${job.output}` : labels[job.state]));
+    item.appendChild(element('span', 'vpmu-job-state', job.state === 'done' ? `${labels.done}: ${job.output}` : labels[job.state]));
     if (job.message)
-      item.appendChild(element('div', 'spike2-reason', job.message));
+      item.appendChild(element('div', 'vpmu-reason', job.message));
     list.appendChild(item);
   }
   list.hidden = jobs.length === 0;
@@ -333,7 +344,14 @@ function renderTables(data) {
   State.lastData = data;
   const busy = data.scanning || data.converting;
   const tables = data.tables || [];
-  renderConvertible(tables.filter((t) => CONVERTIBLE.includes(t.kind)), busy);
+  // The SPIKE 2 and Chicago Gaming tables first; the Williams and Bally tables that could play a remake instead apart, folded
+  const convertible = tables.filter((t) => CONVERTIBLE.includes(t.kind));
+  const remakes = convertible.filter((t) => t.kind === 'remake');
+  renderConvertible('convert-list', convertible.filter((t) => t.kind !== 'remake'), busy, 'No table of the library needs converting for VPMU.');
+  renderConvertible('remake-list', remakes, busy);
+  $('remake-summary').textContent = `Williams and Bally tables that can play a remake instead (${remakes.length})`;
+  $('remake-tables').hidden = remakes.length === 0;
+  $('convert-options').hidden = convertible.length === 0;
   renderReady(tables.filter((t) => t.kind === 'vpmu'));
   renderOthers(tables.filter((t) => !CONVERTIBLE.includes(t.kind) && t.kind !== 'vpmu'));
   renderJobs(data);
@@ -354,7 +372,7 @@ function renderTables(data) {
 
 async function refreshTables() {
   try {
-    const data = await request('spike2-tables');
+    const data = await request('vpmu-tables');
     renderTables(data);
     const busy = data.scanning || data.converting;
     if (busy && !State.tablesPoll)
@@ -380,7 +398,7 @@ async function refreshTables() {
 async function scanTables() {
   showStatus('convert-status', '');
   try {
-    renderTables(await request('spike2-tables?scan=1', { method: 'POST' }));
+    renderTables(await request('vpmu-tables?scan=1', { method: 'POST' }));
   } catch (error) {
     showStatus('convert-status', error.message, 'error');
   }
@@ -394,7 +412,7 @@ async function convertTables() {
   if (replaced.length > 0 && !confirm(`The converted copies of ${replaced.map((t) => t.name).join(', ')} are replaced. Convert again?`))
     return;
   try {
-    await request('spike2-convert', {
+    await request('vpmu-convert', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ uuids, modsol: $('option-modsol').checked, linkDmd: $('option-link-dmd').checked })
@@ -407,7 +425,7 @@ async function convertTables() {
 }
 
 function cancelTables() {
-  request('spike2-tables?cancel=1', { method: 'POST' })
+  request('vpmu-tables?cancel=1', { method: 'POST' })
     .then(() => refreshTables())
     .catch((error) => showStatus('convert-status', `Failed to stop: ${error.message}`, 'error'));
 }
