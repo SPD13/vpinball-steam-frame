@@ -220,6 +220,7 @@ public:
    std::map<std::string, std::string> ImportMetadata(const std::string& tablesJson, const std::string& statsJson, int64_t restoreStartedAt);
 
    const std::filesystem::path& GetTablesPath() const { return m_config.tablesPath; }
+   const std::filesystem::path& GetRomsPath() const { return m_config.romsPath; } // Where PinMAME's (and VPMU's) ROMs go
    const std::filesystem::path& GetSharedPupVideosPath() const { return m_config.sharedPupVideosPath; }
    std::filesystem::path GetFullPath(const Table& table) const { return BuildPath(table.path); }
    std::filesystem::path GetImagePath(const Table& table) const { return table.image.empty() ? std::filesystem::path() : BuildPath(table.image); }

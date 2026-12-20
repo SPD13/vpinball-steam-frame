@@ -1136,11 +1136,13 @@ Files: `src/steamframe/SlowMotion.h/.cpp`, `AimAssist.h/.cpp`, `BottomFlippers.h
   none). The fork gives it PinMAME's folder when its own setting is empty (`Launcher::SetupVpmuFolder`), reads the set of a VPMU table as
   its ROM without giving it a ROM alias (`PupPacks::TableUse::vpmu`, `TableLibrary::ResolveGameAliases`), puts the 16:9 speaker panel in
   the default cabinet for a SPIKE 2 set (`DefaultCabinet::Load`), and tells the player, and the web server's missing ROMs, when the set
-  is missing (`Launcher::CheckVpmuRom`). Design, licences and the players' guide (ROM sets, converting tables): `docs/steam-frame/Stern SPIKE 2 Tables.md`.
+  is missing (`Launcher::CheckVpmuRom`). The Files page makes a SPIKE 2 set on the device from the game's SD card image, with the VPMU
+  app shipped in `plugins/vpmu/vpmu-app` (`RomSetBuilder`, route `romset-build`, 2026-12-20). Design, licences and the players' guide (ROM sets, converting tables): `docs/steam-frame/Stern SPIKE 2 Tables.md`.
 
 Files: `steamframe/vpmu.cmake` (new), `docs/steam-frame/Stern SPIKE 2 Tables.md` (new), `steamframe/steamframe.cmake`,
 `src/core/Settings_properties.inl`, `src/steamframe/Launcher.h/.cpp`, `src/steamframe/PupPacks.h/.cpp`, `src/steamframe/TableLibrary.h/.cpp`,
-`src/steamframe/DefaultCabinet.cpp`.
+`src/steamframe/DefaultCabinet.cpp`, `src/steamframe/RomSetBuilder.h/.cpp` (new), `src/steamframe/WebServerLibrary.cpp`, `lib/src/WebServer.h`,
+`src/assets/web/vpx.html`, `app.js`, `styles.css`.
 
 ## Effects on existing builds
 

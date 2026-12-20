@@ -180,6 +180,9 @@
                 <a href="#" onclick="return menuAction(openFixesDialog)">
                   Table and ROM fixes
                 </a>
+                <a href="#" onclick="return menuAction(openRomSetDialog)">
+                  SPIKE 2 ROM set from an SD card image
+                </a>
               </div>
             </div>
           </div>
@@ -195,6 +198,9 @@
       <div id="roms-help" class="roms-help" hidden>
         Play a table first. If its ROM is missing, it is registered: come back to this page and the missing ROMs are displayed
         below, with the folder to upload each zip file to.
+        <div class="roms-help-action">
+          Stern SPIKE 2 games: <button type="button" class="btn btn-secondary" onclick="openRomSetDialog()">Make a ROM set from an SD card image</button>
+        </div>
       </div>
 
       <div id="pup-alpha" class="alpha-warning" role="note" hidden>
@@ -476,6 +482,30 @@
       <span id="aliases-status" class="status-message tables-dialog-left"></span>
       <button type="button" class="btn btn-secondary" onclick="closeAliasesDialog()">Close</button>
       <button type="button" class="btn btn-primary" onclick="saveAliases()">Save</button>
+    </div>
+  </dialog>
+
+  <!-- The ROM set of a Stern SPIKE 2 game made from the game's SD card image (Advanced menu, and the ROM folder): uploaded to the Steam Frame,
+       made by the VPMU app, moved to the ROM folder, and the image deleted (steamframe/RomSetBuilder.h) -->
+  <dialog id="romset-dialog" class="tables-dialog romset-dialog">
+    <h2>SPIKE 2 ROM set from an SD card image</h2>
+    <p class="tables-dialog-hint">
+      The tables of Stern SPIKE 2 games run the real game with VPMU, which needs the game's ROM set, made from the game's software for
+      your machine. Choose its SD card image, the <code>.sdcard.raw.zip</code> file (or the <code>.sdcard.raw</code> in it): it is uploaded
+      to the Steam Frame, the VPMU app makes the set and checks it, the set goes to the ROM folder, and the image is deleted, whether the
+      set could be made or not. The set is named after the game and its code version, as tables ask for it (<code>godzilla_117h</code>).
+    </p>
+    <p class="tables-dialog-hint">
+      Keep this page open until the upload ends: the set is then made on the Steam Frame, and its progress shows below. Never share a
+      set: it is the maker's software.
+    </p>
+    <p id="romset-state" class="romset-state"></p>
+    <pre id="romset-log" class="romset-log" hidden></pre>
+    <div class="tables-dialog-actions">
+      <span id="romset-status" class="status-message tables-dialog-left"></span>
+      <button type="button" id="romset-cancel" class="btn btn-secondary" hidden onclick="cancelRomSet()">Stop</button>
+      <button type="button" class="btn btn-secondary" onclick="closeRomSetDialog()">Close</button>
+      <button type="button" id="romset-choose" class="btn btn-primary" onclick="chooseSdImage()">Choose the SD card image</button>
     </div>
   </dialog>
 

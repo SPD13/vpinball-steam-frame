@@ -48,6 +48,8 @@ target_sources(vpinball PRIVATE
    src/steamframe/ScoreTracker.cpp
    src/steamframe/TableFixes.h
    src/steamframe/TableFixes.cpp
+   src/steamframe/RomSetBuilder.h
+   src/steamframe/RomSetBuilder.cpp
    src/steamframe/VRRoomOption.h
    src/steamframe/VRRoomOption.cpp
    src/steamframe/VRSettingsItems.h
