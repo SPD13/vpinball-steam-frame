@@ -1136,13 +1136,17 @@ Files: `src/steamframe/SlowMotion.h/.cpp`, `AimAssist.h/.cpp`, `BottomFlippers.h
   none). The fork gives it PinMAME's folder when its own setting is empty (`Launcher::SetupVpmuFolder`), reads the set of a VPMU table as
   its ROM without giving it a ROM alias (`PupPacks::TableUse::vpmu`, `TableLibrary::ResolveGameAliases`), puts the 16:9 speaker panel in
   the default cabinet for a SPIKE 2 set (`DefaultCabinet::Load`), and tells the player, and the web server's missing ROMs, when the set
-  is missing (`Launcher::CheckVpmuRom`). The Files page makes a SPIKE 2 set on the device from the game's SD card image, with the VPMU
-  app shipped in `plugins/vpmu/vpmu-app` (`RomSetBuilder`, route `romset-build`, 2026-12-20). Design, licences and the players' guide (ROM sets, converting tables): `docs/steam-frame/Stern SPIKE 2 Tables.md`.
+  is missing (`Launcher::CheckVpmuRom`). The Spike 2 page of the browser (`assets/web/spike2.html`) makes a SPIKE 2 set on the device from the game's SD card image,
+  with the VPMU app shipped in `plugins/vpmu/vpmu-app` (`RomSetBuilder`, route `romset-build`, 2026-12-20), and converts the library's
+  tables for VPMU with vpmu-patcher, shipped in `plugins/vpmu/patcher` with the fork's portable table writer and MD2 in place of its
+  Windows-only parts (`steamframe/vpmu-patcher`, `TableConverter`, routes `spike2-tables` and `spike2-convert`, 2026-12-20). Design, licences and the players' guide (ROM sets, converting tables): `docs/steam-frame/Stern SPIKE 2 Tables.md`.
 
 Files: `steamframe/vpmu.cmake` (new), `docs/steam-frame/Stern SPIKE 2 Tables.md` (new), `steamframe/steamframe.cmake`,
 `src/core/Settings_properties.inl`, `src/steamframe/Launcher.h/.cpp`, `src/steamframe/PupPacks.h/.cpp`, `src/steamframe/TableLibrary.h/.cpp`,
-`src/steamframe/DefaultCabinet.cpp`, `src/steamframe/RomSetBuilder.h/.cpp` (new), `src/steamframe/WebServerLibrary.cpp`, `lib/src/WebServer.h`,
-`src/assets/web/vpx.html`, `app.js`, `styles.css`.
+`src/steamframe/DefaultCabinet.cpp`, `src/steamframe/RomSetBuilder.h/.cpp` (new), `src/steamframe/TableConverter.h/.cpp` (new),
+`src/steamframe/ChildProcess.h/.cpp` (new), `steamframe/vpmu-patcher/` (new), `src/steamframe/WebServerLibrary.cpp`, `lib/src/WebServer.h`,
+`src/assets/web/spike2.html`, `spike2.js` (new), `vpx.html`, `app.js`, `tables.html`, `scores.html`, `backup.html`, `styles.css`,
+`tests/test-child-process.cpp` (new).
 
 ## Effects on existing builds
 
@@ -1163,8 +1167,8 @@ Files: `steamframe/vpmu.cmake` (new), `docs/steam-frame/Stern SPIKE 2 Tables.md`
 - Standalone desktop builds write their log file and console from a `LogWriter` thread (section 24): the same lines, in the same order; those of the last moment may be missing after a crash.
 - Standalone desktop builds have the PinMAME plugin's `Cheat` setting on by default (section 6): WPC machines skip the checksum of their ROMs at power-on.
 - Every build: play also preloads the images named by a string literal of the table script (`Player.PreloadScriptImages`, on by default, section 28; not guarded, a candidate for upstream): no stop when the script first shows one of them, a longer first start and more memory on tables whose script names large images; and the texture manager logs the images that take 10 ms or more to load when drawn.
-- Standalone builds of Linux, macOS and windows-mingw ship VPMU in `plugins/vpmu`, on by default (section 45): CMake downloads it from
-  GitHub when it configures (`-DSTEAMFRAME_VPMU=OFF` to build offline without it); tables that do not create `VPMU.Controller` do not use it.
+- Standalone builds of Linux, macOS and windows-mingw ship VPMU in `plugins/vpmu`, on by default, with vpmu-patcher (section 45): CMake downloads them from
+  GitHub and PyPI when it configures (`-DSTEAMFRAME_VPMU=OFF` to build offline without it); tables that do not create `VPMU.Controller` do not use it.
 - The Visual Studio project files (`make/*.vcxproj`) were not updated. None of the new files is needed by a non-standalone build; the CMake build lists them.
 
 ## Files

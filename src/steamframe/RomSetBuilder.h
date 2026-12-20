@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "ChildProcess.h"
+
 #include <filesystem>
 #include <functional>
 #include <mutex>
@@ -55,7 +57,6 @@ public:
 private:
    RomSetBuilder() = default;
    void Run(std::filesystem::path app, std::filesystem::path image, std::filesystem::path romsPath);
-   void AddOutput(const std::string& text);
    void Finish(State state, const std::string& message);
 
    mutable std::mutex m_mutex;
@@ -64,8 +65,7 @@ private:
    Callbacks m_callbacks;
    int m_pid = 0; // The app's process while it runs
    bool m_cancelled = false;
-   bool m_lastLineOpen = false; // The last line of the log ended with a carriage return (a progress line), to be replaced by the next one
-   std::string m_pending; // Output not ended by a new line yet
+   OutputLines m_output; // The app's output, Status::log
 };
 
 }
