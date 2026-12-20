@@ -5,8 +5,14 @@ const TABS = [
   { id: 'recent', label: 'Recent', empty: 'No table was played yet' },
   { id: 'new', label: 'Newly added', empty: 'No table yet' },
   { id: 'played', label: 'Most played', empty: 'No table was played yet' },
-  { id: 'favorites', label: 'Favorites', empty: 'No favorite yet: use the star of a table' }
+  { id: 'favorites', label: 'Favorites', empty: 'No favorite yet: use the star of a table' },
+  // The tables running on VPMU (Stern SPIKE 2, Chicago Gaming...), as the picker's VPMU tab: only shown when the library has one
+  { id: 'vpmu', label: 'VPMU', empty: 'No table runs on VPMU: see the VPMU page', shown: () => State.tables.some(table => table.vpmu) }
 ];
+
+function isTabShown(tab) {
+  return !tab.shown || tab.shown();
+}
 
 const POLL_INTERVAL_MS = 3000; // Changes made in the application (favorites, new tables, played table) show up without reloading
 
@@ -79,6 +85,11 @@ async function fetchTables() {
     State.tables = data.tables || [];
     State.scanning = !!data.scanning;
     State.vr = data.vr !== false;
+    // A tab shown only with some tables: the list may gain or lose them
+    if (!isTabShown(TABS.find(tab => tab.id === State.tab)))
+      setTab('all');
+    else
+      renderTabs();
     render();
   } catch (error) {
     console.error('Error fetching tables:', error);
@@ -133,6 +144,9 @@ function getVisibleTables() {
     break;
   case 'favorites':
     tables = tables.filter(table => table.favorite);
+    break;
+  case 'vpmu':
+    tables = tables.filter(table => table.vpmu);
     break;
   }
   if (State.search)
@@ -195,7 +209,7 @@ function renderUnknownGames() {
 
 function renderTabs() {
   const container = $('tables-tabs');
-  container.replaceChildren(...TABS.map(tab => {
+  container.replaceChildren(...TABS.filter(isTabShown).map(tab => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'tables-tab' + (tab.id === State.tab ? ' current' : '');
