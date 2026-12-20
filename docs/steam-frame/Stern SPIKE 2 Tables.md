@@ -156,7 +156,9 @@ As of vpmu-patcher 0.2.12 (December 2026), from its README:
    - **Lamp fades** (`UseVPMModSol = 2`): the lamps and flashers fade as in the machine, instead of switching on and off. A script
      written for the old values (0 to 255) may then light its flashers wrong: try the table, and convert it again without the option if
      they do.
-   - **Show VPMU's display on the table's DMD flashers that have no link**: for a table whose display stays blank after the conversion.
+   - **Show VPMU's display on the table's DMD flashers that have no link**, ticked by default: a DMD flasher with no link shows VPX's
+     default display, which is not VPMU's, so without it the copy's DMD stays blank (Medieval Madness's VR DMD, for one). A flasher the
+     script draws keeps its own picture. Untick it only if a flasher shows VPMU's display where it should not.
 4. Each table gets its copy, ` (VPMU)` at the end of its name, in its folder; the original is not changed. The copy joins the library
    under that name, with the original's image (a conversion by map also copies the backglass and settings files to the new name). The
    page shows what vpmu-patcher did for each table, and why when it could not. A table marked **Converted** can be converted again, with
@@ -292,7 +294,7 @@ its frame rate: Star Wars LE ran at the full resolution of the headset, with the
 | "Not converted: ..." under a table | vpmu-patcher's reason. "... exists and VPX would run it instead of the new script": a `<table> (VPMU).vbs` file is in the table's folder; delete it from the Files page and convert again. |
 | "Python 3 (python3) could not start" | The conversion uses the Python 3 of SteamOS. A system without it (or Windows, which the page does not support yet) converts on a computer instead. |
 | The copy's flashers light wrong | It was converted with **Lamp fades**: convert it again without. |
-| The copy's display stays blank | Convert it again with **Show VPMU's display on the table's DMD flashers that have no link**. |
+| The copy's display stays blank | Convert it again with **Show VPMU's display on the table's DMD flashers that have no link** ticked (copies made before 2026-12-20 had it off by default). |
 
 ## 8. How it works
 

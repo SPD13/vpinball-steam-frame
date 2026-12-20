@@ -308,7 +308,7 @@ void WebServer::VpmuConvert(struct mg_connection *c, struct mg_http_message* hm)
    }
    TableConverter::Options options;
    options.modsol = body.value("modsol", false);
-   options.linkDmd = body.value("linkDmd", false);
+   options.linkDmd = body.value("linkDmd", true);
    TableConverter::Callbacks callbacks;
    callbacks.log = [](const string& line) { PLOGI << line; };
    callbacks.onFinished = [](const std::vector<TableConverter::Job>& done) {

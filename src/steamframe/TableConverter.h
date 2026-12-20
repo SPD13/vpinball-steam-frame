@@ -54,7 +54,7 @@ public:
    struct Options
    {
       bool modsol = false; // --modsol: lamp and flasher levels (UseVPMModSol = 2)
-      bool linkDmd = false; // --link-dmd: DMD flashers with no link shown by VPMU
+      bool linkDmd = true; // --link-dmd: DMD flashers with no link shown by VPMU (VPX's default display, their fallback, is not VPMU's)
    };
 
    struct Status
