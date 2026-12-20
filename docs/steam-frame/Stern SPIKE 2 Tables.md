@@ -12,6 +12,9 @@ often made from an existing table. The Frame does both itself, from the **VPMU**
 with the game: the VPMU app, which makes ROM sets, and [vpmu-patcher](https://github.com/stenou/vpmu-patcher), which converts tables.
 A computer can do both too.
 
+**▶ [See this in video](https://youtu.be/8jkbyk_3pjQ)** · **[Step-by-step tutorial](../tutorials/SPIKE%202%20Tables%20with%20VPMU.md)**: a ROM set made from
+the SD card image, a table made for VPMU, a table converted on the Frame, and the VPMU tab.
+
 - [1. What you need](#1-what-you-need)
 - [2. The short way](#2-the-short-way)
 - [3. Make the ROM set](#3-make-the-rom-set)
