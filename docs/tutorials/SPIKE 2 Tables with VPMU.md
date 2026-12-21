@@ -83,7 +83,8 @@ The table's page says it: *Runs on VPMU: the game of a Stern SPIKE 2 or Chicago 
 
 VPMU boots the machine's own program, as the real machine does: the table takes a few seconds longer to start. This table loads VPMU
 the older way (it uses `spike2.vbs`), so VPMU shows a notice on the glass: *This table's script is out of date for this version of
-VPMU*. It still plays; a newer version of the table, or a conversion (step 5), removes the notice.
+VPMU*. It still plays; a newer version of the table will remove the notice. The copies the VPMU page converts (step 5) start the new
+way, without it.
 
 ![The machine booting, and VPMU's notice](img/vpmu-11-notice.jpg)
 
