@@ -6,7 +6,8 @@ unchanged beside this file (vpmu_patcher/, maps/, its LICENSE), with olefile (BS
 - frame_cfb.py, which writes the whole table file, in place of vpxfile.write_patched (the Windows structured-storage API).
 
     python3 frame_patcher.py scan <tables.json>      one JSON line per table of the list (a JSON array of paths): what the patcher would do
-    python3 frame_patcher.py convert <table> [vpmu-patcher's options]     vpmu-patcher's own command line
+    python3 frame_patcher.py convert <table> [vpmu-patcher's options]     vpmu-patcher's own command line, writing VPMU's new start
+                                                                           of a script (see OLD_START)
 
 The scan asks the patcher's own rules, without writing anything nor needing a ROM set:
 - "vpmu": the table is made for VPMU already (it creates VPMU.Controller, was patched by vpmu-patcher, or loads spike2.vbs and the patch
@@ -36,6 +37,54 @@ def setup():
 
 LOAD = re.compile(r'\bLoadVPM(?:ALT)?\s*\(?\s*"[^"]*"\s*,\s*"([^"]+\.vbs)"', re.I)
 VPMU = re.compile(r'CreateObject\s*\(\s*"VPMU\.Controller"', re.I)
+
+# VPMU's start of a table's script since VPMU 1.2.16: make VPMU's controller and name the game, on one line, after controller.vbs.
+# Naming the game adds the system script (spike2.vbs, cgc.vbs), which the plugin holds, to the table's script, then does the rest of
+# controller.vbs's LoadVPMALT (the table's options, B2S.Server beside VPMU for the backglass and DOF). vpmu-patcher 0.2.12 still writes
+# the older start, LoadVPMALT "", "spike2.vbs", 3.61: it runs through the small spike2.vbs VPMU leaves in VPX's scripts folder, and VPMU
+# shows a notice on the playfield each time the game starts ("This table's script is out of date for this version of VPMU").
+OLD_START = re.compile(r'^(?P<indent>[ \t]*)(?:Call[ \t]+)?LoadVPMALT[ \t]*\(?[ \t]*"[^"\r\n]*"[ \t]*,[ \t]*"(?:spike2|cgc)\.vbs"'
+                       r'[ \t]*,[ \t]*[0-9.]+[ \t]*\)?(?P<rest>[ \t]*(?:\'[^\r\n]*)?)(?=\r?$)', re.I | re.M)
+NEW_START = 'Set Controller = CreateObject("VPMU.Controller") : Controller.GameName = cGameName'
+NEW_START_CHANGE = "start VPMU's controller and name the game (VPMU 1.2.16's start of a script), in place of loading %s"
+# A table that carries its own copy of controller.vbs's loader subs may have an older LoadController(TableType): VPMU calls
+# LoadController "VPMALT", "", "", 0, which that one refuses (wrong number of arguments, under On Error Resume Next), so B2S.Server
+# would not start. The new start calls it then, as the table's LoadVPMALT did; LoadVPinMAME in it does nothing by then (VPMU's).
+OWN_LOAD_CONTROLLER = re.compile(r'^[ \t]*(?:Public[ \t]+|Private[ \t]+)?Sub[ \t]+LoadController[ \t]*\([ \t]*\w+[ \t]*\)', re.I | re.M)
+
+
+def new_start(text):
+    """The script with VPMU's new start in place of the older one, and the system script it loaded ("" when none)."""
+    loaded = [m[0] for m in OLD_START.finditer(text)]
+    if not loaded:
+        return text, ""
+    system = re.search(r'"((?:spike2|cgc)\.vbs)"', loaded[0], re.I)[1].lower()
+    start = NEW_START + (' : LoadController "VPMALT"' if OWN_LOAD_CONTROLLER.search(text) else "")
+    return OLD_START.sub(lambda m: m["indent"] + start + m["rest"], text), system
+
+
+def convert_to_new_start():
+    """vpmu-patcher's results, as its command line takes them from its modules, with VPMU's new start (see OLD_START)."""
+    from vpmu_patcher import convert, godzilla, script
+
+    patch = script.patch
+
+    def patch_new_start(*args, **kwargs):
+        patched = patch(*args, **kwargs)
+        patched.script, system = new_start(patched.script)
+        if system:
+            patched.changes.append(NEW_START_CHANGE % system)
+        return patched
+    script.patch = patch_new_start
+
+    for engine in (convert, godzilla):
+        class Conversion(engine.Conversion):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.script, system = new_start(self.script)
+                if system:
+                    print("  * " + NEW_START_CHANGE % system)
+        engine.Conversion = Conversion
 
 
 def read_script(path):
@@ -105,6 +154,7 @@ def main(argv):
     if argv[:1] == ["scan"] and len(argv) == 2:
         return scan(argv[1])
     if argv[:1] == ["convert"]:
+        convert_to_new_start()
         from vpmu_patcher import cli
         return cli.main(argv[1:])
     print("usage: frame_patcher.py scan <tables.json> | convert <table> [options]", file=sys.stderr)

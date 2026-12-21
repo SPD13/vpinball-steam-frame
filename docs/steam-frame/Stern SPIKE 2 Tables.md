@@ -289,7 +289,7 @@ its frame rate: Star Wars LE ran at the full resolution of the headset, with the
 | "The table can not work: ROM set missing" | The set the table names is not in the ROM folder. The message names it, and the web page lists it with the missing ROMs. Make it (section 3), or upload one made on a computer as it is, without renaming it. |
 | "The table can not work: VPMU is off" | VPMU was turned off. Turn it on again in the settings of the plugins (VPMU, Enable), then start the table again. |
 | A table of a SPIKE 2 game reports a missing ROM, or its game does not start, though you made the set | The table is not made for VPMU: it asks PinMAME for the game, and PinMAME does not run SPIKE 2. Play its ` (VPMU)` copy, or convert it (section 4). |
-| The table says its script is out of date | It loads `spike2.vbs` itself, the older way. It still plays; VPMU will drop that way one day. A newer version of the table, or vpmu-patcher (the VPMU page offers its script update), fixes it. |
+| The table says its script is out of date | It loads `spike2.vbs` (or `cgc.vbs`) itself, the way tables started before VPMU 1.2.16. It still plays; VPMU will drop that way one day. A ` (VPMU)` copy the VPMU page converted before 2026-12-21 starts that way too: convert its original again (section 4), as copies now start the new way. A table made for VPMU that way (Star Wars LE, for one) is listed as ready and not converted: a newer version of the table fixes it. |
 | The game's code version differs from the set | Each table works with the set it names. Make the set of that version. |
 | The VPMU page lists a table under **Other tables** | VPMU does not run its game, or vpmu-patcher has no conversion for it: the reason is under its name (section 4, "How the Frame picks the tables it can convert"). |
 | A new table is missing from the page's lists | It was added after the page was opened: click **Scan the library again**. |
@@ -388,7 +388,7 @@ without it.
   plugins folder) with `ChildProcess`, under `nice -n 10`, one task at a time in a thread of its own. The scan results are kept in memory
   per table file (size and date, and the date of its `.vbs`), so the page scans only new and changed tables; the list of paths goes in a
   temporary file. A conversion writes `<table> (VPMU).vpx` beside the table (`-o`; `--force` when the copy exists; `--rom` with the set's
-  zip from the ROM folder for a conversion by map; `--modsol`, `--link-dmd` from the page), then the library is rescanned and each new
+  zip from the ROM folder for a conversion by map; `--modsol`, `--link-dmd` from the page; the fork's layer then writes VPMU 1.2.16's start, `Set Controller = CreateObject("VPMU.Controller") : Controller.GameName = cGameName`, in place of the `LoadVPMALT "", "spike2.vbs", 3.61` that vpmu-patcher 0.2.12 still writes, which makes VPMU show its out-of-date notice; a table with its own one-argument `LoadController` gets `: LoadController "VPMALT"` after it, or B2S.Server would not start), then the library is rescanned and each new
   table gets its original's image (`TableLibrary::SetImage`). **Stop** kills the process group and removes the `.partial` file the
   patcher was writing. Not on Windows yet (no Python there by default; vpmu-patcher.exe does it).
 - **The tables vpmu-patcher writes** (`PupPacks::GetTableUse`): their script names the set twice, `B2ScGameName = "afm_113b"` (the
