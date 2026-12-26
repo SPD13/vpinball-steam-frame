@@ -894,6 +894,13 @@ bool FolderHasBackglass(const fs::path& folder)
    return false;
 }
 
+// Whether a backglass has the name of a table of the same folder
+bool IsNamedAfterTable(const fs::path& backglass, const std::vector<fs::path>& files)
+{
+   const string stem = ToLower(backglass.stem().string());
+   return std::any_of(files.begin(), files.end(), [&stem](const fs::path& file) { return HasExtension(file, ".vpx") && ToLower(file.stem().string()) == stem; });
+}
+
 }
 
 bool TableLibrary::OrganizeRootUpload(const fs::path& file)
@@ -1142,45 +1149,99 @@ std::vector<fs::path> TableLibrary::ListRootFiles() const
 }
 
 // A downloaded backglass seldom has the name of its table ('Metallica Remastered - Pro.directb2s' for 'Metallica Remastered (Pro) - fAthAwg
-// v1.3c.vpx', 'Medieval Madness (Williams 1997).directb2s' for 'Medieval_Madness.vpx'): its table is the only one without backglass whose name
-// holds all of its words, or all of whose words it holds. The tables are looked for in the folder, as the scan registering an uploaded table
-// may not have run yet.
-std::optional<fs::path> TableLibrary::FindBackglassTable(const fs::path& backglass, const std::vector<fs::path>& rootFiles) const
+// v1.3c.vpx', 'Medieval Madness (Williams 1997).directb2s' for 'Medieval_Madness.vpx'): the tables it may be for are the ones without
+// backglass whose name holds all of its words, or all of whose words it holds. The tables are looked for in the folder, as the scan
+// registering an uploaded table may not have run yet.
+std::vector<TableLibrary::TableVersions> TableLibrary::FindBackglassTables(const fs::path& backglass, const std::vector<fs::path>& rootFiles) const
 {
    std::set<string> rootNames;
    for (const fs::path& file : rootFiles)
       rootNames.insert(ToLower(file.filename().string()));
    const std::vector<string> words = NameWords(backglass.stem().string());
-   std::vector<fs::path> matches;
+   std::map<std::vector<string>, TableVersions> matches; // By the words of the name, without the one the conversions for VPMU add
    for (const fs::path& vpx : ListTableFiles(m_config.tablesPath, 0)) {
       const bool atRoot = RelativePath(vpx).find('/') == string::npos;
       const bool hasBackglass = atRoot ? rootNames.contains(ToLower(vpx.stem().string()) + ".directb2s") : FolderHasBackglass(vpx.parent_path());
-      if (!hasBackglass && NamesMatch(words, NameWords(vpx.stem().string())))
-         matches.push_back(vpx);
+      std::vector<string> tableWords = NameWords(vpx.stem().string());
+      if (hasBackglass || !NamesMatch(words, tableWords))
+         continue;
+      std::erase(tableWords, "vpmu");
+      matches[tableWords].push_back(vpx);
    }
-   if (matches.size() > 1)
-      Log(LogLevel::Info, "Backglass " + backglass.filename().string() + " left as it is: it matches several tables");
-   return matches.size() == 1 ? std::optional(matches[0]) : std::nullopt;
+   std::vector<TableVersions> tables;
+   for (auto& [name, versions] : matches) {
+      std::sort(versions.begin(), versions.end(), [](const fs::path& a, const fs::path& b) { // The original first
+         const size_t sizeA = a.filename().string().size(), sizeB = b.filename().string().size();
+         return sizeA != sizeB ? sizeA < sizeB : a < b;
+      });
+      tables.push_back(std::move(versions));
+   }
+   return tables;
+}
+
+// Moves a backglass along a table, under the name of the table, with a copy along each other version of it
+bool TableLibrary::MoveBackglass(const fs::path& backglass, const TableVersions& tables) const
+{
+   bool placed = false;
+   for (size_t i = tables.size(); i-- > 0;) {
+      const fs::path target = fs::path(tables[i]).replace_extension(".directb2s");
+      std::error_code ec;
+      if (i > 0)
+         fs::copy_file(backglass, target, ec);
+      else
+         fs::rename(backglass, target, ec);
+      if (ec)
+         Log(LogLevel::Error, "Failed to " + string(i > 0 ? "copy " : "move ") + backglass.string() + " to " + target.string() + ": " + ec.message());
+      else
+         Log(LogLevel::Info, "Backglass " + backglass.filename().string() + (i > 0 ? " copied" : " moved") + " along its table, as " + RelativePath(target));
+      placed |= !ec;
+   }
+   return placed;
 }
 
 // A backglass uploaded to the root goes along its table, under the name of the table
 void TableLibrary::PlaceRootBackglass(const fs::path& backglass)
 {
    const std::vector<fs::path> rootFiles = ListRootFiles();
-   const string lowerName = ToLower(backglass.filename().string());
-   for (const fs::path& file : rootFiles)
-      if (HasExtension(file, ".vpx") && lowerName == ToLower(file.stem().string()) + ".directb2s")
-         return; // Already named after its table
-   const std::optional<fs::path> vpx = FindBackglassTable(backglass, rootFiles);
-   if (!vpx)
+   if (IsNamedAfterTable(backglass, rootFiles))
       return;
-   const fs::path target = fs::path(*vpx).replace_extension(".directb2s");
-   std::error_code ec;
-   fs::rename(backglass, target, ec);
-   if (ec)
-      Log(LogLevel::Error, "Failed to move " + backglass.string() + " to " + target.string() + ": " + ec.message());
-   else
-      Log(LogLevel::Info, "Backglass " + backglass.filename().string() + " moved along its table, as " + RelativePath(target));
+   const std::vector<TableVersions> tables = FindBackglassTables(backglass, rootFiles);
+   if (tables.size() == 1)
+      MoveBackglass(backglass, tables[0]);
+   else if (tables.size() > 1)
+      Log(LogLevel::Info, "Backglass " + backglass.filename().string() + " left as it is: it matches several tables, to choose from in the web page");
+}
+
+std::vector<TableLibrary::UnplacedBackglass> TableLibrary::GetUnplacedBackglasses() const
+{
+   std::vector<UnplacedBackglass> list;
+   const std::vector<fs::path> rootFiles = ListRootFiles();
+   for (const fs::path& file : rootFiles) {
+      if (!HasExtension(file, ".directb2s") || IsNamedAfterTable(file, rootFiles))
+         continue;
+      UnplacedBackglass backglass { file.filename().string(), {} };
+      for (const TableVersions& versions : FindBackglassTables(file, rootFiles))
+         backglass.tables.push_back(versions[0].stem().string());
+      if (!backglass.tables.empty())
+         list.push_back(std::move(backglass));
+   }
+   std::sort(list.begin(), list.end(), [](const UnplacedBackglass& a, const UnplacedBackglass& b) { return a.file < b.file; });
+   return list;
+}
+
+bool TableLibrary::PlaceBackglass(const string& file, const string& table)
+{
+   std::lock_guard lock(m_operationMutex);
+   // The names come from the web page: only what GetUnplacedBackglasses lists is accepted
+   const std::vector<fs::path> rootFiles = ListRootFiles();
+   for (const fs::path& backglass : rootFiles) {
+      if (backglass.filename().string() != file || !HasExtension(backglass, ".directb2s") || IsNamedAfterTable(backglass, rootFiles))
+         continue;
+      for (const TableVersions& versions : FindBackglassTables(backglass, rootFiles))
+         if (versions[0].stem().string() == table)
+            return MoveBackglass(backglass, versions);
+   }
+   return false;
 }
 
 // A table uploaded to the root goes into a folder of its own, with its companion files
@@ -1217,7 +1278,11 @@ void TableLibrary::MoveRootTable(std::vector<Table>& tables, const fs::path& vpx
    // Its backglass, uploaded first under another name
    if (!hasBackglass)
       for (const fs::path& backglass : strayBackglasses)
-         if (FindBackglassTable(backglass, rootFiles) == vpx) {
+         if (std::vector<TableVersions> tables = FindBackglassTables(backglass, rootFiles); tables.size() == 1 && std::erase(tables[0], vpx) > 0) {
+            for (const fs::path& version : tables[0]) { // Its other version has no backglass either
+               std::error_code copyError;
+               fs::copy_file(backglass, fs::path(version).replace_extension(".directb2s"), copyError);
+            }
             files.emplace_back(backglass, fs::path(vpx.filename()).replace_extension(".directb2s"));
             break;
          }

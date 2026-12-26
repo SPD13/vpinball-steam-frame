@@ -452,6 +452,39 @@ TEST_CASE("TableLibrary: tables uploaded to the root get a folder of their own, 
    Fixture::Touch(f.tables / "Star.directb2s"); // Star Trek (root) and Star Trek.Pro (folder)
    CHECK(library.OrganizeRootUpload(f.tables / "Star.directb2s"));
    CHECK(fs::exists(f.tables / "Star.directb2s"));
+   // ...until a table is chosen
+   const auto findStar = [&library]() -> std::vector<string> {
+      for (const TableLibrary::UnplacedBackglass& backglass : library.GetUnplacedBackglasses())
+         if (backglass.file == "Star.directb2s")
+            return backglass.tables;
+      return {};
+   };
+   CHECK(findStar() == std::vector<string> { "Star Trek", "Star Trek.Pro" });
+   CHECK_FALSE(library.PlaceBackglass("Star.directb2s", "Medieval_Madness"));
+   CHECK_FALSE(library.PlaceBackglass("../Star.directb2s", "Star Trek"));
+   CHECK(library.PlaceBackglass("Star.directb2s", "Star Trek.Pro"));
+   CHECK(fs::exists(f.tables / "Star-Trek-Pro" / "Star Trek.Pro.directb2s"));
+   CHECK(findStar().empty());
+
+   // A table and its conversion for VPMU both get the backglass, and are one choice
+   const string sword = "Black Knight Sword Of Rage LE (Stern 2019)";
+   Fixture::Touch(f.tables / "Sword" / (sword + ".vpx"));
+   Fixture::Touch(f.tables / "Sword-2" / (sword + " (VPMU).vpx"));
+   Fixture::Touch(f.tables / "Black Knight Sword of Rage (Stern 2019).directb2s", "sword");
+   CHECK(library.OrganizeRootUpload(f.tables / "Black Knight Sword of Rage (Stern 2019).directb2s"));
+   CHECK_FALSE(fs::exists(f.tables / "Black Knight Sword of Rage (Stern 2019).directb2s"));
+   CHECK(Fixture::Read(f.tables / "Sword" / (sword + ".directb2s")) == "sword");
+   CHECK(Fixture::Read(f.tables / "Sword-2" / (sword + " (VPMU).directb2s")) == "sword");
+   // The same, with the backglass uploaded before the second version
+   fs::remove(f.tables / "Sword" / (sword + ".directb2s"));
+   fs::remove_all(f.tables / "Sword-2");
+   Fixture::Touch(f.tables / "Black Knight Sword of Rage (Stern 2019).directb2s", "sword");
+   Fixture::Touch(f.tables / (sword + " (VPMU).vpx"));
+   CHECK(library.OrganizeRootUpload(f.tables / (sword + " (VPMU).vpx")));
+   CHECK(Fixture::Read(f.tables / "Sword" / (sword + ".directb2s")) == "sword");
+   CHECK(Fixture::Read(f.tables / "Black-Knight-Sword-Of-Rage-LE-Stern-2019-VPMU" / (sword + " (VPMU).directb2s")) == "sword");
+   fs::remove_all(f.tables / "Sword");
+   fs::remove_all(f.tables / "Black-Knight-Sword-Of-Rage-LE-Stern-2019-VPMU");
 
    // A table in play stays at the root
    Fixture::Touch(f.tables / "Played.vpx");

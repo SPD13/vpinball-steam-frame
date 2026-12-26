@@ -196,6 +196,7 @@ const UploadQueue = {
     }
     refreshFiles();
     updateTablePatches();
+    updateBackglasses();
   }
 };
 
@@ -615,8 +616,62 @@ function removeTablePatch(patch) {
     .catch((error) => console.error('Error removing the table patch:', error));
 }
 
+// Backglasses uploaded to the root whose name fits several tables: the user chooses one (see TableLibrary::GetUnplacedBackglasses)
+function renderBackglasses(backglasses) {
+  const list = byId('backglasses-list');
+  list.replaceChildren();
+  for (const backglass of backglasses) {
+    const item = document.createElement('li');
+    item.className = 'missing-roms-table table-patch';
+    const name = document.createElement('div');
+    name.className = 'missing-roms-table-name';
+    name.textContent = backglass.file;
+    const choice = document.createElement('div');
+    choice.className = 'table-patch-choice';
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', `Table of ${backglass.file}`);
+    if (backglass.tables.length > 1)
+      select.add(new Option('Choose a table...', ''));
+    for (const table of backglass.tables)
+      select.add(new Option(table, table));
+    const button = document.createElement('button');
+    button.className = 'btn btn-secondary';
+    button.textContent = 'Use';
+    button.disabled = !select.value;
+    select.onchange = () => { button.disabled = !select.value; };
+    button.onclick = () => {
+      button.disabled = true;
+      placeBackglass(backglass.file, select.value);
+    };
+    choice.append(select, button);
+    item.append(name, choice);
+    list.appendChild(item);
+  }
+  byId('backglasses').hidden = backglasses.length === 0;
+}
+
+function updateBackglasses() {
+  if (!byId('backglasses')) // A page cached from before the panel existed
+    return;
+  fetch('backglasses')
+    .then((response) => response.ok ? response.json() : { backglasses: [] })
+    .then((data) => renderBackglasses(data.backglasses || []))
+    .catch((error) => console.error('Error fetching the backglasses:', error));
+}
+
+function placeBackglass(file, table) {
+  fetch(`backglasses?file=${encodeURIComponent(file)}&table=${encodeURIComponent(table)}`, { method: 'POST' })
+    .then((response) => {
+      if (!response.ok)
+        alert(`${file} could not be moved along ${table}.`);
+      return refreshFiles(); // Also updates the panel
+    })
+    .catch((error) => console.error('Error placing the backglass:', error));
+}
+
 function updateMissingRoms(directory) {
   updateTablePatches();
+  updateBackglasses();
   updateFolderSwitch(directory);
   updateMissingPups(directory);
   updatePupOptions(directory);

@@ -59,6 +59,8 @@ private:
    void RomSetBuild(struct mg_connection *c, struct mg_http_message* hm);
    // The table patches (.dif) uploaded, and what became of them (see steamframe/TablePatcher.h)
    void TablePatches(struct mg_connection *c, struct mg_http_message* hm);
+   // The uploaded backglasses that several tables may use, and the choice of one
+   void Backglasses(struct mg_connection *c, struct mg_http_message* hm);
    // The library's tables as vpmu-patcher sees them, and their conversion to run on VPMU (see steamframe/TableConverter.h)
    void VpmuTables(struct mg_connection *c, struct mg_http_message* hm);
    void VpmuConvert(struct mg_connection *c, struct mg_http_message* hm);
