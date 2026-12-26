@@ -504,6 +504,7 @@ fi
 
 LIBWINEVBS_EXPECTED_SHA="${LIBWINEVBS_SHA}"
 LIBWINEVBS_FOUND_SHA="$([ -f libwinevbs/cache.txt ] && cat libwinevbs/cache.txt || echo "")"
+LIBWINEVBS_EXPECTED_SHA="${LIBWINEVBS_EXPECTED_SHA}-fmtnum1" # Steam Frame Edition: -fmtnum1 for the patches of steamframe/patches/libwinevbs
 
 if [ "${LIBWINEVBS_EXPECTED_SHA}" != "${LIBWINEVBS_FOUND_SHA}" ]; then
    echo "Building libwinevbs. Expected: ${LIBWINEVBS_EXPECTED_SHA}, Found: ${LIBWINEVBS_FOUND_SHA}"
@@ -516,6 +517,7 @@ if [ "${LIBWINEVBS_EXPECTED_SHA}" != "${LIBWINEVBS_FOUND_SHA}" ]; then
    tar xzf libwinevbs-${LIBWINEVBS_SHA}.tar.gz
    mv libwinevbs-${LIBWINEVBS_SHA} libwinevbs
    cd libwinevbs
+   for p in ../../../../../steamframe/patches/libwinevbs/*.patch; do patch -p1 < "$p"; done # Steam Frame Edition: FormatNumber of a large Single
    cmake \
       -DPLATFORM=macos \
       -DARCH=arm64 \

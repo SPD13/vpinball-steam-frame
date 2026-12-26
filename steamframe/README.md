@@ -13,6 +13,7 @@ upstream's files only get small, guarded hooks into it.
 | Dependencies the fork adds (libarchive) | `steamframe/deps/*.sh`, run by one line of each `platforms/*/external.sh` |
 | Patches of bgfx (Steam Frame Vulkan driver, foveated rendering) | `steamframe/patches/bgfx/`, applied in order by `platforms/linux-aarch64/external.sh` |
 | Patches of libspatialaudio (soundfield rotation fade, see `docs/Spatial Audio Crackle When Turning the Head.md`) | `steamframe/patches/libspatialaudio/`, applied by the `external.sh` of macos-arm64, macos-x64, linux-aarch64, linux-x64 and windows-mingw-x64 |
+| Patches of libwinevbs (`FormatNumber` of a number from 1E+07 held as a Single, as the values of `Table1.Option`: "Type mismatch") | `steamframe/patches/libwinevbs/`, applied by the `external.sh` of the same platforms |
 | Tools to sync with upstream and regenerate the shaders; offline test of the spatial audio rotator; `top-tables.py`, which builds `docs/steam-frame/Top Tables.md` | `steamframe/tools/` |
 | Lobby rooms: Blender scenes, bake and export to VPX tables, credits of their CC0 assets (the tables are `src/assets/lobby*.vpx`) | `steamframe/lobby-room/` |
 | README of the fork (shown by GitHub before the root one, which stays upstream's) | `.github/README.md` |
@@ -115,7 +116,7 @@ The workspace folder holds, side by side:
 
 ### Patches of the dependencies
 
-The fork patches dependencies that upstream downloads and builds in `platforms/*/external.sh`: bgfx and libspatialaudio (table
+The fork patches dependencies that upstream downloads and builds in `platforms/*/external.sh`: bgfx, libspatialaudio and libwinevbs (table
 above), and libpinmame until the sync of 2026-12-05. Each block applies the `*.patch` of its folder in `steamframe/patches/` after the download, and its cache key
 carries a tag (`-turnip7`, `-rotfix1`) so that existing dependency builds rebuild. The tag is added on a line of its own, after the
 `*_FOUND_SHA` line (`BGFX_EXPECTED_SHA="${BGFX_EXPECTED_SHA}-turnip7"`), and the fork's build options are lines inserted among upstream's
