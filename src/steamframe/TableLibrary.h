@@ -136,9 +136,20 @@ public:
    //   first under another name. A table replacing one of the root keeps its entry, its 'cache/<table>' folder and a copy of the root 'user'
    //   and 'music' folders the player shares between the tables of the root;
    // - a .directb2s goes along the only table without backglass whose file name holds all of its words, or all of whose words it holds, and
-   //   is renamed after it.
+   //   is renamed after it. A table and its conversion for VPMU ('<table> (VPMU).vpx') both get it. When several other tables match, it
+   //   stays at the root until one is chosen (see GetUnplacedBackglasses).
    // The tables already at the root are left there. Returns false when the library was busy: the scan that follows the upload does it.
    bool OrganizeRootUpload(const std::filesystem::path& file);
+
+   // The backglasses at the root of the tables folder that go with no table yet, and the tables without backglass they may be for
+   struct UnplacedBackglass
+   {
+      std::string file; // File name
+      std::vector<std::string> tables; // File names, without extension. A table and its conversion for VPMU are one choice, the table.
+   };
+   std::vector<UnplacedBackglass> GetUnplacedBackglasses() const;
+   // Moves one along the table chosen, one of its 'tables'. False when it is not possible (anymore).
+   bool PlaceBackglass(const std::string& file, const std::string& table);
 
    // An archive holding only music (audio files, and readme or cover files), uploaded into a table folder ('Music - Aliens.zip'): tables
    // play their music from the 'music' folder along them, so the files are extracted there (a 'music' folder at the top of the archive
@@ -271,7 +282,9 @@ private:
    void OrganizePendingUploads(std::vector<Table>& tables);
    void OrganizeRootFile(std::vector<Table>& tables, const std::filesystem::path& file);
    std::vector<std::filesystem::path> ListRootFiles() const;
-   std::optional<std::filesystem::path> FindBackglassTable(const std::filesystem::path& backglass, const std::vector<std::filesystem::path>& rootFiles) const;
+   using TableVersions = std::vector<std::filesystem::path>; // The same table, as it is and converted for VPMU
+   std::vector<TableVersions> FindBackglassTables(const std::filesystem::path& backglass, const std::vector<std::filesystem::path>& rootFiles) const;
+   bool MoveBackglass(const std::filesystem::path& backglass, const TableVersions& tables) const;
    void PlaceRootBackglass(const std::filesystem::path& backglass);
    void MoveRootTable(std::vector<Table>& tables, const std::filesystem::path& vpx);
    std::filesystem::path GetRejectedArchivesPath() const;

@@ -61,6 +61,7 @@ WebServer::RouteHandler WebServer::GetLibraryRoute(struct mg_http_message* hm)
       { "/missing-roms", &WebServer::MissingRoms },
       { "/romset-build", &WebServer::RomSetBuild },
       { "/table-patches", &WebServer::TablePatches },
+      { "/backglasses", &WebServer::Backglasses },
       { "/vpmu-tables", &WebServer::VpmuTables },
       { "/vpmu-convert", &WebServer::VpmuConvert },
       { "/tables", &WebServer::Tables },
@@ -160,6 +161,28 @@ void WebServer::RomSetBuild(struct mg_connection *c, struct mg_http_message* hm)
    static constexpr const char* states[] = { "idle", "running", "done", "failed" };
    const string response = json { { "state", states[static_cast<int>(status.state)] }, { "image", status.image }, { "log", status.log },
       { "sets", status.sets }, { "message", status.message }, { "romsFolder", PathToUTF8(g_launcher->GetTableLibrary().GetRomsPath()) } }.dump();
+   mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.c_str());
+}
+
+// GET: the backglasses (.directb2s) of the root of the tables folder that go with no table yet, and the tables they may be for (see
+// TableLibrary::GetUnplacedBackglasses). POST with 'file' and 'table', one of each: moves the backglass along the table.
+void WebServer::Backglasses(struct mg_connection *c, struct mg_http_message* hm)
+{
+   VPinballLib::TableLibrary& library = g_launcher->GetTableLibrary();
+   if (mg_strcmp(hm->method, mg_str("POST")) == 0) {
+      string file, table;
+      if (!ValidatePathParameter(c, hm, "file", file) || !ValidatePathParameter(c, hm, "table", table))
+         return;
+      if (!library.PlaceBackglass(file, table)) {
+         mg_http_reply(c, STATUS_CONFLICT, "", "%s", RESPONSE_CONFLICT);
+         return;
+      }
+      SetLastUpdate();
+   }
+   json list = json::array();
+   for (const VPinballLib::TableLibrary::UnplacedBackglass& backglass : library.GetUnplacedBackglasses())
+      list.push_back({ { "file", backglass.file }, { "tables", backglass.tables } });
+   const string response = json { { "backglasses", list } }.dump(-1, ' ', false, json::error_handler_t::replace);
    mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.c_str());
 }
 

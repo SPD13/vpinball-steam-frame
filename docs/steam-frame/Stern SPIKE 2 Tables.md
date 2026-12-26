@@ -223,7 +223,8 @@ On a computer, vpmu-patcher converts one table at a time, and takes maps of your
 3. Drag the table onto `vpmu-patcher.exe`. A window shows what it did; press Enter to close it.
 4. The new table is in the same folder, with ` (VPMU)` at the end of its name: `Godzilla (Stern 2021) (VPMU).vpx`. The original table is
    not changed.
-5. The backglass is found by the table's file name: copy the table's `.directb2s` file to the same name as the new table,
+5. The backglass is found by the table's file name: a `.directb2s` uploaded to the root of the tables folder goes along both the table and
+   its conversion. When the original already had its own before, copy that file to the name of the new table,
    `Godzilla (Stern 2021) (VPMU).directb2s`.
 
 vpmu-patcher also lists Visual Pinball X with VPMU on the computer among its requirements: the Windows setup of section 3 sets that up

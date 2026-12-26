@@ -779,7 +779,9 @@ floating in the room. They get a pinball cabinet instead: a Williams WPC standar
   replaces a registered root table, the entry keeps its uuid (path and image updated), `cache/<table>` moves along, the root `user` and
   `music` folders are copied, and `Config::onTableMoved` updates `lobby-room.json` (`Launcher::OnTableMoved`). A `.directb2s` named after no
   root table goes with the only table without backglass (found in the folder, so before the scan registers a new table) whose name words
-  contain its words or are contained in them (4 letters at least), renamed `<table>.directb2s`; several matches leave it in place. A table
+  contain its words or are contained in them (4 letters at least), renamed `<table>.directb2s`. A table and its conversion for VPMU
+  (`<table> (VPMU).vpx`) count as one and both get it (2026-12-26); several other matches leave it in place, and the Files page lists it
+  (*Backglasses without a table*, route `backglasses`, `TableLibrary::GetUnplacedBackglasses`) for the user to choose its table. A table
   in play (`Config::isTableInUse`) stays. The tables already at the root are not moved: scans move nothing (the owner's Frame was migrated
   once, by hand, with a build that did). Logged `TableLibrary: Moved ... into its own folder` and `TableLibrary: Backglass ... moved along
   its table`. Tests in `tests/test-table-library.cpp`.
