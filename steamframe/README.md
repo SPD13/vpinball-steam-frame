@@ -214,6 +214,15 @@ upstream (528 commits). What changed in the fork with it:
 
 ### Notes for the next sync
 
+- **Sync of 2026-12-26** (upstream e1e5aeaee): upstream's `MediaPlayer::SendPacket` drains a full decoder and sends the packet again
+  (60138bc76). The fork's timed call into the decoder, which had the same name, is `SendToDecoder` now, and the hardware decoder has its own
+  path (`SendHardwarePacket`): each call into it may replace `m_videoContext` by a software decoder, so the context is read again after each
+  one. The frame pacing settings moved to `Player::ApplyFramePacingSettings`, called after our `AcquireWindow`. PinMAME publishes its outputs
+  every 1 ms (solenoids, wired flippers, GameOn) instead of once per frame, and releases the Fliptronic flipper outputs after 15 ms instead of
+  60: check the flippers and the vibrations. PuP videos and AltSound strictly follow the game time (5786ccfe9): they stop with it (menu,
+  pause). Colorized DMDs (Serum, VNI) have a display profile of their own (ed18c2d4d). "Extra Ball" is also the buy-in button, on key 2
+  instead of B by default.
+
 - **Sync of 2026-12-18** (upstream b1073da1f): upstream drew a test card on the ancillary windows with `LiveUI::EmitDrawListsOrtho`
   (a `uiTransform` and `linearOutput`). After the sync, the fork's placement of the VR panel moved out of that function into
   `LiveUI::PlaceOnVRPanel` (`src/steamframe/vrui/Panel.cpp`), called after upstream's matrices: `EmitDrawListsOrtho` only has lines
