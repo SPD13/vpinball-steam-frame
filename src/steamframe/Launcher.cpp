@@ -21,6 +21,7 @@
 #include "steamframe/ScoreStore.h"
 #include "steamframe/TableFixes.h"
 #include "steamframe/TableLibrary.h"
+#include "steamframe/TablePatcher.h"
 #include "steamframe/TablePickerPage.h"
 #include "steamframe/VRRoomOption.h"
 #include "steamframe/vrui/VRUI.h"
@@ -92,6 +93,7 @@ Launcher::~Launcher()
 {
 #ifdef VPX_TABLE_WEBSERVER
    m_webServer = nullptr; // Uses the table library
+   VPinballLib::TablePatcher::Get().Stop(); // Same
 #endif
    if (m_isSharedPinMAMEFolderApplied)
       g_settingsService.GetAppSettings().Reset(GetPinMAMEPathPropId());
@@ -143,7 +145,11 @@ VPinballLib::TableLibrary& Launcher::GetTableLibrary()
          config.archiveExtensions.push_back('.' + ext);
 #endif
       // The tables added to the library, or changed, get the fixes matching them
-      config.onScanned = [](const std::vector<VPinballLib::Table>& tables) { g_launcher->GetTableFixes().OnTablesScanned(tables); };
+      config.onScanned = [](const std::vector<VPinballLib::Table>& tables)
+      {
+         g_launcher->GetTableFixes().OnTablesScanned(tables);
+         VPinballLib::TablePatcher::Get().OnTablesChanged(); // The original of a waiting patch may have been added
+      };
       config.log = [](VPinballLib::TableLibrary::LogLevel level, const string& message)
       {
          switch (level)
@@ -160,7 +166,37 @@ VPinballLib::TableLibrary& Launcher::GetTableLibrary()
          return g_pplayer != nullptr && !g_pplayer->m_isLobby && g_pplayer->m_ptable != nullptr && std::filesystem::equivalent(g_pplayer->m_ptable->m_filename, tablePath, ec);
       };
       config.onTableMoved = [](const std::filesystem::path& from, const std::filesystem::path& to) { g_launcher->OnTableMoved(from, to); };
+#ifdef VPX_TABLE_WEBSERVER
+      // The table patches (.dif) uploaded from the web page
+      VPinballLib::TablePatcher::Config patcher;
+      patcher.tablesPath = config.tablesPath;
+      patcher.archiveExtensions = config.archiveExtensions;
+      patcher.listArchive = config.listArchive;
+      patcher.unzip = [](const std::filesystem::path& archive, const std::filesystem::path& folder) { return ZipUtils::Extract(archive, folder, nullptr); };
+      patcher.listTables = []
+      {
+         VPinballLib::TableLibrary& library = g_launcher->GetTableLibrary();
+         std::vector<std::filesystem::path> paths;
+         for (const VPinballLib::Table& table : library.GetTables())
+            paths.push_back(library.GetFullPath(table));
+         return paths;
+      };
+      patcher.onPatched = [](const std::filesystem::path& patched, const std::filesystem::path& original)
+      {
+         // The patched table joins the library, with the image of its original when it came without one
+         VPinballLib::TableLibrary& library = g_launcher->GetTableLibrary();
+         library.Rescan();
+         const auto newTable = library.FindTable(patched);
+         const auto oldTable = library.FindTable(original);
+         if (newTable && oldTable && newTable->image.empty() && !oldTable->image.empty())
+            library.SetImage(newTable->uuid, PathToUTF8(library.GetImagePath(*oldTable)));
+      };
+      patcher.log = [](const string& line) { PLOGI << "TablePatcher: " << line; };
+#endif
       m_tableLibrary = std::make_unique<VPinballLib::TableLibrary>(std::move(config));
+#ifdef VPX_TABLE_WEBSERVER
+      VPinballLib::TablePatcher::Get().Start(std::move(patcher));
+#endif
    }
    return *m_tableLibrary;
 }

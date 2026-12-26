@@ -71,7 +71,7 @@ string ToLower(string value)
 }
 
 // Staging folders of the uploads, imports and restores, and the resource forks of macOS
-bool IsStagingName(const string& name) { return name == ".upload" || name == ".import" || name == ".restore" || name == "__MACOSX"; }
+bool IsStagingName(const string& name) { return name == ".upload" || name == ".import" || name == ".restore" || name == ".table-patches" || name == "__MACOSX"; }
 
 bool IsJunkFile(const string& name) { return name == ".DS_Store" || name.starts_with("._"); }
 

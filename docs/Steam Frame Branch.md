@@ -1148,6 +1148,27 @@ Files: `steamframe/vpmu.cmake` (new), `docs/steam-frame/Stern SPIKE 2 Tables.md`
 `src/assets/web/vpmu.html`, `vpmu.js` (new), `vpx.html`, `app.js`, `tables.html`, `scores.html`, `backup.html`, `styles.css`,
 `tests/test-child-process.cpp` (new).
 
+## 46. Table patches: .dif files uploaded from the browser (branch `table-patches`, 2026-12-26)
+
+- **What.** A `.dif` file (VPUniverse's *VPURemix* mods), or an archive holding some and no `.vpx`, uploaded in the Files page is applied to
+  its original table. The patched table is written beside the original, under the name of the patch, with the `.ini`, `.pov`, `.vbs`,
+  `.directb2s` and image of the archive that have this name (the only `.directb2s` whatever its name) and else the original's image. The
+  original is never changed, and no file is replaced.
+- **How.** The format is JojoDiff's: copies from the original and new bytes, without the name, the size or a checksum of the original.
+  `TablePatch` reads it as a list of segments, so that the patched file can be read at any position without being written. The original is
+  the table whose patched copy has a valid signature (`GameStg/MAC`, the MD2 without which VPX refuses a table), with all its streams in
+  the file. `TablePatcher` tries the tables in the order of their likelihood (the folder uploaded to, the size, the words of the name), in a
+  thread of its own, at a low priority on Linux. The signature covers the settings and the script, not the contents of the parts, images
+  and sounds: an original which only differs there would be accepted.
+- **Waiting patches.** Without its original, a patch stays in `.table-patches` in the tables folder (hidden from the file list and the
+  backups), also after a restart, and is tried again after each scan with the tables added or changed since. So does a patch without enough
+  free space.
+- **Web.** Route `table-patches` (GET: the patches, their state and progress; POST `remove=<id>`), box *Table patches* of the Files page.
+
+Files: `src/steamframe/TablePatch.h/.cpp` (new), `src/steamframe/TablePatcher.h/.cpp` (new), `src/steamframe/Launcher.cpp`,
+`src/steamframe/WebServerLibrary.cpp`, `src/steamframe/Backup.cpp`, `lib/src/WebServer.h/.cpp`, `steamframe/steamframe.cmake`,
+`src/assets/web/vpx.html`, `app.js`, `styles.css`, `docs/tutorials/Adding Tables and ROMs.md`, `tests/test-table-patch.cpp` (new).
+
 ## Effects on existing builds
 
 - Every build with the bgfx renderer: with Fast, Standard or Quality FXAA, the tonemap writes the luma of the image in the alpha channel of the post-processing target and FXAA reads it with texture gathers (`docs/Performance on the Steam Frame.md`, section 8.5; not guarded, a candidate for upstream): the same image, the FXAA pass 23 % cheaper on the Frame.
@@ -1195,6 +1216,10 @@ src/steamframe/Backup.h
 src/steamframe/Backup.cpp               backup items, streamed zip, restore paths, settings merge (section 16)
 src/steamframe/TableLibrary.h
 src/steamframe/TableLibrary.cpp
+src/steamframe/TablePatch.h
+src/steamframe/TablePatch.cpp
+src/steamframe/TablePatcher.h
+src/steamframe/TablePatcher.cpp
 src/steamframe/RomAliases.h
 src/steamframe/RomAliases.cpp           game aliases of the tables (section 6)
 src/steamframe/TableFixes.h
@@ -1229,6 +1254,7 @@ src/steamframe/TablePickerPage.cpp
 src/ui/live/ingameui/MessagePage.h
 src/ui/live/ingameui/MessagePage.cpp
 tests/test-table-library.cpp
+tests/test-table-patch.cpp
 tests/test-table-fixes.cpp
 tests/test-vr-room-option.cpp
 src/renderer/VRControllerModels.h

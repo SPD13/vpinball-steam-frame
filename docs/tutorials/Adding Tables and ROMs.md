@@ -59,6 +59,10 @@ Other ways to add tables:
 
 - A `.zip` of a table folder (the `.vpx` with its `.directb2s`, its own ROM, a readme...) is unpacked into the library after the upload.
 - **Upload Folder** sends a whole folder from your computer. You can also drag files or folders onto the page.
+- A **patch** (a `.dif` file, the *VPURemix* mods of VPUniverse) is applied to its original table. Upload it like a table, as the `.dif` or
+  in the `.zip` it was downloaded in. The original is found in your library whatever its name, and the result is added beside it as a new
+  table: the original is not changed. The **Table patches** box of the Files page shows what became of each patch. A patch only works on the
+  exact file it was made from: if that version is not in your library, the patch waits, and is applied when you upload it.
 
 Back on the **Tables** page, the table is in the library. It has no picture yet: one is taken the first time the table is closed, or you can
 upload your own with **...** › **Upload thumbnail**.
