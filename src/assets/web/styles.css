@@ -437,10 +437,12 @@ body {
 }
 
 /* Not an error, unlike the missing ROMs and packs */
+.missing-roms.table-patches,
 .missing-roms.pup-options {
   border-color: #409cff;
 }
 
+.missing-roms.table-patches .missing-roms-title,
 .missing-roms.pup-options .missing-roms-title {
   color: inherit;
 }
@@ -505,6 +507,19 @@ body {
 
 .missing-roms-table ul li {
   padding: 0.125rem 0;
+}
+
+.table-patch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.table-patch-text {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .missing-rom-name {

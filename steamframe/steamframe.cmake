@@ -52,6 +52,10 @@ target_sources(vpinball PRIVATE
    src/steamframe/RomSetBuilder.cpp
    src/steamframe/TableConverter.h
    src/steamframe/TableConverter.cpp
+   src/steamframe/TablePatch.h
+   src/steamframe/TablePatch.cpp
+   src/steamframe/TablePatcher.h
+   src/steamframe/TablePatcher.cpp
    src/steamframe/ChildProcess.h
    src/steamframe/ChildProcess.cpp
    src/steamframe/VRRoomOption.h

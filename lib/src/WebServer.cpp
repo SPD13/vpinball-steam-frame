@@ -16,6 +16,7 @@
 #include "steamframe/CabinetBackglass.h"
 #include "steamframe/Launcher.h"
 #include "steamframe/TableLibrary.h"
+#include "steamframe/TablePatcher.h"
 #endif
 #include "ZipUtils.h"
 
@@ -505,6 +506,10 @@ void WebServer::Files(struct mg_connection *c, struct mg_http_message* hm)
          break;
       const std::filesystem::directory_entry& entry = *it;
       const string name = PathToUTF8(entry.path().filename());
+#ifdef VPX_STEAM_FRAME
+      if (name == ".table-patches") // The patches waiting for their original, listed above the files (see TablePatcher)
+         continue;
+#endif
       const bool isDir = entry.is_directory(ec);
       const auto writeTime = entry.last_write_time(ec);
       if (ec)
@@ -619,6 +624,10 @@ void WebServer::Upload(struct mg_connection *c, struct mg_http_message* hm)
       std::filesystem::remove(stagingPath, ec); // Only succeeds when no other transfer is pending
 #ifdef VPX_STEAM_FRAME
       if (g_launcher->GetTableLibrary().ImportDofConfig(path / UTF8ToPath(file))) { // The DOF Config Tool's files go where libdof reads them
+         SetLastUpdate();
+         return;
+      }
+      if (VPinballLib::TablePatcher::Get().Import(path / UTF8ToPath(file))) { // A table patch (.dif) is applied to its original
          SetLastUpdate();
          return;
       }

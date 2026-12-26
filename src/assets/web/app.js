@@ -195,6 +195,7 @@ const UploadQueue = {
       UploadBanner.finish(`${files} file${files === 1 ? "" : "s"} uploaded`, true);
     }
     refreshFiles();
+    updateTablePatches();
   }
 };
 
@@ -534,7 +535,88 @@ function restorePupOptions() {
   postPupOptions('restore=1', 'Pack restored as uploaded');
 }
 
+// Table patches (.dif files, alone or in the zip they are downloaded in): the application applies them after their upload (see TablePatcher).
+// Their progress is followed until none is being applied.
+let _tablePatchesTimer = null;
+const TABLE_PATCH_BUSY = new Set(['queued', 'checking', 'writing']);
+
+function tablePatchText(patch) {
+  switch (patch.state) {
+    case 'queued': return 'Waiting for its turn...';
+    case 'checking': return `Looking for the original table... ${patch.progress}%`;
+    case 'writing': return `Applying to ${patch.original}... ${patch.progress}%`;
+    case 'done': return `✓ ${patch.message || 'New table'}: ${patch.output} (from ${patch.original})`;
+    case 'waiting': {
+      let text = patch.message;
+      if (!patch.original) {
+        if (patch.closest)
+          text += ` The closest name is ${patch.closest}, which is another version, or was modified.`;
+        text += ' Upload the original, in the version given on the page of the patch: the patch is then applied by itself.';
+      }
+      return text;
+    }
+    default: return `✗ ${patch.message}`;
+  }
+}
+
+function renderTablePatches(patches) {
+  const list = byId('table-patches-list');
+  list.replaceChildren();
+  for (const patch of patches) {
+    const item = document.createElement('li');
+    item.className = `missing-roms-table table-patch ${patch.state}`;
+    const details = document.createElement('div');
+    const name = document.createElement('div');
+    name.className = 'missing-roms-table-name';
+    name.textContent = patch.name;
+    const text = document.createElement('div');
+    text.className = 'table-patch-text';
+    text.textContent = tablePatchText(patch);
+    details.append(name, text);
+    item.appendChild(details);
+    if (!TABLE_PATCH_BUSY.has(patch.state)) {
+      const button = document.createElement('button');
+      button.className = 'btn btn-secondary';
+      button.textContent = patch.state === 'waiting' ? 'Delete' : 'Dismiss';
+      button.onclick = () => removeTablePatch(patch);
+      item.appendChild(button);
+    }
+    list.appendChild(item);
+  }
+  byId('table-patches').hidden = patches.length === 0;
+}
+
+function updateTablePatches() {
+  if (!byId('table-patches')) // A page cached from before the panel existed
+    return;
+  clearTimeout(_tablePatchesTimer);
+  fetch('table-patches')
+    .then((response) => response.ok ? response.json() : { patches: [] })
+    .then((data) => {
+      const patches = data.patches || [];
+      const busy = patches.some((patch) => TABLE_PATCH_BUSY.has(patch.state));
+      renderTablePatches(patches);
+      if (busy) {
+        clearTimeout(_tablePatchesTimer);
+        _tablePatchesTimer = setTimeout(updateTablePatches, 1000);
+      }
+      if (updateTablePatches.wasBusy && !busy && !UploadQueue.active)
+        refreshFiles(); // The new table
+      updateTablePatches.wasBusy = busy;
+    })
+    .catch((error) => console.error('Error fetching the table patches:', error));
+}
+
+function removeTablePatch(patch) {
+  if (patch.state === 'waiting' && !confirm(`Delete the patch ${patch.name}?`))
+    return;
+  fetch(`table-patches?remove=${encodeURIComponent(patch.id)}`, { method: 'POST' })
+    .then(() => updateTablePatches())
+    .catch((error) => console.error('Error removing the table patch:', error));
+}
+
 function updateMissingRoms(directory) {
+  updateTablePatches();
   updateFolderSwitch(directory);
   updateMissingPups(directory);
   updatePupOptions(directory);

@@ -17,6 +17,7 @@
 #include "steamframe/TableConverter.h"
 #include "steamframe/TableFixes.h"
 #include "steamframe/TableLibrary.h"
+#include "steamframe/TablePatcher.h"
 #include "steamframe/vrui/UpdateCheck.h"
 
 #include <nlohmann/json.hpp>
@@ -59,6 +60,7 @@ WebServer::RouteHandler WebServer::GetLibraryRoute(struct mg_http_message* hm)
    static constexpr std::pair<const char*, RouteHandler> routes[] = {
       { "/missing-roms", &WebServer::MissingRoms },
       { "/romset-build", &WebServer::RomSetBuild },
+      { "/table-patches", &WebServer::TablePatches },
       { "/vpmu-tables", &WebServer::VpmuTables },
       { "/vpmu-convert", &WebServer::VpmuConvert },
       { "/tables", &WebServer::Tables },
@@ -158,6 +160,34 @@ void WebServer::RomSetBuild(struct mg_connection *c, struct mg_http_message* hm)
    static constexpr const char* states[] = { "idle", "running", "done", "failed" };
    const string response = json { { "state", states[static_cast<int>(status.state)] }, { "image", status.image }, { "log", status.log },
       { "sets", status.sets }, { "message", status.message }, { "romsFolder", PathToUTF8(g_launcher->GetTableLibrary().GetRomsPath()) } }.dump();
+   mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.c_str());
+}
+
+// GET: the table patches (.dif) uploaded and what became of them (see TablePatcher). POST with 'remove': forget one, by its id; it is deleted if
+// it still waits for its original.
+void WebServer::TablePatches(struct mg_connection *c, struct mg_http_message* hm)
+{
+   using VPinballLib::TablePatcher;
+   TablePatcher& patcher = TablePatcher::Get();
+   if (mg_strcmp(hm->method, mg_str("POST")) == 0) {
+      char id[64];
+      mg_http_get_var(&hm->query, "remove", id, sizeof(id));
+      if (*id == '\0') {
+         mg_http_reply(c, STATUS_BAD_REQUEST, "", "%s", RESPONSE_BAD_REQUEST);
+         return;
+      }
+      if (!patcher.Remove(id)) {
+         mg_http_reply(c, STATUS_CONFLICT, "", "%s", RESPONSE_CONFLICT);
+         return;
+      }
+      PLOGI << "Table patch " << id << " removed from the web page";
+   }
+   static constexpr const char* states[] = { "queued", "checking", "writing", "done", "waiting", "failed" };
+   json list = json::array();
+   for (const TablePatcher::Status& status : patcher.GetStatus())
+      list.push_back({ { "id", status.id }, { "name", status.name }, { "state", states[static_cast<int>(status.state)] }, { "progress", status.progress },
+         { "original", status.original }, { "output", status.output }, { "message", status.message }, { "closest", status.closest } });
+   const string response = json { { "patches", list } }.dump(-1, ' ', false, json::error_handler_t::replace);
    mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.c_str());
 }
 
