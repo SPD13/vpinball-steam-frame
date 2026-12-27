@@ -150,6 +150,8 @@ public:
    std::vector<UnplacedBackglass> GetUnplacedBackglasses() const;
    // Moves one along the table chosen, one of its 'tables'. False when it is not possible (anymore).
    bool PlaceBackglass(const std::string& file, const std::string& table);
+   // Deletes one that is not wanted. False when it is not one of them (anymore), or when the file can not be deleted.
+   bool DeleteUnplacedBackglass(const std::string& file);
 
    // An archive holding only music (audio files, and readme or cover files), uploaded into a table folder ('Music - Aliens.zip'): tables
    // play their music from the 'music' folder along them, so the files are extracted there (a 'music' folder at the top of the archive

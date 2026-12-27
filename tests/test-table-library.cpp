@@ -466,6 +466,24 @@ TEST_CASE("TableLibrary: tables uploaded to the root get a folder of their own, 
    CHECK(fs::exists(f.tables / "Star-Trek-Pro" / "Star Trek.Pro.directb2s"));
    CHECK(findStar().empty());
 
+   // ...or it is deleted. The other files are not: a backglass along its table, one that fits no table, another kind of file
+   Fixture::Touch(f.tables / "Trek.directb2s");
+   Fixture::Touch(f.tables / "Star Trek.directb2s");
+   Fixture::Touch(f.tables / "Unknown.directb2s");
+   CHECK_FALSE(library.DeleteUnplacedBackglass("Star Trek.directb2s"));
+   CHECK_FALSE(library.DeleteUnplacedBackglass("Unknown.directb2s"));
+   CHECK_FALSE(library.DeleteUnplacedBackglass("Star Trek.vpx"));
+   CHECK_FALSE(library.DeleteUnplacedBackglass("../Trek.directb2s"));
+   CHECK(fs::exists(f.tables / "Star Trek.directb2s"));
+   CHECK(fs::exists(f.tables / "Unknown.directb2s"));
+   CHECK(fs::exists(f.tables / "Star Trek.vpx"));
+   fs::remove(f.tables / "Star Trek.directb2s");
+   fs::remove(f.tables / "Unknown.directb2s");
+   CHECK(library.DeleteUnplacedBackglass("Trek.directb2s"));
+   CHECK_FALSE(fs::exists(f.tables / "Trek.directb2s"));
+   CHECK(fs::exists(f.tables / "Star Trek.vpx"));
+   CHECK_FALSE(library.DeleteUnplacedBackglass("Trek.directb2s"));
+
    // A table and its conversion for VPMU both get the backglass, and are one choice
    const string sword = "Black Knight Sword Of Rage LE (Stern 2019)";
    Fixture::Touch(f.tables / "Sword" / (sword + ".vpx"));

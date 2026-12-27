@@ -60,7 +60,7 @@ Other ways to add tables:
 - A `.zip` of a table folder (the `.vpx` with its `.directb2s`, its own ROM, a readme...) is unpacked into the library after the upload.
 - **Upload Folder** sends a whole folder from your computer. You can also drag files or folders onto the page.
 - A **backglass** (a `.directb2s` file) is moved along the table it has the name of, and used the next time the table starts. When several
-  tables fit its name, the *Backglasses without a table* box of the Files page lets you choose one. To stop using a backglass, open the menu **...** of
+  tables fit its name, the *Backglasses without a table* box of the Files page lets you choose one, or delete the backglass. To stop using a backglass, open the menu **...** of
   the table in the Tables page, then **Delete backglass**: the table stays.
 - A **patch** (a `.dif` file, the *VPURemix* mods of VPUniverse) is applied to its original table. Upload it like a table, as the `.dif` or
   in the `.zip` it was downloaded in. The original is found in your library whatever its name, and the result is added beside it as a new

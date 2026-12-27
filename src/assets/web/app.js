@@ -643,7 +643,12 @@ function renderBackglasses(backglasses) {
       button.disabled = true;
       placeBackglass(backglass.file, select.value);
     };
-    choice.append(select, button);
+    const remove = document.createElement('button');
+    remove.className = 'btn btn-secondary';
+    remove.textContent = 'Delete';
+    remove.setAttribute('aria-label', `Delete ${backglass.file}`);
+    remove.onclick = () => deleteBackglass(backglass.file);
+    choice.append(select, button, remove);
     item.append(name, choice);
     list.appendChild(item);
   }
@@ -667,6 +672,18 @@ function placeBackglass(file, table) {
       return refreshFiles(); // Also updates the panel
     })
     .catch((error) => console.error('Error placing the backglass:', error));
+}
+
+function deleteBackglass(file) {
+  if (!confirm(`Delete the backglass ${file}?`))
+    return;
+  fetch(`backglasses?file=${encodeURIComponent(file)}&delete=1`, { method: 'POST' })
+    .then((response) => {
+      if (!response.ok)
+        alert(`${file} could not be deleted.`);
+      return refreshFiles(); // Also updates the panel
+    })
+    .catch((error) => console.error('Error deleting the backglass:', error));
 }
 
 function updateMissingRoms(directory) {
