@@ -1244,6 +1244,27 @@ bool TableLibrary::PlaceBackglass(const string& file, const string& table)
    return false;
 }
 
+bool TableLibrary::DeleteUnplacedBackglass(const string& file)
+{
+   std::lock_guard lock(m_operationMutex);
+   // The name comes from the web page: only what GetUnplacedBackglasses lists is deleted
+   const std::vector<UnplacedBackglass> list = GetUnplacedBackglasses();
+   if (std::none_of(list.begin(), list.end(), [&file](const UnplacedBackglass& backglass) { return backglass.file == file; }))
+      return false;
+   for (const fs::path& backglass : ListRootFiles()) {
+      if (backglass.filename().string() != file)
+         continue;
+      std::error_code ec;
+      if (!fs::remove(backglass, ec)) {
+         Log(LogLevel::Error, "Failed to delete " + backglass.string() + ": " + ec.message());
+         return false;
+      }
+      Log(LogLevel::Info, "Backglass " + file + " deleted: it was along no table");
+      return true;
+   }
+   return false;
+}
+
 // A table uploaded to the root goes into a folder of its own, with its companion files
 void TableLibrary::MoveRootTable(std::vector<Table>& tables, const fs::path& vpx)
 {

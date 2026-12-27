@@ -792,7 +792,8 @@ floating in the room. They get a pinball cabinet instead: a Williams WPC standar
   root table goes with the only table without backglass (found in the folder, so before the scan registers a new table) whose name words
   contain its words or are contained in them (4 letters at least), renamed `<table>.directb2s`. A table and its conversion for VPMU
   (`<table> (VPMU).vpx`) count as one and both get it (2026-12-26); several other matches leave it in place, and the Files page lists it
-  (*Backglasses without a table*, route `backglasses`, `TableLibrary::GetUnplacedBackglasses`) for the user to choose its table. A table
+  (*Backglasses without a table*, route `backglasses`, `TableLibrary::GetUnplacedBackglasses`) for the user to choose its table,
+  or to delete it (`delete=1`, `TableLibrary::DeleteUnplacedBackglass`, which only takes a file of that list). A table
   in play (`Config::isTableInUse`) stays. The tables already at the root are not moved: scans move nothing (the owner's Frame was migrated
   once, by hand, with a build that did). Logged `TableLibrary: Moved ... into its own folder` and `TableLibrary: Backglass ... moved along
   its table`. Tests in `tests/test-table-library.cpp`.

@@ -168,14 +168,16 @@ void WebServer::RomSetBuild(struct mg_connection *c, struct mg_http_message* hm)
 
 // GET: the backglasses (.directb2s) of the root of the tables folder that go with no table yet, and the tables they may be for (see
 // TableLibrary::GetUnplacedBackglasses). POST with 'file' and 'table', one of each: moves the backglass along the table.
+// POST with 'file' and 'delete': deletes the backglass.
 void WebServer::Backglasses(struct mg_connection *c, struct mg_http_message* hm)
 {
    VPinballLib::TableLibrary& library = g_launcher->GetTableLibrary();
    if (mg_strcmp(hm->method, mg_str("POST")) == 0) {
+      const bool isDelete = mg_http_var(hm->query, mg_str("delete")).buf != nullptr;
       string file, table;
-      if (!ValidatePathParameter(c, hm, "file", file) || !ValidatePathParameter(c, hm, "table", table))
+      if (!ValidatePathParameter(c, hm, "file", file) || (!isDelete && !ValidatePathParameter(c, hm, "table", table)))
          return;
-      if (!library.PlaceBackglass(file, table)) {
+      if (!(isDelete ? library.DeleteUnplacedBackglass(file) : library.PlaceBackglass(file, table))) {
          mg_http_reply(c, STATUS_CONFLICT, "", "%s", RESPONSE_CONFLICT);
          return;
       }
