@@ -41,6 +41,13 @@ TEST_CASE("VR room option: the off options of the library are turned on")
       CHECK(change->line == 5);
       CHECK(change->script.find("VRRoom = 1        '0 = Desktop") != std::string::npos);
    }
+   SUBCASE("Black Knight (Williams 1980): 'is' instead of a sign")
+   {
+      const auto change = TurnOn("Dim VR_Room\r\nVR_Room = 0 ' 0 is desktop or cab mode, 1 is VR Room\r\nif VR_Room = 0 Then\r\n");
+      REQUIRE(change.has_value());
+      CHECK(change->line == 2);
+      CHECK(change->script == "Dim VR_Room\r\nVR_Room = 1 ' 0 is desktop or cab mode, 1 is VR Room\r\nif VR_Room = 0 Then\r\n");
+   }
    SUBCASE("Dim and assignment on one line, VR_Room")
    {
       const auto change = TurnOn("Dim VR_Room : VR_Room = 0 ' 0 = Off, 1 = Room\n");
@@ -54,6 +61,7 @@ TEST_CASE("VR room option: the other tables are left alone")
    // TOTAN4k 1.5: 0 is a room
    CHECK_FALSE(TurnOn("Const VRRoom = 1\t\t\t\t\t' 0 = big room, 1 = small room\n").has_value());
    CHECK_FALSE(TurnOn("Const VRRoom = 0 ' 0 = big room, 1 = small room\n").has_value());
+   CHECK_FALSE(TurnOn("Const VRRoom = 0 ' 0 is the big room, 1 is the small room\n").has_value());
    // VR ROOM Maverick: already on
    CHECK_FALSE(TurnOn("Const VRRoom = 1\n").has_value());
    // No comment saying what 0 is

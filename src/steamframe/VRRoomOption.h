@@ -7,7 +7,7 @@
 // Most tables made for VR turn their room on by themselves: their script reads RenderingMode (2 in VR) or offers the room as a table option.
 // Older ones have a user option at the top of the script, to edit by hand, and some ship with it off ("Tron Legacy (Stern 2011) VPW Mod"
 // `Const VRRoom = 0 '0 - VR Room Off, 1 - Tron Room...`, "Whirlwind 4K" `Const VRRoom = 0 '0 = Off, 1 = VR Room On`, "Getaway mod"
-// `VRRoom = 0 '0 = Desktop/FS 1 = VR Room`): in the headset they show a table floating in the void, without their cabinet or room.
+// `VRRoom = 0 '0 = Desktop/FS 1 = VR Room`, "Black Knight (Williams 1980)" `VR_Room = 0 ' 0 is desktop or cab mode, 1 is VR Room`): in the headset they show a table floating in the void, without their cabinet or room.
 //
 // When the table plays in a headset, the script run gets that option set to 1 (the first room the option offers). The table file and its
 // .vbs are left as they are: in desktop mode the option stays as written. Only a clear case is changed:

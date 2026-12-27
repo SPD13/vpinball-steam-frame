@@ -672,6 +672,9 @@ In the headset they show a table floating in the void, without their cabinet, ba
   saved data (Rocky, James Bond), `VRRoomChoice` (the tables that read `RenderingMode`). On the 130 tables of the Frame library (2026-11-14)
   it changes exactly the four above.
 
+Since 2026-12-26 the comment may also say it in words ("Black Knight (Williams 1980)": `VR_Room = 0 ' 0 is desktop or cab mode, 1 is VR
+Room`). Such a table has no "No VR room" tag: it has a room and a cabinet, which its script hid.
+
 Files: `src/steamframe/VRRoomOption.h/.cpp` (new), `src/steamframe/Launcher.h/.cpp`, `src/core/player.cpp`, `steamframe/steamframe.cmake`,
 `tests/test-vr-room-option.cpp` (new; lines of the library's tables, built alone as written at its top).
 

@@ -61,8 +61,8 @@ std::optional<Change> TurnOn(const std::string& script)
    // An assignment of VRRoom or VR_Room: group 1 is the value
    static const std::regex assignment(R"(^\s*(?:const\s+|dim\s+vr_?room\s*:\s*)?vr_?room\s*=\s*(\S+)\s*$)", std::regex::icase);
    // The comment says that 0 is off (or desktop), and names a choice 1
-   static const std::regex zeroOff(R"(\b0\s*[-=:]?\s*(?:vr\s*room\s*)?(?:off|desktop)\b)", std::regex::icase);
-   static const std::regex oneChoice(R"(\b1\s*[-=:])", std::regex::icase);
+   static const std::regex zeroOff(R"(\b0\s*(?:[-=:]|is\b)?\s*(?:vr\s*room\s*)?(?:off|desktop)\b)", std::regex::icase);
+   static const std::regex oneChoice(R"(\b1\s*(?:[-=:]|is\b))", std::regex::icase);
 
    bool inProc = false;
    int lineNumber = 0;
