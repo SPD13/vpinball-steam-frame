@@ -33,6 +33,9 @@ void MatchDirectB2SName(const std::filesystem::path& folder);
 // MB to read): call it from a worker thread. Returns the written file, empty if the file has no image.
 std::filesystem::path ExtractBackglass(const std::filesystem::path& tablePath, const std::filesystem::path& directB2S);
 
+// Deletes the .directb2s used by a table (see FindDirectB2S), with the image extracted from it. False if there is none or it can not be deleted.
+bool DeleteDirectB2S(const std::filesystem::path& tablePath);
+
 // Saves a capture of a window turned upright as the player sees it: 'rotation' is the quarter turns of the UI on that window
 // (LiveUI::GetUIOrientation), as the playfield of a cabinet lies sideways in its window. Used for the image of the table in the library.
 bool SaveUpright(const std::filesystem::path& windowImage, const std::filesystem::path& output, int rotation);

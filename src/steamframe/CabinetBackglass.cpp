@@ -153,7 +153,8 @@ static vector<uint8_t> DecodeBase64(const char* src, size_t length)
    return out;
 }
 
-std::filesystem::path ExtractBackglass(const std::filesystem::path& tablePath, const std::filesystem::path& directB2S)
+// The main image of a .directb2s, a PNG or JPEG file, empty if it has none
+static vector<uint8_t> ReadMainImage(const std::filesystem::path& directB2S, bool& isPng)
 {
    std::ifstream file(directB2S, std::ios::binary);
    if (!file)
@@ -177,35 +178,72 @@ std::filesystem::path ExtractBackglass(const std::filesystem::path& tablePath, c
          continue;
       const vector<uint8_t> image = DecodeBase64(content.data() + dataStart, dataEnd - dataStart);
       // Stored as PNG or JPEG
-      const bool isPng = image.size() > 8 && image[0] == 0x89 && image[1] == 'P' && image[2] == 'N' && image[3] == 'G';
+      isPng = image.size() > 8 && image[0] == 0x89 && image[1] == 'P' && image[2] == 'N' && image[3] == 'G';
       const bool isJpeg = image.size() > 3 && image[0] == 0xFF && image[1] == 0xD8;
       if (!isPng && !isJpeg)
       {
          PLOGW << "Unknown image format in " << directB2S << " (" << tag << ')';
          continue;
       }
-      const std::filesystem::path outPath = WithSuffix(tablePath, isPng ? ".backglass.png" : ".backglass.jpg");
-      // Written to a temporary file then renamed, so that a partial file is never shown
-      std::filesystem::path tmpPath = outPath;
-      tmpPath += ".tmp";
-      {
-         std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
-         out.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
-         if (!out)
-            return {};
-      }
-      std::error_code ec;
-      std::filesystem::rename(tmpPath, outPath, ec);
-      if (ec)
-      {
-         std::filesystem::remove(tmpPath, ec);
-         return {};
-      }
-      PLOGI << "Backglass image extracted from " << directB2S.filename() << " to " << outPath.filename();
-      return outPath;
+      return image;
    }
    PLOGI << "No backglass image in " << directB2S;
    return {};
+}
+
+std::filesystem::path ExtractBackglass(const std::filesystem::path& tablePath, const std::filesystem::path& directB2S)
+{
+   bool isPng = false;
+   const vector<uint8_t> image = ReadMainImage(directB2S, isPng);
+   if (image.empty())
+      return {};
+   const std::filesystem::path outPath = WithSuffix(tablePath, isPng ? ".backglass.png" : ".backglass.jpg");
+   // Written to a temporary file then renamed, so that a partial file is never shown
+   std::filesystem::path tmpPath = outPath;
+   tmpPath += ".tmp";
+   {
+      std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+      out.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
+      if (!out)
+         return {};
+   }
+   std::error_code ec;
+   std::filesystem::rename(tmpPath, outPath, ec);
+   if (ec)
+   {
+      std::filesystem::remove(tmpPath, ec);
+      return {};
+   }
+   PLOGI << "Backglass image extracted from " << directB2S.filename() << " to " << outPath.filename();
+   return outPath;
+}
+
+bool DeleteDirectB2S(const std::filesystem::path& tablePath)
+{
+   const std::filesystem::path directB2S = FindDirectB2S(tablePath);
+   if (directB2S.empty())
+      return false;
+   // Its image goes too when it was extracted from it: another one was captured, or put there by the user
+   std::filesystem::path extracted;
+   if (const std::filesystem::path imagePath = FindBackglassImage(tablePath); !imagePath.empty())
+   {
+      bool isPng = false;
+      const vector<uint8_t> image = ReadMainImage(directB2S, isPng);
+      std::ifstream file(imagePath, std::ios::binary);
+      const vector<uint8_t> current((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+      if (!image.empty() && image == current)
+         extracted = imagePath;
+   }
+   std::error_code ec;
+   if (!std::filesystem::remove(directB2S, ec) || ec)
+   {
+      PLOGE << "Failed to delete the backglass " << directB2S << ": " << ec.message();
+      return false;
+   }
+   if (!extracted.empty())
+      std::filesystem::remove(extracted, ec);
+   PLOGI << "Backglass deleted: " << directB2S;
+   return true;
 }
 
 

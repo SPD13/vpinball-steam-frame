@@ -70,6 +70,7 @@ private:
    void TableFavorite(struct mg_connection *c, struct mg_http_message* hm);
    void TableName(struct mg_connection *c, struct mg_http_message* hm);
    void TableDelete(struct mg_connection *c, struct mg_http_message* hm);
+   void TableBackglass(struct mg_connection *c, struct mg_http_message* hm);
    // Leaderboards, for the scores page: the scores with the profiles, deletion and assignment of scores, profiles management
    void Scores(struct mg_connection *c, struct mg_http_message* hm);
    void ScoreDelete(struct mg_connection *c, struct mg_http_message* hm);
