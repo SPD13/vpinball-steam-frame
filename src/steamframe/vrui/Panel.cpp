@@ -53,6 +53,16 @@ void VRDevice::UpdateUIPanel(const std::vector<XrView>& views, XrTime time)
       m_uiPanelPlaced = false;
       m_menuPlacing = false;
    }
+   // The menu of the lobby always stands at the same place of the room, wherever the player is when it opens: it is placed from the room, and again
+   // each time the room moves (centering), so that both are right once the view is centered. In the tables, it is placed in front of the head.
+   const bool inLobbyRoom = m_uiLayerInteractive && !m_placing && g_pplayer != nullptr && g_pplayer->m_isLobby;
+   const vec4 room(m_roomOffset.x, m_roomOffset.y + m_tableOffset.y, m_roomOffset.z + m_tableOffset.z, m_roomYaw);
+   if (inLobbyRoom && (room.x != m_uiPanelRoom.x || room.y != m_uiPanelRoom.y || room.z != m_uiPanelRoom.z || room.w != m_uiPanelRoom.w))
+   {
+      m_uiPanelRoom = room;
+      m_uiPanelReplace = true;
+      m_menuPlacing = false;
+   }
    // The size of the menu (Standalone.VRMenuScale, 1 by default) scales the whole panel, so the UI layout, laid out for its default size, is kept
    const float scale = clamp(g_settingsService.GetAppSettings().GetStandalone_VRMenuScale(), 0.25f, 2.f);
 
@@ -98,7 +108,16 @@ void VRDevice::UpdateUIPanel(const std::vector<XrView>& views, XrTime time)
       const vec3 forward(-sinf(orientation), 0.f, -cosf(orientation));
       const vec3 up(0.f, 1.f, 0.f);
       const vec3 right = CrossProduct(forward, up);
-      const vec3 center = head + forward * distance - up * belowEyes;
+      vec3 center = head + forward * distance - up * belowEyes;
+      if (inLobbyRoom)
+      {
+         // From the place where the player stands in the lobby rooms, the origin of the room (see steamframe/lobby-room/README.md), placed in the
+         // reference space as SceneLayout does, at a fixed height above the floor which suits a seated and a standing player
+         constexpr float centerHeight = 1.2f; // meters
+         const vec3 origin = right * (-0.01f * m_roomOffset.x) + forward * (0.01f * (kVRLockbarToPlayfield + room.y)) + up * (0.01f * room.z);
+         center = origin + forward * distance + up * centerHeight;
+         PLOGI << std::format("Lobby menu placed at {:.2f},{:.2f},{:.2f} (reference space), {:.0f} degrees, the head at {:.2f},{:.2f},{:.2f}", center.x, center.y, center.z, m_roomYaw, head.x, head.y, head.z);
+      }
       m_uiPanelRight = right * width;
       m_uiPanelDown = up * -height;
       m_uiPanelOrigin = center - m_uiPanelRight * 0.5f - m_uiPanelDown * 0.5f;

@@ -694,6 +694,7 @@ private:
    bool m_uiPanelPlaced = false;
    bool m_uiPanelReplace = false; // Placed again at the next update
    bool m_uiPanelFollowsHead = false;
+   vec4 m_uiPanelRoom { 0.f, 0.f, 0.f, 0.f }; // Lobby: placement of the room (offset, yaw) the panel was placed with, see UpdateUIPanel
    vec3 m_uiPanelOrigin, m_uiPanelRight, m_uiPanelDown;
    std::atomic<bool> m_menuPlacing { false };
    std::atomic<bool> m_menuPlacementTracked { false }; // Both controllers located at the last update of the placement
