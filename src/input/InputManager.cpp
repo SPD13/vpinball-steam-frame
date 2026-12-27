@@ -1539,6 +1539,11 @@ void InputManager::CreateInputActions()
             action.SetRepeatPeriod(-1);
          else
          {
+            #if defined(VPX_STEAM_FRAME)
+            if (m_player->m_isLobby) // Steam Frame Edition: the menu of the lobby stands in its room, which is centered with it (src/steamframe/vrui/Panel.cpp)
+               m_player->m_vrDevice->RecenterRoom();
+            else
+            #endif
             if (m_player->m_vrDevice->IsUILayerInteractive())
                m_player->m_vrDevice->RecenterUILayer();
             else
