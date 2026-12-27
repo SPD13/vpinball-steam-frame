@@ -16,6 +16,7 @@
 #include "steamframe/ScoreStore.h"
 #include "steamframe/TableConverter.h"
 #include "steamframe/TableFixes.h"
+#include "steamframe/CabinetBackglass.h"
 #include "steamframe/TableLibrary.h"
 #include "steamframe/TablePatcher.h"
 #include "steamframe/vrui/UpdateCheck.h"
@@ -69,6 +70,7 @@ WebServer::RouteHandler WebServer::GetLibraryRoute(struct mg_http_message* hm)
       { "/table-favorite", &WebServer::TableFavorite },
       { "/table-name", &WebServer::TableName },
       { "/table-delete", &WebServer::TableDelete },
+      { "/table-backglass", &WebServer::TableBackglass },
       { "/scores", &WebServer::Scores },
       { "/score-delete", &WebServer::ScoreDelete },
       { "/scores-clear", &WebServer::ScoresClear },
@@ -694,6 +696,38 @@ void WebServer::TableDelete(struct mg_connection *c, struct mg_http_message* hm)
    PLOGI.printf("Table deleted: %s (%s)", table->name.c_str(), table->path.c_str());
    SetLastUpdate(); // Files are gone: the file manager refreshes
    mg_http_reply(c, STATUS_OK, "", RESPONSE_OK);
+}
+
+// GET: the file name of the backglass (.directb2s) of a table, empty if it has none. POST with 'delete': deletes it, the table then starts
+// without backglass.
+void WebServer::TableBackglass(struct mg_connection *c, struct mg_http_message* hm)
+{
+   const std::optional<VPinballLib::Table> table = GetRequestedTable(c, hm);
+   if (!table)
+      return;
+   const VPinballLib::TableLibrary& library = g_launcher->GetTableLibrary();
+   const std::filesystem::path tablePath = library.GetFullPath(*table);
+   if (mg_strcmp(hm->method, mg_str("POST")) == 0) {
+      if (mg_http_var(hm->query, mg_str("delete")).buf == nullptr) {
+         mg_http_reply(c, STATUS_BAD_REQUEST, "", "%s", RESPONSE_BAD_REQUEST);
+         return;
+      }
+      if (IsPlayed(library, *table)) {
+         mg_http_reply(c, STATUS_CONFLICT, "", RESPONSE_CONFLICT);
+         return;
+      }
+      if (VPX::Cabinet::FindDirectB2S(tablePath).empty()) {
+         mg_http_reply(c, STATUS_NOT_FOUND, "", RESPONSE_NOT_FOUND);
+         return;
+      }
+      if (!VPX::Cabinet::DeleteDirectB2S(tablePath)) {
+         mg_http_reply(c, STATUS_INTERNAL_SERVER_ERROR, "", RESPONSE_INTERNAL_SERVER_ERROR);
+         return;
+      }
+      SetLastUpdate(); // The file manager refreshes
+   }
+   const string response = json { { "file", PathToUTF8(VPX::Cabinet::FindDirectB2S(tablePath).filename()) } }.dump(-1, ' ', false, json::error_handler_t::replace);
+   mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.c_str());
 }
 
 ///////////////////////////////////////////////////////////////////////////////

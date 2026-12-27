@@ -49,6 +49,7 @@ const State = {
   tiles: new Map(), // uuid -> tile elements, kept between renders so that images are not loaded again
   menu: null, // Open '...' menu: { element, uuid }
   editedUuid: null, // Table of the open dialog
+  backglassFile: '', // File name of the backglass of the table whose menu was last opened
   folder: null // "Thumbnail from table directory" dialog: { root, current, selected, request } (folders relative to the tables folder)
 };
 
@@ -415,6 +416,7 @@ function openMenu(uuid, anchor) {
     { icon: ICONS.folder, text: 'Thumbnail from table directory', action: () => openFolderDialog(uuid) },
     ...(table.fixesAvailable || table.fixesApplied
       ? [{ icon: ICONS.patch, text: table.fixesAvailable ? 'Patch table' : 'Re-patch table', action: () => patchTable(uuid) }] : []),
+    { icon: ICONS.delete, text: 'Delete backglass', id: 'menu-backglass', disabled: true, hint: 'The table has no backglass', action: () => openBackglassDialog(uuid) },
     { icon: ICONS.delete, text: 'Delete', danger: true, disabled: table.playing, hint: 'The table is being played', action: () => openDeleteDialog(uuid) }
   ];
   for (const item of items) {
@@ -422,6 +424,8 @@ function openMenu(uuid, anchor) {
     element.type = 'button';
     element.className = 'context-menu-item' + (item.danger ? ' danger' : '');
     element.disabled = !!item.disabled;
+    if (item.id)
+      element.id = item.id;
     if (item.disabled)
       element.title = item.hint;
     element.innerHTML = `<span class="context-menu-icon">${item.icon}</span><span class="context-menu-text"></span>`;
@@ -435,6 +439,7 @@ function openMenu(uuid, anchor) {
   }
   document.body.appendChild(menu);
   State.menu = { element: menu, uuid };
+  checkBackglass(uuid, $('menu-backglass'));
   anchor.classList.add('open');
 
   // Under the button, right aligned, kept in the window
@@ -704,6 +709,49 @@ async function saveFolderImage() {
   await saveThumbnail(table, blob);
 }
 
+// The backglass is looked for when the menu opens, not in the list of the tables, which is asked for every few seconds
+async function checkBackglass(uuid, element) {
+  try {
+    const response = await fetch(`table-backglass?uuid=${encodeURIComponent(uuid)}`);
+    const table = findTable(uuid);
+    if (!response.ok || !table)
+      return;
+    const file = (await response.json()).file;
+    if (!file || !element.isConnected) // No backglass, or the menu was closed meanwhile
+      return;
+    State.backglassFile = file;
+    element.disabled = table.playing;
+    element.title = table.playing ? 'The table is being played' : file;
+  } catch (error) {
+    console.error('Error looking for the backglass:', error);
+  }
+}
+
+function openBackglassDialog(uuid) {
+  const table = findTable(uuid);
+  if (!table)
+    return;
+  State.editedUuid = uuid;
+  $('backglass-title').textContent = `Delete the backglass of “${table.name}”?`;
+  $('backglass-path').textContent = State.backglassFile;
+  $('backglass-dialog').showModal();
+}
+
+async function deleteBackglass() {
+  const uuid = State.editedUuid;
+  $('backglass-dialog').close();
+  const table = findTable(uuid);
+  if (!table)
+    return;
+  try {
+    await post(`table-backglass?uuid=${encodeURIComponent(uuid)}&delete=1`);
+    showStatus(`The backglass of ${table.name} was deleted`, 'success');
+  } catch (error) {
+    const message = error.status === 409 ? 'can not be deleted while the table is being played' : error.status === 404 ? 'no longer exists' : 'could not be deleted';
+    showStatus(`The backglass of ${table.name} ${message}`, 'error');
+  }
+}
+
 function openDeleteDialog(uuid) {
   const table = findTable(uuid);
   if (!table)
@@ -745,6 +793,12 @@ function setupDialogs() {
     e.preventDefault();
     deleteTable();
   };
+  $('backglass-form').onsubmit = (e) => {
+    e.preventDefault();
+    deleteBackglass();
+  };
+  $('backglass-cancel').onclick = () => $('backglass-dialog').close();
+
   $('delete-cancel').onclick = () => $('delete-dialog').close();
 
   $('thumbnail-input').onchange = (e) => uploadThumbnail(e.target.files[0]);
