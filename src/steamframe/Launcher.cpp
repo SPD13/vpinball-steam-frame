@@ -4,6 +4,7 @@
 #include "Launcher.h"
 
 #include "core/editablereg.h"
+#include "steamframe/AutomaticChoices.h"
 #include "steamframe/Backup.h"
 #include "steamframe/CabinetBackglass.h"
 #include "steamframe/CabinetLauncherPage.h"
@@ -1367,6 +1368,7 @@ void Launcher::OnPlayerCreated(Player* player, bool isLobby)
    VPX::VRUI::OnPlayerCreated(player, isLobby);
    VPX::PerfPanel::Get().SetHiddenForCapture(false); // Hidden by the previous table while it captured its pictures (Player::CaptureTableImageBeforeClosing)
    m_playingInVR = player->m_vrDevice != nullptr;
+   VPX::AutomaticChoices::OnTableStart(player); // What the settings on Automatic decided in the earlier plays of the table
    // The performance panel outside VR (the VR device starts it with the table in VR, see VRDevice): on or off, history and rating started again
    if (player->m_vrDevice == nullptr)
    {

@@ -390,9 +390,14 @@ public:
    void SetFoveateTonemapping(bool foveate) { m_foveateTonemapping = foveate; }
    // Anti-aliasing: 0 always off, 1 always on, 2 automatic (on for the rest of the table once it could not hold its full resolution)
    int GetFoveateAntialiasingMode() const { return m_foveateAntialiasingMode; }
-   void SetFoveateAntialiasingMode(int mode) { m_foveateAntialiasingMode = mode; }
+   void SetFoveateAntialiasingMode(int mode)
+   {
+      if (m_foveateAntialiasingMode.exchange(mode) != mode) // Changed from the menu: the automatic mode decides again
+         m_foveateAntialiasingAutoOn = m_foveateAntialiasingRemembered = false;
+   }
    bool IsFoveateAntialiasing() const { return m_foveateAntialiasingMode == 1 || (m_foveateAntialiasingMode == 2 && m_foveateAntialiasingAutoOn); }
    bool IsFoveateAntialiasingAutoOn() const { return m_foveateAntialiasingAutoOn; } // Turned on by the automatic mode for this table
+   void RememberFoveateAntialiasingAutoOn() { m_foveateAntialiasingAutoOn = m_foveateAntialiasingRemembered = true; } // In an earlier play (steamframe/AutomaticChoices.h)
    // One line for the settings page: "not supported", "fixed", "eye-tracked", ...
    string GetFoveationStatus() const;
    string GetFoveatedAntialiasingStatus() const; // Foveated or at full rate, and why in automatic mode
@@ -788,6 +793,7 @@ private:
    std::atomic<bool> m_foveateTonemapping = true;
    std::atomic<int> m_foveateAntialiasingMode = 2;
    std::atomic<bool> m_foveateAntialiasingAutoOn = false; // Render thread (see UpdateAutoFoveatedAntialiasing), reset for each table
+   std::atomic<bool> m_foveateAntialiasingRemembered = false; // Turned on in an earlier play of the table, for the menu
    uint64_t m_autoAABelowSeconds = 0; // One bit per second of play, the latest in bit 0: most of its frames were below the full resolution
    unsigned int m_autoAAFrames = 0, m_autoAABelowFrames = 0; // In the current second
    float m_autoAAWarmupMs = 0.f; // Time played on the table so far, up to the warm-up that is not counted

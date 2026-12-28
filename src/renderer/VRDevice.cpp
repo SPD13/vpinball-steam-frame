@@ -258,7 +258,8 @@ void VRDevice::ApplyTableSettings(const Settings& settings)
       m_foveationEyeTracked = settings.GetPlayerVR_FoveationEyeTracked();
       m_foveateTonemapping = settings.GetPlayerVR_FoveateTonemapping();
       m_foveateAntialiasingMode = settings.GetPlayerVR_FoveateAntialiasing();
-      m_foveateAntialiasingAutoOn = false; // The automatic mode decides again for each table
+      m_foveateAntialiasingAutoOn = false; // The automatic mode decides again for each table, unless it already did in an earlier play (steamframe/AutomaticChoices.h)
+      m_foveateAntialiasingRemembered = false;
       m_autoAABelowSeconds = 0;
       m_autoAAFrames = 0;
       m_autoAABelowFrames = 0;
@@ -1319,7 +1320,8 @@ string VRDevice::GetFoveatedAntialiasingStatus() const
    case 0: return "at full rate"s;
    case 1: return "foveated"s;
    default:
-      return m_foveateAntialiasingAutoOn ? "foveated (automatic: the table went below its full resolution)"s
+      return m_foveateAntialiasingAutoOn && m_foveateAntialiasingRemembered ? "foveated (automatic: remembered, the table went below its full resolution in an earlier play)"s
+         : m_foveateAntialiasingAutoOn    ? "foveated (automatic: the table went below its full resolution)"s
          : m_autoAAWarmupMs < 60000.f    ? "at full rate (automatic: decided after the first minute of the table)"s
                                          : std::format("at full rate (automatic: {} of the last 60 s below full resolution, foveated from 10)", std::popcount(m_autoAABelowSeconds));
    }
@@ -1553,6 +1555,7 @@ void VRDevice::UpdateAutoFoveatedAntialiasing(bool belowFullResolution)
    if (std::popcount(m_autoAABelowSeconds) >= 10)
    {
       m_foveateAntialiasingAutoOn = true;
+      m_autoAABelowSeconds = 0; // Counted again if the setting is changed, then put back to Automatic
       PLOGI << "Foveated anti-aliasing turned on (automatic): the table was below its full resolution for 10 of the last 60 seconds";
    }
 }

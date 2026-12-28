@@ -20,6 +20,7 @@
 #include "core/editablereg.h"
 #include "core/VPApp.h"
 #ifdef VPX_STEAM_FRAME
+#include "steamframe/AutomaticChoices.h"
 #include "steamframe/CabinetDisplays.h"
 #include "steamframe/DefaultCabinet.h"
 #include "steamframe/OutlaneDeflectors.h"
@@ -2228,6 +2229,7 @@ void Player::PrepareFrame()
       m_slowMotion->UpdateFrame(IsPlaying());
    if (m_aimAssist)
       m_aimAssist->Update();
+   VPX::AutomaticChoices::Update(this); // Saved for the next plays of the table as soon as they are decided
 #endif
 
    m_overall_frames++; // This causes the next VPinMAME <-> VPX sync to update light status which can be heavy since it needs to perform PWM integration of all lights

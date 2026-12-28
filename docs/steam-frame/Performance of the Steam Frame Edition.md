@@ -250,7 +250,8 @@ the headset. Hence two separate settings:
   most frames of 10 of the last 60 seconds of play (the dynamic resolution scale under 100 %, or at a fixed resolution the GPU time over
   the target). The first minute of each table is not counted: tables start below their full resolution for up to half a minute while
   they warm up. Once on, it stays on for that table, since the time it saves (about 0.9 ms at 2160²) is what lets the table climb back to
-  full resolution. Each table starts with it off.
+  full resolution. A table starts with it off, unless an earlier play turned it on (see
+  [remembered for each table](#75-what-the-reflections-leave-out)).
 
 Both are in the Steam Frame screen, section *Foveated rendering* (live, saved for the table or for all tables).
 
@@ -378,7 +379,9 @@ leave out a mesh as large as the room, as its box reaches the playfield. With th
 *WildWest seen from above, with the real boxes of the parts drawn in its reflection: in green, those kept; in red, those reaching past the dotted line. 18 parts, 571,000 triangles, are left out; most of their boxes span the whole room, far beyond this view.*
 
 **Off, On or Automatic.** Both settings are **Off** in the Frame build, the fast choice, whether a table needs the time or not. **On** gives the reflections back. **Automatic** leaves a table as it is while it holds its full resolution. Once it was below it for 10 of the last 60 seconds, the first minute of
-the table not counted, the extra mirrors go; after 10 more such seconds, the room; for the rest of the table, and it decides again at the next play. Only what the table has counts, so a table with neither loses no time. The foveated anti-aliasing, set to Automatic too, waits for these, as it shows more.
+the table not counted, the extra mirrors go; after 10 more such seconds, the room; for the rest of the table. Only what the table has counts, so a table with neither loses no time. The foveated anti-aliasing, set to Automatic too, waits for these, as it shows more.
+
+**Remembered for each table** (since 2026-12-28). What the settings on Automatic decided (extra mirrors, room reflection, reflection quality, foveated anti-aliasing) is kept for the next plays of the table, which start with it at once. The first play of a heavy table still takes a minute or more to settle. The table decides again when its file, a performance setting or one of its own options (the VR room, for example) has changed, or when you set the option to another value, then back to *Automatic*. The status lines say "automatic: remembered" when a decision comes from an earlier play.
 
 **Measured** (headless, 2026-11-01; On at 2160²; Off at 2160² and with dynamic resolution as the player has it):
 
@@ -608,7 +611,7 @@ The settings that matter for performance on the Frame:
 | **Post processed sharpening** | Disabled, CAS, Bilateral CAS | Disabled | An extra full-screen pass. |
 | **Additive Screen Space Reflection** | on / off | off | An extra full-screen pass. |
 | **Ambient Occlusion** | Disabled, Static, Dynamic | Dynamic | Dynamic computes the occlusion every frame, with full-screen passes of its own (not measured separately on the Frame). |
-| **Reflection Quality** | Disable Reflections, Balls Only, Static Only, Static & Balls, Static & Unsynced Dynamic, Dynamic, Automatic | Automatic (Dynamic in the High profile) | *Automatic* is *Dynamic* until the table cannot hold its full resolution, then *Balls Only* until the table is closed. The playfield reflection costs about 1.1 ms on Addams and 1.3 ms on Ghostbusters; *Balls Only* or *Disable Reflections* saves all of it. In VR, *Static & Balls* does not save it (static parts are not prerendered in VR). A per-table choice for the heaviest tables. |
+| **Reflection Quality** | Disable Reflections, Balls Only, Static Only, Static & Balls, Static & Unsynced Dynamic, Dynamic, Automatic | Automatic (Dynamic in the High profile) | *Automatic* is *Dynamic* until the table cannot hold its full resolution, then *Balls Only*, remembered for the next plays of the table. The playfield reflection costs about 1.1 ms on Addams and 1.3 ms on Ghostbusters; *Balls Only* or *Disable Reflections* saves all of it. In VR, *Static & Balls* does not save it (static parts are not prerendered in VR). A per-table choice for the heaviest tables. |
 | **Maximum texture dimension** | 512–16384 | 16384 | Scales big images down when the table loads: less memory, rarely faster. |
 | **Detail Level** | 1–10 | 10 | Tessellation of balls and ramps. |
 | **Compress Textures** | on / off | on | GPU-compressed textures: less memory and bandwidth (slow on first load, cached afterwards). |

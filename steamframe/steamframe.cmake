@@ -110,6 +110,11 @@ target_sources(vpinball PRIVATE
    # What the reflections leave out, switched live
    src/steamframe/Reflections.h
    src/steamframe/Reflections.cpp
+   # What the settings on Automatic decided for a table, remembered for its next plays
+   src/steamframe/AutomaticChoices.h
+   src/steamframe/AutomaticChoices.cpp
+   src/steamframe/AutomaticChoicesFile.h
+   src/steamframe/AutomaticChoicesFile.cpp
 
    # Passthrough: the real room around the cabinet, the parts of the virtual room left out, switched live
    src/steamframe/Passthrough.h

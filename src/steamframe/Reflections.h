@@ -17,7 +17,7 @@
 //
 // Automatic leaves a table as it is while it holds its full resolution. Once it did not for 10 of the last 60 seconds, the first minute of the table not
 // counted, the extra mirrors go, then after 10 more such seconds the room, then the reflection quality goes down to Balls Only, for the rest of the table
-// (each only when set to Automatic and when the table has it).
+// (each only when set to Automatic and when the table has it). Remembered for the next plays of the table (AutomaticChoices.h).
 //
 // Reflection quality (Settings Player/PFReflection, upstream's setting with one more option, Automatic, the default): Balls Only costs no more than no
 // reflection at all, and saves 3 ms per frame on Avengers Infinity Quest at 2160 x 2160. It applies to every plane reflection, as the other values do.
@@ -35,10 +35,13 @@ namespace VPX::Reflections
 enum Mode { On = 0, Off = 1, Automatic = 2 };
 
 void Load(const Settings& settings); // Table start: the settings, and the automatic mode decides again
+void Remember(bool extraMirrorsOff, bool roomReflectionOff, bool qualityReduced); // After Load: what it decided in an earlier play
 int GetExtraMirrorsMode();
-void SetExtraMirrorsMode(int mode); // From the menu, applied at once
+void SetExtraMirrorsMode(int mode); // From the menu, applied at once. A change makes the automatic mode decide again, as for the two others
+bool IsExtraMirrorsAutoOff(); // Automatic: left out, the table did not hold its full resolution
 int GetRoomReflectionMode();
 void SetRoomReflectionMode(int mode); // From the menu, applied at once
+bool IsRoomReflectionAutoOff();
 
 // Reflection quality: the values of RenderProbe::ReflectionMode, then Automatic, which Renderer::GetMaxReflectionMode turns into Dynamic or Balls Only
 constexpr int kQualityAutomatic = 6;

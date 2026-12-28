@@ -28,6 +28,7 @@ static std::atomic<bool> s_extraMirrorsAutoOff = false;
 static std::atomic<bool> s_roomReflectionAutoOff = false;
 static std::atomic<int> s_quality = RenderProbe::REFL_DYNAMIC;
 static std::atomic<bool> s_qualityAutoReduced = false;
+static std::atomic<bool> s_extraMirrorsRemembered = false, s_roomReflectionRemembered = false, s_qualityRemembered = false; // Decided in an earlier play, for the menu
 
 // What the table has, seen while it is drawn: the automatic mode has nothing to decide without it, and the menu says so
 static vector<const RenderProbe*> s_extraMirrors_seen;
@@ -66,6 +67,7 @@ void Load(const Settings& settings)
    s_extraMirrorsAutoOff = false;
    s_roomReflectionAutoOff = false;
    s_qualityAutoReduced = false;
+   s_extraMirrorsRemembered = s_roomReflectionRemembered = s_qualityRemembered = false;
    s_extraMirrors_seen.clear();
    s_extraMirrorCount = 0;
    s_roomPartSeen = false;
@@ -75,15 +77,36 @@ void Load(const Settings& settings)
    s_frames = s_framesBelow = 0;
 }
 
+void Remember(bool extraMirrorsOff, bool roomReflectionOff, bool qualityReduced)
+{
+   s_extraMirrorsAutoOff = s_extraMirrorsRemembered = extraMirrorsOff;
+   s_roomReflectionAutoOff = s_roomReflectionRemembered = roomReflectionOff;
+   s_qualityAutoReduced = s_qualityRemembered = qualityReduced;
+}
+
+// A setting changed from the menu: what its automatic mode decided is forgotten, so that it decides again when it is put back to Automatic
+static void SetMode(std::atomic<int>& setting, int mode, std::atomic<bool>& decided, std::atomic<bool>& remembered)
+{
+   if (setting.exchange(mode) == mode)
+      return;
+   decided = false;
+   remembered = false;
+   s_secondsBelow = 0;
+}
+
 int GetExtraMirrorsMode() { return s_extraMirrors; }
 
-void SetExtraMirrorsMode(int mode) { s_extraMirrors = mode; }
+void SetExtraMirrorsMode(int mode) { SetMode(s_extraMirrors, mode, s_extraMirrorsAutoOff, s_extraMirrorsRemembered); }
+
+bool IsExtraMirrorsAutoOff() { return s_extraMirrorsAutoOff; }
 
 int GetRoomReflectionMode() { return s_roomReflection; }
 
-void SetRoomReflectionMode(int mode) { s_roomReflection = mode; }
+void SetRoomReflectionMode(int mode) { SetMode(s_roomReflection, mode, s_roomReflectionAutoOff, s_roomReflectionRemembered); }
 
-void SetQuality(int quality) { s_quality = quality; }
+bool IsRoomReflectionAutoOff() { return s_roomReflectionAutoOff; }
+
+void SetQuality(int quality) { SetMode(s_quality, quality, s_qualityAutoReduced, s_qualityRemembered); }
 
 bool IsQualityReduced() { return s_qualityAutoReduced; }
 
@@ -188,8 +211,10 @@ bool OnPlayedFrame(bool belowFullResolution, float frameMs)
    return true;
 }
 
-static string GetAutomaticStatus(bool autoOff, const string& shown, const string& leftOut)
+static string GetAutomaticStatus(bool autoOff, bool remembered, const string& shown, const string& leftOut)
 {
+   if (autoOff && remembered)
+      return leftOut + " (automatic: remembered, the table went below its full resolution in an earlier play)";
    if (autoOff)
       return leftOut + " (automatic: the table went below its full resolution)";
    if (s_playedMs < kWarmupMs)
@@ -208,7 +233,7 @@ string GetQualityStatus()
       return "Reflections: the balls only"s;
    if (quality != kQualityAutomatic)
       return "Reflections: the table and the balls"s;
-   return GetAutomaticStatus(s_qualityAutoReduced, "Reflections: the table and the balls"s, "Reflections: the balls only"s);
+   return GetAutomaticStatus(s_qualityAutoReduced, s_qualityRemembered, "Reflections: the table and the balls"s, "Reflections: the balls only"s);
 }
 
 string GetExtraMirrorsStatus()
@@ -223,7 +248,7 @@ string GetExtraMirrorsStatus()
       return count + " drawn";
    if (mode == Off)
       return count + " left out";
-   return GetAutomaticStatus(s_extraMirrorsAutoOff, count + " drawn", count + " left out");
+   return GetAutomaticStatus(s_extraMirrorsAutoOff, s_extraMirrorsRemembered, count + " drawn", count + " left out");
 }
 
 string GetRoomReflectionStatus()
@@ -235,7 +260,7 @@ string GetRoomReflectionStatus()
       return "Room: no part of it reaches the reflections on this table"s;
    if (mode == Off)
       return "Room: left out of the reflections"s;
-   return GetAutomaticStatus(s_roomReflectionAutoOff, "Room: in the reflections"s, "Room: left out of the reflections"s);
+   return GetAutomaticStatus(s_roomReflectionAutoOff, s_roomReflectionRemembered, "Room: in the reflections"s, "Room: left out of the reflections"s);
 }
 
 }
