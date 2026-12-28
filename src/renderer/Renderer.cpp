@@ -2827,6 +2827,10 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
 
 RenderProbe::ReflectionMode Renderer::GetMaxReflectionMode() const
 {
+   #if defined(VPX_STEAM_FRAME)
+   if (static_cast<int>(m_maxReflectionMode) == VPX::Reflections::kQualityAutomatic) // Dynamic until the table cannot hold its full resolution
+      return VPX::Reflections::IsQualityReduced() ? RenderProbe::REFL_BALLS : RenderProbe::REFL_DYNAMIC;
+   #endif
    // For dynamic mode, static reflections are not available so adapt the mode
    return !IsUsingStaticPrepass() && m_maxReflectionMode >= RenderProbe::REFL_STATIC ? RenderProbe::REFL_DYNAMIC : m_maxReflectionMode;
 }
@@ -2836,6 +2840,9 @@ void Renderer::SetPFReflectionMode(RenderProbe::ReflectionMode mode)
    if (m_maxReflectionMode == mode)
       return;
    m_maxReflectionMode = mode;
+   #if defined(VPX_STEAM_FRAME)
+   VPX::Reflections::SetQuality(static_cast<int>(mode));
+   #endif
    MarkStaticsDirty(); // Static reflections are baked into the accumulated static prerender
 }
 

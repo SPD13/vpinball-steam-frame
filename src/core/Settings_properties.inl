@@ -231,9 +231,15 @@ PropBool(Player, UseNVidiaAPI, "Alternative Depth Buffer"s, "Use NVidia API to m
 PropBool(Player, SoftwareVertexProcessing, "Software Vertex Processing"s, "Activate this on DirectX 9 only, if you have issues using an old Intel graphics chip"s, false);
 PropBool(Player, DisableAO, "Disable Ambient Occlusion"s, ""s, false);
 PropBool(Player, DynamicAO, "Dynamic Ambient Occlusion"s, ""s, true);
+#if defined(VPX_STEAM_FRAME) // Automatic, decided in VR by src/steamframe/Reflections.h; the default (Low and Medium performance profiles, Dynamic in High)
+PropEnum(Player, PFReflection, "Reflection Quality"s,
+   "Limit the quality of reflections for better performance.\n'Automatic' is recommended: 'Dynamic', then 'Balls Only' for the rest of the table once it cannot hold its full resolution in VR.\n'Dynamic' will give the best results, but may harm performance.\n'Static Only' has no performance cost (except for VR rendering).\nOther options feature different trade-offs between quality and performance."s,
+   int, 6, "Disable Reflections"s, "Balls Only"s, "Static Only"s, "Static & Balls"s, "Static & Unsynced Dynamic"s, "Dynamic"s, "Automatic"s);
+#else
 PropEnum(Player, PFReflection, "Reflection Quality"s,
    "Limit the quality of reflections for better performance.\n'Dynamic' is recommended and will give the best results, but may harm performance.\n'Static Only' has no performance cost (except for VR rendering).\nOther options feature different trade-offs between quality and performance."s,
    int, 5, "Disable Reflections"s, "Balls Only"s, "Static Only"s, "Static & Balls"s, "Static & Unsynced Dynamic"s, "Dynamic"s);
+#endif
 PropInt(Player, MaxTexDimension, "Maximum texture dimension"s, "Images sized above this limit will be automatically scaled down on load"s, 512, 16384, g_isMobile ? 3072 : 16384);
 PropInt(Player, AlphaRampAccuracy, "Detail Level"s, "Level of detail of the ramp and rubber meshes"s, 1, 10, 10);
 PropEnum(Player, BGSet, "View Mode"s, "Select the view setup of the table used for playing: 'Desktop / Full Single Screen' uses the Full Single Screen view for tables that enable it, the desktop view otherwise. 'Cabinet' uses the cabinet view. 'Desktop (no FSS)' always uses the desktop view"s, int, 0, "Desktop / Full Single Screen"s, "Cabinet"s, "Desktop (no FSS)"s);

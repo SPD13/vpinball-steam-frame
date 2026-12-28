@@ -16,7 +16,11 @@
 //   5 ms on Maverick. The culling of the reflection (RenderProbe::IsBoxReflected) cannot leave them out, as the box of a mesh as large as the room reaches the playfield.
 //
 // Automatic leaves a table as it is while it holds its full resolution. Once it did not for 10 of the last 60 seconds, the first minute of the table not
-// counted, the extra mirrors go, then after 10 more such seconds the room, for the rest of the table.
+// counted, the extra mirrors go, then after 10 more such seconds the room, then the reflection quality goes down to Balls Only, for the rest of the table
+// (each only when set to Automatic and when the table has it).
+//
+// Reflection quality (Settings Player/PFReflection, upstream's setting with one more option, Automatic, the default): Balls Only costs no more than no
+// reflection at all, and saves 3 ms per frame on Avengers Infinity Quest at 2160 x 2160. It applies to every plane reflection, as the other values do.
 
 #include "math/matrix.h"
 
@@ -35,6 +39,11 @@ int GetExtraMirrorsMode();
 void SetExtraMirrorsMode(int mode); // From the menu, applied at once
 int GetRoomReflectionMode();
 void SetRoomReflectionMode(int mode); // From the menu, applied at once
+
+// Reflection quality: the values of RenderProbe::ReflectionMode, then Automatic, which Renderer::GetMaxReflectionMode turns into Dynamic or Balls Only
+constexpr int kQualityAutomatic = 6;
+void SetQuality(int quality); // From Renderer::SetPFReflectionMode
+bool IsQualityReduced(); // Automatic: the table did not hold its full resolution, only the balls are reflected
 
 // Size of the plane reflections (Settings Player/ReflectionSize, in the order of its options)
 enum Size { Full = 0, Half = 1 };
@@ -60,6 +69,7 @@ bool IsPartLeftOut(const Vertex3Ds& boxMin, const Vertex3Ds& boxMax, const Matri
 bool OnPlayedFrame(bool belowFullResolution, float frameMs);
 
 // One line each for the menu
+string GetQualityStatus();
 string GetExtraMirrorsStatus();
 string GetRoomReflectionStatus();
 

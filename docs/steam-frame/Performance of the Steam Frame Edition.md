@@ -608,7 +608,7 @@ The settings that matter for performance on the Frame:
 | **Post processed sharpening** | Disabled, CAS, Bilateral CAS | Disabled | An extra full-screen pass. |
 | **Additive Screen Space Reflection** | on / off | off | An extra full-screen pass. |
 | **Ambient Occlusion** | Disabled, Static, Dynamic | Dynamic | Dynamic computes the occlusion every frame, with full-screen passes of its own (not measured separately on the Frame). |
-| **Reflection Quality** | Disable Reflections, Balls Only, Static Only, Static & Balls, Static & Unsynced Dynamic, Dynamic | Dynamic | The playfield reflection costs about 1.1 ms on Addams and 1.3 ms on Ghostbusters; *Balls Only* or *Disable Reflections* saves all of it. In VR, *Static & Balls* does not save it (static parts are not prerendered in VR). A per-table choice for the heaviest tables. |
+| **Reflection Quality** | Disable Reflections, Balls Only, Static Only, Static & Balls, Static & Unsynced Dynamic, Dynamic, Automatic | Automatic (Dynamic in the High profile) | *Automatic* is *Dynamic* until the table cannot hold its full resolution, then *Balls Only* until the table is closed. The playfield reflection costs about 1.1 ms on Addams and 1.3 ms on Ghostbusters; *Balls Only* or *Disable Reflections* saves all of it. In VR, *Static & Balls* does not save it (static parts are not prerendered in VR). A per-table choice for the heaviest tables. |
 | **Maximum texture dimension** | 512–16384 | 16384 | Scales big images down when the table loads: less memory, rarely faster. |
 | **Detail Level** | 1–10 | 10 | Tessellation of balls and ramps. |
 | **Compress Textures** | on / off | on | GPU-compressed textures: less memory and bandwidth (slow on first load, cached afterwards). |

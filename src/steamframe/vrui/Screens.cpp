@@ -258,6 +258,7 @@ static const vector<ProfileSetting>& GetProfileSettings()
       { &Settings::m_propPlayer_TileLevels, { 2, 2, 0 } }, // Distance and gaze, Distance and gaze, Off
       { &Settings::m_propPlayer_LightMapPruning, { 2, 2, 0 } }, // Medium, Medium, Off
       { &Settings::m_propPlayer_CompactSceneBuffer, { 1, 1, 0 } },
+      { &Settings::m_propPlayer_PFReflection, { 6, 6, 5 } }, // Automatic, Automatic, Dynamic
       { &Settings::m_propPlayer_ExtraMirrors, { 1, 1, 0 } }, // Off, Off, On
       { &Settings::m_propPlayer_RoomReflection, { 1, 1, 0 } }, // Off, Off, On
       { &Settings::m_propPlayer_ReflectionSize, { 1, 1, 0 } }, // Half, Half, Full
@@ -633,6 +634,16 @@ public:
 private:
    void BuildPage() override
    {
+      AddItem(std::make_unique<InGameUIItem>( // Also in the VPX Performance screen; here for the performance profiles, which set the items of this screen
+         Settings::m_propPlayer_PFReflection, //
+         []() { return static_cast<int>(g_pplayer->m_renderer->GetPFReflectionMode()); }, //
+         [](int, int v) { g_pplayer->m_renderer->SetPFReflectionMode(static_cast<RenderProbe::ReflectionMode>(v)); }));
+      AddItem(std::make_unique<InGameUIItem>("Reflection quality status"s, "What the reflections of this table show"s,
+         [](int, const InGameUIItem*)
+         {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(Reflections::GetQualityStatus().c_str());
+         }));
       AddItem(std::make_unique<InGameUIItem>( //
          Settings::m_propPlayer_ExtraMirrors, //
          []() { return Reflections::GetExtraMirrorsMode(); }, //

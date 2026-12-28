@@ -26,11 +26,14 @@ static std::atomic<int> s_extraMirrors = On;
 static std::atomic<int> s_roomReflection = On;
 static std::atomic<bool> s_extraMirrorsAutoOff = false;
 static std::atomic<bool> s_roomReflectionAutoOff = false;
+static std::atomic<int> s_quality = RenderProbe::REFL_DYNAMIC;
+static std::atomic<bool> s_qualityAutoReduced = false;
 
 // What the table has, seen while it is drawn: the automatic mode has nothing to decide without it, and the menu says so
 static vector<const RenderProbe*> s_extraMirrors_seen;
 static std::atomic<int> s_extraMirrorCount = 0;
 static std::atomic<bool> s_roomPartSeen = false;
+static std::atomic<bool> s_reflectionSeen = false; // A reflection of more than the balls
 static std::atomic<int> s_reflectionSize = Full;
 static std::atomic<unsigned int> s_sizeRevision = 0;
 static std::atomic<bool> s_simplified = true;
@@ -50,19 +53,23 @@ static bool IsExtraMirror(const RenderProbe& probe)
 
 static bool IsExtraMirrorsPending() { return s_extraMirrors == Automatic && !s_extraMirrorsAutoOff && s_extraMirrorCount > 0; }
 static bool IsRoomReflectionPending() { return s_roomReflection == Automatic && !s_roomReflectionAutoOff && s_roomPartSeen; }
+static bool IsQualityPending() { return s_quality == kQualityAutomatic && !s_qualityAutoReduced && s_reflectionSeen; }
 
 void Load(const Settings& settings)
 {
    s_extraMirrors = settings.GetPlayer_ExtraMirrors();
    s_roomReflection = settings.GetPlayer_RoomReflection();
+   s_quality = settings.GetPlayer_PFReflection();
    s_reflectionSize = settings.GetPlayer_ReflectionSize();
    s_simplified = settings.GetPlayer_SimplifiedReflections();
    s_sizeRevision++;
    s_extraMirrorsAutoOff = false;
    s_roomReflectionAutoOff = false;
+   s_qualityAutoReduced = false;
    s_extraMirrors_seen.clear();
    s_extraMirrorCount = 0;
    s_roomPartSeen = false;
+   s_reflectionSeen = false;
    s_playedMs = 0.f;
    s_secondsBelow = 0;
    s_frames = s_framesBelow = 0;
@@ -75,6 +82,10 @@ void SetExtraMirrorsMode(int mode) { s_extraMirrors = mode; }
 int GetRoomReflectionMode() { return s_roomReflection; }
 
 void SetRoomReflectionMode(int mode) { s_roomReflection = mode; }
+
+void SetQuality(int quality) { s_quality = quality; }
+
+bool IsQualityReduced() { return s_qualityAutoReduced; }
 
 int GetReflectionSize() { return s_reflectionSize; }
 
@@ -92,17 +103,29 @@ bool IsSimplified() { return s_simplified; }
 
 void SetSimplified(bool simplified) { s_simplified = simplified; }
 
+static void OnProbeShown(const RenderProbe& probe)
+{
+   if (probe.GetType() == RenderProbe::PLANE_REFLECTION && probe.GetReflectionMode() > RenderProbe::REFL_BALLS)
+      s_reflectionSeen = true;
+}
+
 bool IsProbeShown(const RenderProbe& probe)
 {
    if (!IsExtraMirror(probe))
+   {
+      OnProbeShown(probe);
       return true;
+   }
    if (std::find(s_extraMirrors_seen.begin(), s_extraMirrors_seen.end(), &probe) == s_extraMirrors_seen.end())
    {
       s_extraMirrors_seen.push_back(&probe);
       s_extraMirrorCount = static_cast<int>(s_extraMirrors_seen.size());
    }
    const int mode = s_extraMirrors;
-   return mode == On || (mode == Automatic && !s_extraMirrorsAutoOff);
+   const bool shown = mode == On || (mode == Automatic && !s_extraMirrorsAutoOff);
+   if (shown)
+      OnProbeShown(probe);
+   return shown;
 }
 
 bool IsPartLeftOut(const Vertex3Ds& boxMin, const Vertex3Ds& boxMax, const Matrix3D& model, const PinTable& table)
@@ -127,7 +150,7 @@ bool OnPlayedFrame(bool belowFullResolution, float frameMs)
 {
    if (frameMs <= 0.f)
       return false;
-   if (!IsExtraMirrorsPending() && !IsRoomReflectionPending())
+   if (!IsExtraMirrorsPending() && !IsRoomReflectionPending() && !IsQualityPending())
       return false;
    if (s_playedMs < kWarmupMs)
    {
@@ -151,10 +174,15 @@ bool OnPlayedFrame(bool belowFullResolution, float frameMs)
          s_extraMirrorsAutoOff = true;
          PLOGI << "Extra mirrors turned off (automatic): the table was below its full resolution for " << kSecondsBelow << " of the last 60 seconds";
       }
-      else
+      else if (IsRoomReflectionPending())
       {
          s_roomReflectionAutoOff = true;
          PLOGI << "Room reflection turned off (automatic): the table was below its full resolution for " << kSecondsBelow << " of the last 60 seconds";
+      }
+      else
+      {
+         s_qualityAutoReduced = true;
+         PLOGI << "Reflection quality lowered to Balls Only (automatic): the table was below its full resolution for " << kSecondsBelow << " of the last 60 seconds";
       }
    }
    return true;
@@ -167,6 +195,20 @@ static string GetAutomaticStatus(bool autoOff, const string& shown, const string
    if (s_playedMs < kWarmupMs)
       return shown + " (automatic: decided after the first minute of the table)";
    return std::format("{} (automatic: {} of the last 60 s below full resolution, left out from {})", shown, std::popcount(s_secondsBelow.load()), kSecondsBelow);
+}
+
+string GetQualityStatus()
+{
+   const int quality = s_quality;
+   if (quality == RenderProbe::REFL_NONE)
+      return "Reflections: none drawn"s;
+   if (!s_reflectionSeen)
+      return "Reflections: this table shows none of its parts"s;
+   if (quality == RenderProbe::REFL_BALLS)
+      return "Reflections: the balls only"s;
+   if (quality != kQualityAutomatic)
+      return "Reflections: the table and the balls"s;
+   return GetAutomaticStatus(s_qualityAutoReduced, "Reflections: the table and the balls"s, "Reflections: the balls only"s);
 }
 
 string GetExtraMirrorsStatus()
