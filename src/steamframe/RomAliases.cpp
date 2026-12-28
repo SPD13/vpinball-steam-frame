@@ -144,11 +144,16 @@ void GameCatalog::Load()
       const nlohmann::json json = nlohmann::json::parse(file);
       for (const auto& driver : json.at("drivers"))
          if (const string id = driver.value("id", string()); !id.empty())
+         {
             m_games.insert(ToLower(id));
+            if (const string parent = driver.value("clone_of", string()); !parent.empty())
+               m_parents[ToLower(id)] = ToLower(parent);
+         }
       m_games.insert(std::begin(GAMES_NOT_IN_CATALOG), std::end(GAMES_NOT_IN_CATALOG));
    }
    catch (const std::exception&) {
       m_games.clear();
+      m_parents.clear();
    }
 }
 
@@ -175,6 +180,23 @@ string GameCatalog::GetGamePrefix(const string& name)
       if (m_games.contains(lower.substr(0, length)))
          return lower.substr(0, length);
    return string();
+}
+
+std::vector<string> GameCatalog::GetParents(const string& name)
+{
+   std::vector<string> parents;
+   string game = ToLower(name);
+   if (std::find(std::begin(GAMES_NOT_IN_CATALOG), std::end(GAMES_NOT_IN_CATALOG), game) != std::end(GAMES_NOT_IN_CATALOG)) {
+      game = GetGamePrefix(game);
+      if (game.empty())
+         return parents;
+      parents.push_back(game);
+   }
+   std::lock_guard lock(m_mutex);
+   Load();
+   for (auto it = m_parents.find(game); it != m_parents.end() && std::find(parents.begin(), parents.end(), it->second) == parents.end(); it = m_parents.find(it->second))
+      parents.push_back(it->second);
+   return parents;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

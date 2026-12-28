@@ -63,6 +63,7 @@ WebServer::RouteHandler WebServer::GetLibraryRoute(struct mg_http_message* hm)
       { "/romset-build", &WebServer::RomSetBuild },
       { "/table-patches", &WebServer::TablePatches },
       { "/backglasses", &WebServer::Backglasses },
+      { "/unused-roms", &WebServer::UnusedRoms },
       { "/vpmu-tables", &WebServer::VpmuTables },
       { "/vpmu-convert", &WebServer::VpmuConvert },
       { "/tables", &WebServer::Tables },
@@ -237,6 +238,38 @@ namespace {
       PLOGW << "Table conversion: " << error;
       mg_http_reply(c, STATUS_CONFLICT, HEADER_JSON, "%s", json { { "error", error } }.dump().c_str());
    }
+}
+
+// GET: the ROMs of the shared folder that no table uses, with their size (see TableLibrary::GetUnusedRoms). POST {"files": [...]}: delete those of
+// them that are still unused, 'deleted' in the reply. The sets that tables waiting for their conversion need are kept out of the list.
+void WebServer::UnusedRoms(struct mg_connection *c, struct mg_http_message* hm)
+{
+   VPinballLib::TableLibrary& library = g_launcher->GetTableLibrary();
+   std::set<string> conversionSets;
+   for (const VPinballLib::Table& table : library.GetTables())
+      if (const auto scan = VPinballLib::TableConverter::Get().GetScan(library.GetFullPath(table)); scan && IsConvertible(scan->kind))
+         conversionSets.insert(lowerCase(scan->set));
+   json response;
+   if (mg_strcmp(hm->method, mg_str("POST")) == 0) {
+      const json body = json::parse(string(hm->body.buf, hm->body.len), nullptr, false);
+      if (!body.is_object() || !body.contains("files") || !body["files"].is_array()) {
+         mg_http_reply(c, STATUS_BAD_REQUEST, "", "%s", RESPONSE_BAD_REQUEST);
+         return;
+      }
+      vector<string> files;
+      for (const json& file : body["files"])
+         if (file.is_string())
+            files.push_back(file.get<string>());
+      const vector<string> deleted = library.DeleteUnusedRoms(files, conversionSets);
+      response["deleted"] = deleted;
+      if (!deleted.empty())
+         SetLastUpdate();
+   }
+   json list = json::array();
+   for (const VPinballLib::TableLibrary::UnusedRom& rom : library.GetUnusedRoms(conversionSets))
+      list.push_back({ { "file", rom.file }, { "size", rom.size } });
+   response["unusedRoms"] = list;
+   mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.dump(-1, ' ', false, json::error_handler_t::replace).c_str());
 }
 
 // GET: the tables of the library as vpmu-patcher sees them (scanned, see TableConverter::Scan), and the state of the scan and of the last

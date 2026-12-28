@@ -53,6 +53,7 @@ struct Table {
    bool hasPupPack = false;
    std::string rom; // The PinMAME ROM the script names (cGameName), read and cached along the packs
    bool vpmu = false; // 'rom' is a set of VPMU (Stern SPIKE 2...), unknown to PinMAME: no alias (see PupUse::vpmu), read and cached along the packs
+   std::vector<std::string> romNames; // Lower case: all that may be a ROM among the words the script quotes (see GetUnusedRoms), read and cached along the packs
    bool madeForVR = true; // Has a VR room or cabinet (see Config::readMadeForVR), read and cached along the packs
 };
 
@@ -78,6 +79,7 @@ public:
       std::string rom; // PinMAME ROM, empty for the other tables
       std::vector<std::string> games; // Other PinMAME games the script quotes, clues for the alias of a 'rom' PinMAME does not know
       bool vpmu = false; // 'rom' is a set of VPMU (Stern SPIKE 2...), which PinMAME does not know and must not get an alias
+      std::vector<std::string> quotedNames; // The words the script quotes outside of comments, in lower case (see PupPacks::TableUse::quotedNames)
    };
 
    struct Config {
@@ -227,6 +229,18 @@ public:
    };
    std::vector<UnknownGame> GetUnknownGames();
 
+   // The archives of the shared ROM folder that no table needs. The doubt goes to the ROM, as they are listed to be deleted: a ROM is used when
+   // a table names it anywhere in its script outside of comments, by itself or by an alias, when it is the parent of such a ROM (the archive of
+   // a clone may only hold the files that differ), when it was reported missing, or when it is in 'alsoUsed' (names in lower case, without
+   // extension). Nothing is listed before the first scan, nor without the driver catalog, as the needs of the tables are not known.
+   struct UnusedRom {
+      std::string file; // File name
+      uintmax_t size = 0;
+   };
+   std::vector<UnusedRom> GetUnusedRoms(const std::set<std::string>& alsoUsed = {});
+   // Deletes the files that are (still) unused, and returns their names. Waits for the end of the scan running, which may find a table needing one.
+   std::vector<std::string> DeleteUnusedRoms(const std::vector<std::string>& files, const std::set<std::string>& alsoUsed = {});
+
    // Merge the tables.json and table-stats.json of a backup (see steamframe/Backup.h) into the library, for the tables whose file is in the
    // tables folder, matched by path: names given by the user, favorites, play counts. A table registered since 'restoreStartedAt' (by this restore)
    // gets back its uuid, unless the library already uses it. Returns the uuid of each table on the device, by its uuid in the backup.
@@ -264,7 +278,7 @@ private:
    void LoadJson();
    void SaveJson();
    void Commit(std::vector<Table> tables);
-   void UpdatePupPacks(std::vector<Table>& tables) const;
+   void UpdatePupPacks(std::vector<Table>& tables);
    bool Update(const std::string& uuid, const std::function<bool(Table&)>& change, bool isContentChange = true);
    std::filesystem::path GetStatsPath() const;
    std::filesystem::path GetMissingRomsPath() const;

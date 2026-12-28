@@ -7,7 +7,9 @@
 #include "utils/BiffReader.h"
 #include "pole/pole.h"
 
+#include <algorithm>
 #include <fstream>
+#include <set>
 
 namespace PupPacks
 {
@@ -95,6 +97,35 @@ void FindCallValues(const string& script, const string& lowerScript, const strin
    }
 }
 
+// The quoted words of the script (letters, digits, '_' and '-') which are not in a comment, in lower case, each one once
+vector<string> FindQuotedNames(const string& lowerScript)
+{
+   std::set<string> names;
+   size_t i = 0;
+   while (i < lowerScript.size())
+   {
+      const size_t lineEnd = std::min(lowerScript.find('\n', i), lowerScript.size());
+      while (i < lineEnd && (lowerScript[i] == ' ' || lowerScript[i] == '\t'))
+         i++;
+      if (lowerScript.compare(i, 4, "rem ") == 0)
+         i = lineEnd;
+      while (i < lineEnd && lowerScript[i] != '\'')
+      {
+         if (lowerScript[i++] != '"')
+            continue;
+         const size_t start = i;
+         while (i < lineEnd && lowerScript[i] != '"')
+            i++;
+         const string name = lowerScript.substr(start, i - start);
+         if (name.size() >= 2 && name.size() <= 32 && std::all_of(name.begin(), name.end(), [](unsigned char c) { return isalnum(c) || c == '_' || c == '-'; }))
+            names.insert(name);
+         i++; // The closing quote
+      }
+      i = lineEnd + 1;
+   }
+   return { names.begin(), names.end() };
+}
+
 // Name of the Sub or Function whose body holds the position, empty outside of them: the closest line before it starting with 'Sub'/'Function'
 // (or 'Private'/'Public' ones), if no 'End Sub'/'End Function' line comes between them
 string GetEnclosingProcedure(const string& lowerScript, size_t pos)
@@ -179,6 +210,7 @@ TableUse GetTableUse(const string& script)
    for (const string& rom : roms)
       if (rom != use.rom && std::find(use.games.begin(), use.games.end(), rom) == use.games.end())
          use.games.push_back(rom);
+   use.quotedNames = FindQuotedNames(lowerScript);
    return use;
 }
 

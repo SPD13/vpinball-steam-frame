@@ -1472,3 +1472,88 @@ TEST_CASE("TableLibrary: a table asking for an unknown game gets its alias and i
 }
 
 #endif
+
+TEST_CASE("TableLibrary: the ROMs no table uses are listed and deleted, never one that may be needed")
+{
+   Fixture f;
+   TableLibrary::Config config = f.Config();
+   const fs::path roms = f.tables / "pinmame" / "roms";
+   config.romsPath = roms;
+   config.pinmameCatalogPath = f.root / "pinmame.json";
+   Fixture::Touch(config.pinmameCatalogPath, R"({"drivers":[{"id":"afm_113b","clone_of":"afm_113"},{"id":"afm_113","clone_of":"afm_11"},{"id":"afm_11"},
+      {"id":"bk2k_l4"},{"id":"twd_160h"},{"id":"elektra"},{"id":"mtl_180"},{"id":"mtl_180h"},{"id":"cc_13"},{"id":"ss_15"},{"id":"mb_106b"},{"id":"sorcr_l1"}]})");
+   Fixture::Touch(f.tables / "pinmame" / "alias.txt", "twd_160hs,twd_160h\n");
+   config.readPupUse = [](const fs::path& path) {
+      TableLibrary::PupUse use;
+      const string name = path.stem().string();
+      if (name == "AFM")
+         use.rom = "AFM_113b"; // A clone: its parents are kept, in another case than its file
+      else if (name == "BK2K")
+         use.rom = "bk2k_l4c"; // A mod the catalog leaves out, on top of bk2k_l4
+      else if (name == "TWD")
+         use.rom = "twd_160hs"; // An alias
+      else if (name == "Maiden") {
+         use.rom = "IM_LOTB"; // Not its ROM, given to the controller by another constant
+         use.vpmu = true;
+         use.quotedNames = { "im_lotb", "iron_118h", "ding" };
+      } else if (name == "Metallica") {
+         use.rom = "mtl_180h";
+         use.quotedNames = { "mtl_180", "mtl_180h" }; // A choice of ROMs
+      } else if (name == "Alice") {
+         use.rom = "elektra";
+         use.games = { "sorcr_l1" }; // Commented out
+      }
+      return use;
+   };
+   for (const char* table : { "AFM", "BK2K", "TWD", "Maiden", "Metallica", "Alice" })
+      Fixture::Touch(f.tables / table / (string(table) + ".vpx"));
+   const std::vector<string> used = { "afm_113b.zip", "afm_113.zip", "afm_11.7z", "bk2k_l4.zip", "bk2k_l4c.zip", "twd_160h.zip", "iron_118h.zip", "mtl_180.zip", "mtl_180h.zip", "Elektra.ZIP", "ss_15.zip", "jw_102.zip" };
+   for (const string& rom : used)
+      Fixture::Touch(roms / rom);
+   for (const char* rom : { "sorcr_l1.zip", "godzilla_117h.zip", "MB_106b.zip" })
+      Fixture::Touch(roms / rom, "12345");
+   Fixture::Touch(roms / "readme.txt");
+   Fixture::Touch(roms / ".hidden.zip");
+   Fixture::Touch(roms / "folder.zip" / "x");
+   Fixture::Touch(f.tables / "cc_13.txt");
+
+   const auto names = [](const std::vector<TableLibrary::UnusedRom>& list) {
+      std::vector<string> files;
+      for (const TableLibrary::UnusedRom& rom : list)
+         files.push_back(rom.file);
+      return files;
+   };
+   const std::set<string> conversions = { "jw_102" };
+   const std::vector<string> unused = { "godzilla_117h.zip", "MB_106b.zip", "sorcr_l1.zip" };
+   {
+      TableLibrary library(config);
+      CHECK(library.GetUnusedRoms(conversions).empty()); // The tables are not known yet
+      CHECK(library.DeleteUnusedRoms({ "sorcr_l1.zip" }, conversions).empty());
+      library.Rescan();
+      library.AddMissingRom("ss_15.zip", roms, { "x.bin" }, "Scared Stiff"); // There, but reported incomplete
+      CHECK(names(library.GetUnusedRoms(conversions)) == unused);
+      CHECK(library.GetUnusedRoms(conversions).front().size == 5);
+   }
+   // The names are kept from one start to the next, without reading the scripts again
+   int reads = 0;
+   config.readPupUse = [&reads](const fs::path&) { reads++; return TableLibrary::PupUse(); };
+   TableLibrary library(config);
+   library.Rescan();
+   CHECK(reads == 0);
+   CHECK(names(library.GetUnusedRoms(conversions)) == unused);
+
+   // Only what is listed goes, whatever the page asks
+   CHECK(library.DeleteUnusedRoms({ "afm_113.zip", "iron_118h.zip", "../../cc_13.txt", "readme.txt", "jw_102.zip", "sorcr_l1.zip" }, conversions) == std::vector<string> { "sorcr_l1.zip" });
+   CHECK_FALSE(fs::exists(roms / "sorcr_l1.zip"));
+   for (const string& rom : used)
+      CHECK(fs::exists(roms / rom));
+   CHECK(fs::exists(roms / "readme.txt"));
+   CHECK(fs::exists(f.tables / "cc_13.txt"));
+   CHECK(names(library.GetUnusedRoms(conversions)) == std::vector<string> { "godzilla_117h.zip", "MB_106b.zip" });
+
+   // Without the catalog of PinMAME the parents are not known: nothing is listed
+   config.pinmameCatalogPath = f.root / "none.json";
+   TableLibrary blind(config);
+   blind.Rescan();
+   CHECK(blind.GetUnusedRoms().empty());
+}

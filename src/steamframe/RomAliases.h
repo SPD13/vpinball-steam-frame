@@ -28,6 +28,9 @@ public:
    bool IsGame(const std::string& name);
    // The longest game name that 'name' starts with, which is at least half of it ('simpprty' for 'simpprtyh'), or an empty string
    std::string GetGamePrefix(const std::string& name);
+   // The games whose ROM archive 'name' may read besides its own: the archive of a clone may only hold the files that differ from its parent
+   // (and the parent of its parent...). For the mods the catalog leaves out, whose parent is not known, the game their name starts with.
+   std::vector<std::string> GetParents(const std::string& name);
 
 private:
    void Load();
@@ -36,6 +39,7 @@ private:
    std::mutex m_mutex;
    bool m_loaded = false;
    std::set<std::string> m_games; // Lower case
+   std::map<std::string, std::string> m_parents; // Of the clones, lower case
 };
 
 // What an unknown game name stands for, and the clue it was found from (for the log and the comment of the alias)

@@ -28,8 +28,8 @@ constexpr const char* const SIDECAR_EXTENSIONS[] = { ".ini", ".vbs", ".directb2s
 // of the first line which is not commented out, and none for the tables not starting PinMAME; 3: whether the table is made for VR, see
 // Config::readMadeForVR; 4: no ROM for the tables which paste Controller.vbs but do not call LoadVPM; 5: the tables whose file is named VR
 // are made for VR; 6: the ROM of the tables of VPMU, CreateObject("VPMU.Controller"); 7: cGameName not read in B2ScGameName, and the
-// tables loading spike2.vbs are VPMU's), so that the tables are read again
-constexpr int SCRIPT_SCAN_VERSION = 7;
+// tables loading spike2.vbs are VPMU's; 8: all the names that may be a ROM, see Table::romNames), so that the tables are read again
+constexpr int SCRIPT_SCAN_VERSION = 8;
 
 string ToLower(string value)
 {
@@ -79,7 +79,7 @@ bool SameTable(const Table& a, const Table& b)
 {
    return a.uuid == b.uuid && a.name == b.name && a.path == b.path && a.image == b.image && a.createdAt == b.createdAt && a.modifiedAt == b.modifiedAt
       && a.lastPlayedAt == b.lastPlayedAt && a.playCount == b.playCount && a.favorite == b.favorite && a.performance == b.performance && a.usesPup == b.usesPup && a.pupPacks == b.pupPacks
-      && a.pupScannedAt == b.pupScannedAt && a.hasPupPack == b.hasPupPack && a.rom == b.rom && a.vpmu == b.vpmu && a.madeForVR == b.madeForVR;
+      && a.pupScannedAt == b.pupScannedAt && a.hasPupPack == b.hasPupPack && a.rom == b.rom && a.vpmu == b.vpmu && a.romNames == b.romNames && a.madeForVR == b.madeForVR;
 }
 
 }
@@ -317,6 +317,7 @@ static void ParseStats(const nlohmann::json& stats, std::vector<Table>& tables)
          table.pupScannedAt = it->value("pupScannedAt", int64_t(0));
          table.rom = it->value("rom", ""s);
          table.vpmu = it->value("vpmu", false);
+         table.romNames = it->value("romNames", std::vector<string>());
          table.madeForVR = it->value("madeForVR", true);
          if (it->value("scanVersion", 0) < SCRIPT_SCAN_VERSION)
             table.pupScannedAt = 0; // Read by an older version, which did not find the same things in the script: read again
@@ -374,6 +375,7 @@ void TableLibrary::SaveJson()
             stats[table.uuid]["pupScannedAt"] = table.pupScannedAt;
             stats[table.uuid]["rom"] = table.rom;
             stats[table.uuid]["vpmu"] = table.vpmu;
+            stats[table.uuid]["romNames"] = table.romNames;
             stats[table.uuid]["madeForVR"] = table.madeForVR;
             stats[table.uuid]["scanVersion"] = SCRIPT_SCAN_VERSION;
          }
@@ -585,7 +587,7 @@ void TableLibrary::Rescan(const ProgressCallback& onProgress, int settleSeconds)
 
 // The packs named by the script of the tables, read again when a table changed, then whether they are installed. Packs are folders, named
 // as the pack ignoring case, in the 'pupvideos' folder along the table or in the shared one (the same lookup as the PUP plugin)
-void TableLibrary::UpdatePupPacks(std::vector<Table>& tables) const
+void TableLibrary::UpdatePupPacks(std::vector<Table>& tables)
 {
    if (!m_config.readPupUse)
       return;
@@ -611,6 +613,13 @@ void TableLibrary::UpdatePupPacks(std::vector<Table>& tables) const
             table.pupPacks = use.names;
             table.rom = use.rom;
             table.vpmu = use.vpmu;
+            // PinMAME's games, and what is written like a set of VPMU, which the catalog does not have: a name, '_', and a version ('iron_118h')
+            table.romNames.clear();
+            for (const string& name : use.quotedNames) {
+               const size_t version = name.rfind('_');
+               if (m_gameCatalog.IsGame(name) || (version != string::npos && version > 0 && version + 1 < name.size() && std::isdigit(static_cast<unsigned char>(name[version + 1]))))
+                  table.romNames.push_back(name);
+            }
          } catch (const std::exception& e) {
             Log(LogLevel::Warn, "Failed to read the script of " + tablePath.string() + ": " + e.what());
          }
@@ -1567,6 +1576,76 @@ std::vector<TableLibrary::UnknownGame> TableLibrary::GetUnknownGames()
          unknown.push_back({ table.uuid, table.name, table.rom });
    }
    return unknown;
+}
+
+std::vector<TableLibrary::UnusedRom> TableLibrary::GetUnusedRoms(const std::set<string>& alsoUsed)
+{
+   std::vector<UnusedRom> unused;
+   if (m_config.romsPath.empty() || !m_config.readPupUse || !HasScanned() || !m_gameCatalog.IsAvailable())
+      return unused;
+
+   std::set<string> used = alsoUsed;
+   const auto addGame = [&](const string& name) {
+      if (!used.insert(ToLower(name)).second)
+         return;
+      for (const string& parent : m_gameCatalog.GetParents(name))
+         used.insert(parent);
+   };
+   {
+      std::lock_guard lock(m_aliasFileMutex);
+      const fs::path sharedAliasFile = GetAliasFilePath();
+      for (const Table& table : GetTables()) {
+         std::vector<string> names = table.romNames;
+         if (!table.rom.empty())
+            names.push_back(table.rom);
+         if (names.empty())
+            continue;
+         const fs::path aliasFile = GetTableAliasFilePath(BuildPath(table.path).parent_path());
+         for (const string& name : names) {
+            addGame(name);
+            if (const std::optional<string> alias = RomAliases::FindAlias(aliasFile, name))
+               addGame(*alias);
+            if (aliasFile != sharedAliasFile)
+               if (const std::optional<string> alias = RomAliases::FindAlias(sharedAliasFile, name))
+                  addGame(*alias);
+         }
+      }
+   }
+   for (const MissingRom& missing : GetMissingRoms())
+      addGame(fs::path(missing.rom).stem().string());
+
+   std::error_code ec;
+   for (auto it = fs::directory_iterator(m_config.romsPath, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+      const fs::path& path = it->path();
+      std::error_code fileError;
+      if (!it->is_regular_file(fileError) || IsHidden(path) || !(HasExtension(path, ".zip") || HasExtension(path, ".7z")) || used.contains(ToLower(path.stem().string())))
+         continue;
+      const uintmax_t size = it->file_size(fileError);
+      unused.push_back({ path.filename().string(), fileError ? 0 : size });
+   }
+   std::sort(unused.begin(), unused.end(), [](const UnusedRom& a, const UnusedRom& b) { return ToLower(a.file) < ToLower(b.file); });
+   return unused;
+}
+
+std::vector<string> TableLibrary::DeleteUnusedRoms(const std::vector<string>& files, const std::set<string>& alsoUsed)
+{
+   std::vector<string> deleted;
+   if (!HasScanned())
+      return deleted;
+   std::lock_guard lock(m_operationMutex);
+   // The names come from the web page: only what GetUnusedRoms lists is deleted
+   for (const UnusedRom& rom : GetUnusedRoms(alsoUsed)) {
+      if (std::find(files.begin(), files.end(), rom.file) == files.end())
+         continue;
+      std::error_code ec;
+      if (!fs::remove(m_config.romsPath / rom.file, ec)) {
+         Log(LogLevel::Error, "Failed to delete the ROM " + rom.file + ": " + ec.message());
+         continue;
+      }
+      Log(LogLevel::Info, "ROM " + rom.file + " deleted: no table used it");
+      deleted.push_back(rom.file);
+   }
+   return deleted;
 }
 
 // rejected-archives.json, along tables.json: the archives of the tables folder that hold neither a table nor a pack, so that they are not

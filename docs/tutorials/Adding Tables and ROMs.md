@@ -103,6 +103,9 @@ from the list, and the zip is in `pinmame/roms`.
 
 ![The ROM uploaded](img/12-web-rom-uploaded.jpg)
 
+The ROMs tab also lists the **Unused ROMs**: the files that no table of your library uses, with their size. Delete the ones you do not
+need, one by one or all together. Keep the ones of tables you are about to add. A deleted ROM can not be brought back.
+
 If a table asks for a game that PinMAME does not know (often a mod that renamed its game), the Tables page shows an *Unknown game* badge
 instead: see [PinMAME ROM Aliases](../PinMAME%20ROM%20Aliases.md).
 

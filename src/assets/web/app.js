@@ -686,8 +686,69 @@ function deleteBackglass(file) {
     .catch((error) => console.error('Error deleting the backglass:', error));
 }
 
+// The ROMs of the shared folder that no table uses, shown in that folder only
+function renderUnusedRoms(roms) {
+  const list = byId('unused-roms-list');
+  list.innerHTML = '';
+  for (const rom of roms) {
+    const item = document.createElement('li');
+    item.className = 'missing-roms-table table-patch';
+    const text = document.createElement('div');
+    text.className = 'table-patch-text';
+    const name = document.createElement('span');
+    name.className = 'missing-rom-name';
+    name.textContent = rom.file;
+    text.append(name, ` ${formatFileSize(rom.size)}`);
+    const remove = document.createElement('button');
+    remove.className = 'btn btn-secondary';
+    remove.textContent = 'Delete';
+    remove.setAttribute('aria-label', `Delete ${rom.file}`);
+    remove.onclick = () => deleteUnusedRoms([rom]);
+    item.append(text, remove);
+    list.appendChild(item);
+  }
+  const total = formatFileSize(roms.reduce((sum, rom) => sum + rom.size, 0));
+  byId('unused-roms-title').textContent = `Unused ROMs (${roms.length}, ${total})`;
+  const deleteAll = byId('unused-roms-delete-all');
+  deleteAll.hidden = roms.length < 2;
+  deleteAll.onclick = () => deleteUnusedRoms(roms);
+  byId('unused-roms').hidden = roms.length === 0 || _directory !== ROMS_FOLDER;
+}
+
+function updateUnusedRoms(directory) {
+  const panel = byId('unused-roms');
+  if (!panel) // A page cached from before the panel existed
+    return;
+  if (directory !== ROMS_FOLDER) {
+    panel.hidden = true;
+    return;
+  }
+  fetch('unused-roms')
+    .then((response) => response.ok ? response.json() : { unusedRoms: [] })
+    .then((data) => renderUnusedRoms(data.unusedRoms || []))
+    .catch((error) => console.error('Error fetching the unused ROMs:', error));
+}
+
+function deleteUnusedRoms(roms) {
+  const files = roms.map((rom) => rom.file);
+  const size = formatFileSize(roms.reduce((sum, rom) => sum + rom.size, 0));
+  const question = files.length === 1 ? `Delete the ROM ${files[0]} (${size})?` : `Delete these ${files.length} ROMs (${size})?\n\n${files.join('\n')}\n`;
+  if (!confirm(`${question}\nThis cannot be undone.`))
+    return;
+  fetch('unused-roms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files }) })
+    .then((response) => response.ok ? response.json() : { deleted: [] })
+    .then((data) => {
+      const kept = files.filter((file) => !(data.deleted || []).includes(file));
+      if (kept.length)
+        alert(`Not deleted, as a table uses it now or the file could not be removed: ${kept.join(', ')}`);
+      return refreshFiles(); // Also updates the panel
+    })
+    .catch((error) => console.error('Error deleting the unused ROMs:', error));
+}
+
 function updateMissingRoms(directory) {
   updateTablePatches();
+  updateUnusedRoms(directory);
   updateBackglasses();
   updateFolderSwitch(directory);
   updateMissingPups(directory);

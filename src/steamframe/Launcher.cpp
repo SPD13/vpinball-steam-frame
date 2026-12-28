@@ -122,7 +122,7 @@ VPinballLib::TableLibrary& Launcher::GetTableLibrary()
       config.readPupUse = [](const std::filesystem::path& tablePath)
       {
          const PupPacks::TableUse use = PupPacks::GetTableUse(PupPacks::ReadTableScript(tablePath));
-         return VPinballLib::TableLibrary::PupUse { use.usesPup, use.names, use.rom, use.games, use.vpmu };
+         return VPinballLib::TableLibrary::PupUse { use.usesPup, use.names, use.rom, use.games, use.vpmu, use.quotedNames };
       };
       config.readMadeForVR = [](const std::filesystem::path& tablePath) { return ReadMadeForVR(tablePath); };
       // Where ROMs found in uploads go: the ROM folder of PinMAME, as SetupSharedPinMAMEFolder chooses it (the user's PinMAME folder, the
