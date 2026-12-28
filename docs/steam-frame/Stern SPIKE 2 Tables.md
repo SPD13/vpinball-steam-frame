@@ -6,6 +6,9 @@ video clips, its sounds and music, its settings and its saved data. Chicago Gami
 Madness, Monster Bash, Pulp Fiction) and Pedretti Gaming's kits (FunHouse 2.0, Whirlwind: Total Chaos, Tales of the Arabian Nights)
 play the same way.
 
+VPMU also runs games of Spooky Pinball, American Pinball, Dutch Pinball, Barrels of Fun, Pinball Brothers and Haggis Pinball, but only on
+Windows, and some on Linux PCs (x64): **they do not run on the Frame**, as VPMU does not support them on Linux ARM64 yet.
+
 It works with [VPMU](https://github.com/VPMUnleashed/vpmu), a free plugin by VPMUnleashed that comes with the game: there is nothing to
 install on the Frame. You bring two things: the **ROM set** of the game, made from the game's software, and a **table made for VPMU**,
 often made from an existing table. The Frame does both itself, from the **VPMU** page of the browser, with the two tools that come
@@ -344,7 +347,8 @@ against its SHA-256 and copies:
 The plugin is VPX's PinMAME plugin of VPX 10.9.0 (Rev 7267) with its API headers; the fork only appends to the API structures, so the
 prebuilt plugin loads as it is. On the Frame, `libvpmu.so` needs only libstdc++, libm, libgcc_s and libc; the games draw with the
 system's EGL and OpenGL ES (Mesa's Zink over Turnip) and decode their clips with VPX's own libavcodec. To move to another release,
-change `VPMU_VERSION` and the hashes (from the release's `SHA256SUMS.txt`) in `steamframe/vpmu.cmake`. `-DSTEAMFRAME_VPMU=OFF` builds
+change `VPMU_VERSION` and the hashes (from the release's `SHA256SUMS.txt`) in `steamframe/vpmu.cmake`. A platform whose package a release
+lacks stays on an older one with `VPMU_VERSION_<platform>` (Intel Macs on 1.4.3: 1.4.4 has no package for them). `-DSTEAMFRAME_VPMU=OFF` builds
 without it.
 
 ### What the fork does for it
@@ -404,6 +408,11 @@ cores. Scores are not recorded on VPMU tables yet: its plugin publishes no game 
 
 ## 10. Status
 
+- VPMU 1.4.4, 2026-12-27 (from 1.2.17): 24-bit LCD colours, shorter stalls, King Kong 1.03.0 and Foo Fighters 1.06.0, fixes for JAWS' fin
+  and King Kong's Kong; an X-Men Animated Series LE table and its set are now named `uxm_098hc` (was `uxm_098ch`). The plugin API only has
+  additions. Steam Frame, the engine alone (libvpmu without VPX): Avengers Infinity Quest (`aiq_112h`) for 40 s with each version, the LCD
+  drawn by Turnip through Zink, the same game speed (0.97 with the start), 15.7 s of processor time against 13.9 s. macOS: a converted
+  Attack From Mars starts `afmr_100` in VPX.
 - macOS (Apple silicon), 2026-12-19, VPMU 1.2.17: the plugin loads, gets the shared folder, recognises `godzilla_117h` and adds
   `spike2.vbs`; without the set, the player message is queued and the missing-ROM entry written; the default cabinet picks the 16:9 panel.
 - Steam Frame, 2026-12-19, VPMU 1.2.17: Star Wars LE (Stern 2017) v0.93 VR TFC MOD, set `swars_131h` in the shared

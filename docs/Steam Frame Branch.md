@@ -1142,7 +1142,7 @@ Files: `src/steamframe/SlowMotion.h/.cpp`, `AimAssist.h/.cpp`, `BottomFlippers.h
 
 ## 45. Stern SPIKE 2 with VPMU (branch `vpmu`, 2026-12-19)
 
-- **What.** The packages ship [VPMU](https://github.com/VPMUnleashed/vpmu) 1.2.17, VPMUnleashed's VPX plugin that runs Stern SPIKE 2 games
+- **What.** The packages ship [VPMU](https://github.com/VPMUnleashed/vpmu) 1.4.4 (1.2.17 until 2026-12-27), VPMUnleashed's VPX plugin that runs Stern SPIKE 2 games
   (and Chicago Gaming's and Pedretti Gaming's machines) from ROM sets the players make from their own machine's software. It is on by
   default and only answers the tables made for it (`CreateObject("VPMU.Controller")`); VPX's own PinMAME keeps every other machine.
 - **How.** `steamframe/vpmu.cmake` downloads the pinned release for the platform when CMake configures, checks its SHA-256 and copies its
