@@ -85,6 +85,11 @@ bool CompositorTiming::Poll(Frames& frames)
       frames.frames++;
       if (timing.numMisPresented > 0 || timing.numFramePresents != 1)
          frames.late++;
+      // A late frame is seen twice in the timings: the one before is shown again, then it is replaced by the next one and never shown. When it is shown
+      // after all (the application misses whole periods), only the first is seen
+      if (timing.numFramePresents == 0 || m_lastRepeated)
+         frames.stutters++;
+      m_lastRepeated = timing.numFramePresents >= 2;
    }
    return true;
 #else

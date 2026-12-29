@@ -852,10 +852,12 @@ private:
    float GetEffectiveDynamicResolutionTarget() const; // The setting, lowered while the compositor shows frames late (Steam Frame Edition)
 #if defined(VPX_STEAM_FRAME)
    static constexpr float kLateFramesMinTarget = 0.6f;
+   static constexpr float kLateFramesStartMinTarget = 0.72f, kLateFramesStartMs = 20000.f; // While the table starts
    std::atomic<bool> m_dynamicResolutionLateFrames = true; // Settings PlayerVR/DynamicResolutionLateFrames
    std::atomic<float> m_lateFramesCut = 0.f; // Taken from the target for the frames the compositor showed late (see UpdateLateFramesCut)
    float m_msSinceLateFrame = 0.f;
-   unsigned int m_compositorFrames = 0, m_compositorLateFrames = 0; // Since the last status log
+   float m_msSinceTableStart = 0.f; // In frames drawn, up to kLateFramesStartMs
+   unsigned int m_compositorFrames = 0, m_compositorLateFrames = 0, m_compositorStutters = 0; // Since the last status log
    void UpdateLateFramesCut(float gpuMs); // Render thread, once per frame
 #endif
    void UpdateDynamicResolution(const XrDuration predictedDisplayPeriod, const XrTime predictedDisplayTime); // Render thread, once per frame before the frame is prepared

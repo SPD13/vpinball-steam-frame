@@ -1063,6 +1063,9 @@ Files: `src/renderer/VRDevice.cpp`, `docs/Performance on the Steam Frame.md`.
   changes.
 - **Measured** (`docs/Performance on the Steam Frame.md`, section 8.19): headless, frames shown again per second 2.2 -> 0.5 up close, for
   1 % of scale; worn, SteamVR's reprojected frames 6-26 % -> 3.2 %, the scale at 77-83 % leaning in; the owner: "significantly better".
+- **Start of a table (2026-12-28).** The late frames of the first seconds (script start, first picture) held the resolution down for 20 s
+  and more. The target now goes down to 72 % only in the first 20 s of a table, and follows the stutters (a new frame missing on the
+  display, counted once) instead of all late frames. Darkest Dungeon, second play in a row: 2160² from 8 s to the end.
 
 Files: `src/steamframe/CompositorTiming.h/.cpp` (new), `src/renderer/VRDevice.h/.cpp`, `src/core/Settings_properties.inl`,
 `src/ui/live/ingameui/VRSettingsPage.cpp`, `src/steamframe/vrui/Screens.cpp`, `steamframe/steamframe.cmake`.

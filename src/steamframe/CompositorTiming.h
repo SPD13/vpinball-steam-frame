@@ -21,6 +21,7 @@ public:
    {
       int frames = 0; // Compositor frames with an application frame since the last poll
       int late = 0; // Of them, shown on another vsync than predicted, shown more than once (the next one was late), or never shown
+      int stutters = 0; // Each time a new frame was missing on the display, once: the frames shown once but one vsync late are not in it
    };
 
    static CompositorTiming& Get();
@@ -36,6 +37,7 @@ private:
    bool m_tried = false;
    void* m_compositor = nullptr; // The function table of IVRCompositor ("FnTable:IVRCompositor_029")
    uint32_t m_lastFrameIndex = 0;
+   bool m_lastRepeated = false; // The last frame was shown again, not counted as a stutter yet
 };
 
 }

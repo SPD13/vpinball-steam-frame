@@ -1509,7 +1509,7 @@ the compositor's GPU time (1.85 ms either way) nor the late frames.
 **Follow late frames** (`PlayerVR/DynamicResolutionLateFrames`, on by default, Device Performance > Dynamic resolution, live;
 `src/steamframe/CompositorTiming.h/.cpp`, `VRDevice::UpdateLateFramesCut`): VPX reads the compositor's frame timing itself (SteamVR's
 `libopenvr_api.so`, opened at run time, as a background application next to its OpenXR session) and lowers the target of the dynamic
-resolution by half a percent for each late frame, down to 60 %; after 2 s without one, the target rises by 1 % per second, back to the
+resolution by half a percent for each late frame (each stutter since 2026-12-28, see below), down to 60 %; after 2 s without one, the target rises by 1 % per second, back to the
 setting. Late frames only count while the GPU is busy (the smoothed GPU time over half the period).
 
 | Medieval Madness, view swinging +-30 degrees at 1 Hz | Shown again per second | Average scale |
@@ -1522,6 +1522,34 @@ setting. Late frames only count while the GPU is busy (the smoothed GPU time ove
 Worn (the owner, close up, 2026-11-24): the target settled at 60 to 66 %, the scale at 77 to 83 % leaning in and 100 % leaning back,
 0.5 to 2 % of the frames late after the first seconds; SteamVR's summary 3.2 % reprojected (6 to 26 % before). The owner: "significantly
 better".
+
+**The start of a table (2026-12-28).** 30 to 70 frames are late in the first seconds of a table, whatever their GPU time. They took the
+target to 60-74 %, and it needed 20 s and more to climb back: tables between 8.3 and 11.8 ms at full size started below it. Three causes:
+
+- a freeze of 0.28 to 0.56 s: the start of the script (0.21-0.33 s), then the first picture of the table (0.07-0.20 s);
+- after it, SteamVR may show the frames one vsync late for a while, each shown once (Avengers Infinity Quest: 35 in a row, 0.6 s);
+- single drops with 12.5 to 14 ms of GPU between neighbours at 7.5 to 9.5 ms, the CPU on time: not explained.
+
+Two changes in `UpdateLateFramesCut`:
+
+- in the first 20 s of a table, the target goes down to 72 % only (10 ms at 72 Hz);
+- the target follows the *stutters* instead of the late frames: each time a new frame was missing on the display, counted once
+  (`CompositorTiming::Frames::stutters`). A late frame is seen twice in the timings (the one before shown again, then itself never shown),
+  so a stutter costs half a percent instead of one, and the frames shown once but one vsync late cost nothing. The status line has both
+  counts ("compositor: n of m frames late, k stutters").
+
+Darkest Dungeon worn, with Reflection Quality remembered at Balls Only, resolution per eye at each status line (every 5 s):
+
+| Play | Until 20 s | 20 to 35 s | After |
+|---|---|---|---|
+| 72 % only, second play in a row | 2160² | 2028² to 2160² | 2160² at 34 s (38 s) |
+| Both, first play after installing and starting VPX | 1605² to 2073² | 2097² to 2160² | 2024² to 2160² (57 s) |
+| Both, first play of another session | 1893², then 2116² to 2160² | 2073² to 2160² | 2160² to 98 s, then 1753² to 2145² (138 s) |
+| Both, second play in a row | 2072², then 2160² | 2160² | 2160² to the end (113 s), target 79-85 % |
+
+The late frames themselves are not fewer (about 130 against 120 in the first 33 s of the second plays): what changes is that they no
+longer hold the resolution down. The drop at 98 s followed new pictures of the table's battle screen, with one frame at 115 ms of GPU. The
+owner: "working significantly better". Avengers Infinity Quest and Lord of the Rings were not played with the second change.
 
 Tools (`Doc/test-hooks`): `vr-frametiming.cpp` (the background client, built on the Frame with `g++ -O1 -std=c++17 vr-frametiming.cpp
 -I<openvr headers> -ldl`, run with `LD_LIBRARY_PATH=/opt/steamvr/bin/linuxarm64`; one line per compositor frame), `late-report.py` (frames

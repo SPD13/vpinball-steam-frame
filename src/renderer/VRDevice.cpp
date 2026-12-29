@@ -287,6 +287,7 @@ void VRDevice::ApplyTableSettings(const Settings& settings)
       #if defined(VPX_STEAM_FRAME)
       m_lateFramesCut = 0.f;
       m_msSinceLateFrame = 0.f;
+      m_msSinceTableStart = 0.f;
       #endif
       #if defined(VPX_STEAM_FRAME)
       // Steam Frame Edition: the performance panel, on or off for all tables (Standalone/PerfPanel, saved by the menu as soon as it is changed)
@@ -1574,9 +1575,14 @@ float VRDevice::GetEffectiveDynamicResolutionTarget() const
 // report them: the predicted display time moves by one period, and the compositor shows the previous frame again, then drops one. With the headset
 // worn, the Frame's compositor needs about 1.9 ms of GPU and starts about 2.6 ms earlier than unworn, so frames become late from about 10 ms of GPU
 // work at 72 Hz, under the 11.8 ms of the 85 % target: close over Medieval Madness, 20 to 50 % of the frames were late, 5 shown twice per second,
-// at a target of 85 % and still at 75 % (docs/Performance on the Steam Frame.md, section 8.19). Each late frame takes the target down by half a
-// percent, down to 60 %; after 2 s without one, it rises back by 1 % per second, up to the setting. Late frames only count when the GPU is busy
+// at a target of 85 % and still at 75 % (docs/Performance on the Steam Frame.md, section 8.19). Each stutter takes the target down by half a
+// percent, down to 60 %; after 2 s without one, it rises back by 1 % per second, up to the setting. A stutter is a refresh without its new
+// frame, counted once; the frames shown once but one vsync late are left out: after the hitch of a table's first frame, SteamVR may show 35 in a row this way
+// (Avengers Infinity Quest), whatever their GPU time, which took the target down to its floor. Stutters only count when the GPU is busy
 // (smoothed GPU time over half the period): the ones of a table loading, or of a script stalling the CPU, say nothing of the resolution.
+// In the first 20 s of a table, they take the target down to 72 % only (10 ms at 72 Hz, from which frames are late in a worn headset): 30 to 70 frames are
+// late in the first seconds, whatever their GPU time, while the table and its ROM start. They took the target to 60-74 %, 20 s and more to climb back, and
+// the tables between 8.3 and 11.8 ms at full size started below it (docs/Performance on the Steam Frame.md, section 8.19).
 void VRDevice::UpdateLateFramesCut(float gpuMs)
 {
    VPX::CompositorTiming::Frames frames;
@@ -1587,10 +1593,14 @@ void VRDevice::UpdateLateFramesCut(float gpuMs)
    }
    m_compositorFrames += frames.frames;
    m_compositorLateFrames += frames.late;
-   const float maxCut = max(0.f, m_dynamicResolutionTarget - kLateFramesMinTarget);
-   if (frames.late > 0 && gpuMs >= 1.f && m_smoothedGpuMs > m_frameBudgetMs * 0.5f)
+   m_compositorStutters += frames.stutters;
+   const bool starting = m_msSinceTableStart < kLateFramesStartMs;
+   if (starting)
+      m_msSinceTableStart += m_frameBudgetMs;
+   const float maxCut = max(0.f, m_dynamicResolutionTarget - (starting ? kLateFramesStartMinTarget : kLateFramesMinTarget));
+   if (frames.stutters > 0 && gpuMs >= 1.f && m_smoothedGpuMs > m_frameBudgetMs * 0.5f)
    {
-      m_lateFramesCut = min(m_lateFramesCut.load() + 0.005f * static_cast<float>(frames.late), maxCut);
+      m_lateFramesCut = min(m_lateFramesCut.load() + 0.005f * static_cast<float>(frames.stutters), maxCut);
       m_msSinceLateFrame = 0.f;
    }
    else
@@ -1638,9 +1648,10 @@ void VRDevice::LogRuntimeStatus()
    status += std::format(", {} frames missed, {} readings held, {} left out, {} stall breaks", m_missedFrames, m_heldReadings, m_leftOutReadings, m_stallBreaks);
    #if defined(VPX_STEAM_FRAME)
    if (VPX::CompositorTiming::Get().IsConnected())
-      status += std::format(", compositor: {} of {} frames late", m_compositorLateFrames, m_compositorFrames);
+      status += std::format(", compositor: {} of {} frames late, {} stutters", m_compositorLateFrames, m_compositorFrames, m_compositorStutters);
    m_compositorFrames = 0;
    m_compositorLateFrames = 0;
+   m_compositorStutters = 0;
    #endif
    m_missedFrames = 0;
    m_heldReadings = 0;
