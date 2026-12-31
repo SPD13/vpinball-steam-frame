@@ -215,6 +215,16 @@ upstream (528 commits). What changed in the fork with it:
 
 ### Notes for the next sync
 
+- **Sync of 2026-12-31** (upstream 36d0ac1ab): upstream keeps the output windows from one session to the next (8e7882d4e,
+  `VPX::Window::GetOrCreate`, `ShutdownSharedWindows`), as the fork did for the playfield and VR preview windows: the fork's
+  `VPApp::AcquireWindow` / `ReleaseWindow` and `Window::GetConfigKey` were dropped, `VPApp` only keeps the VR device
+  (`ReleaseDisplayResources`, called before the windows are destroyed). In VR, upstream's post-processing buffers are RGBA16F
+  instead of RGBA8 and the headset image is no longer dithered (162fb0605, 2195441f4: dark shades, grain): taken, its GPU cost
+  on the Frame is to be measured (the buffer between the tone mapping and FXAA). The same commit turns the post-processed antialiasing off in VR
+  when it is not set: the headset builds keep Standard FXAA (`Renderer::VR_DEFAULT_FXAA`). `PinTable::m_script_text` is private:
+  `GetScript()` / `SetScript()`. `Standalone/RenderingModeOverride` moved to `Player/RenderingModeOverride`, without migration.
+  libdof has the PinOne's Bluetooth Xbox mode (libdof#82): our patch was dropped.
+
 - **Sync of 2026-12-26** (upstream e1e5aeaee): upstream's `MediaPlayer::SendPacket` drains a full decoder and sends the packet again
   (60138bc76). The fork's timed call into the decoder, which had the same name, is `SendToDecoder` now, and the hardware decoder has its own
   path (`SendHardwarePacket`): each call into it may replace `m_videoContext` by a software decoder, so the context is read again after each

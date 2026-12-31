@@ -183,7 +183,7 @@ controller (decisions, 2026-11-18: a vendor report in the Xbox map; libdof chang
 
 A host paired before this firmware must **remove the PinOne and pair it again**: hosts cache the report map.
 
-### 6.3 libdof (fork patch `steamframe/patches/libdof/01-pinone-ble-xbox-mode.patch`)
+### 6.3 libdof (vpinball/libdof#82, merged on 2026-12-26; a patch of the fork until the sync of 2026-12-31)
 
 On the pinned libdof (`3d0ad20a`), applied by `platforms/linux-aarch64/external.sh` and `linux-x64/external.sh` after the download
 (cache suffix `-pinonexbox1`):
@@ -574,5 +574,5 @@ channel.
 | `src/core/Settings_properties.inl` | `Plugin.DOF.Enable` on by default, `Player.RumbleStartController` (also pauses the PinOne's DOF, 7.3) |
 | `src/steamframe/TableLibrary.cpp`, `Backup.cpp` | DOF configuration upload, backups |
 | `src/assets/dof/pinone-mini/` | Shipped DOF configuration |
-| `steamframe/patches/libdof/`, `platforms/linux-*/external.sh` | libdof patch |
+| `platforms/config.sh` | libdof pin that has the change (vpinball/libdof#82) |
 | PinOne: `XboxDescriptor.h`, `BleController.cpp/.h`, `Communication.cpp/.h`, `Plunger.cpp/.h`, `UsbHid.cpp`, `README.md` | Firmware |

@@ -126,7 +126,7 @@ Open an issue or a discussion before writing these: they change the design of up
   bgfx; the soundfield rotator fix to libspatialaudio (issue videolan/libspatialaudio#97); the memory maps added by the fork to
   tomlogic/pinmame-nvram-maps; the banked memory fix is proposed by another contributor (pinmame#833); the libdof patch that finds a
   PinOne in its Bluetooth Xbox mode (`steamframe/patches/libdof/`, 2026-11-18, not yet tested on hardware) was proposed to libdof
-  as the draft vpinball/libdof#82 (2026-11-25); the PinOne firmware with its DOF report (philipellisis/PinOne#11) was merged and released
+  as the draft vpinball/libdof#82 (2026-11-25, merged on 2026-12-26); the PinOne firmware with its DOF report (philipellisis/PinOne#11) was merged and released
   in firmware 3.4.0 the same day.
 - **PinOne support** (2026-11-18 to 20: DOF to the PinOne, its identity, its layouts, the DOF Config Tool files of the PinOne Mini):
   specific to that controller and to the fork's upload and backup pages, except the DOF plugin message of row 19.

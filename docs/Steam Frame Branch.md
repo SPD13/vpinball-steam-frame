@@ -320,7 +320,7 @@ Full shading only around the point the eyes look at, through a Vulkan fragment d
 
 Files: `src/core/VPApp.h/.cpp`, `src/core/player.h/.cpp`, `src/renderer/Window.h/.cpp`, `src/renderer/VRDevice.h/.cpp`, `src/ui/live/LiveUI.h/.cpp`, `src/steamframe/TablePickerPage.cpp`, `lib/src/WebServer.cpp`, `src/core/AppCommands.cpp` (details in `Doc/steam-frame-port-plan.md`, section 6).
 
-In launcher and play mode, `VPApp` keeps the OS windows (playfield, VR preview) from one table to the next (`AcquireWindow` / `ReleaseWindow`, matched on the settings they were created with), shows a "Loading <table>..." screen with a spinner while switching (`LiveUI::SetLoadingText`, `Player::RenderLoadingFrame`), and can keep the VR device, i.e. the OpenXR instance, so the runtime does not see the application quit and start again (`AcquireVRDevice` / `ReleaseVRDevice`, `VRDevice::ApplyTableSettings` for the per-table settings, `EndSession` / `ReleaseSession` for a clean session stop, `EXITING` and `LOSS_PENDING` handled).
+In launcher and play mode, upstream keeps the OS windows from one table to the next (`VPX::Window::GetOrCreate`, since the sync of 2026-12-31; the fork's own `AcquireWindow` / `ReleaseWindow` before), the fork shows a "Loading <table>..." screen with a spinner while switching (`LiveUI::SetLoadingText`, `Player::RenderLoadingFrame`), and can keep the VR device, i.e. the OpenXR instance, so the runtime does not see the application quit and start again (`AcquireVRDevice` / `ReleaseVRDevice`, `VRDevice::ApplyTableSettings` for the per-table settings, `EndSession` / `ReleaseSession` for a clean session stop, `EXITING` and `LOSS_PENDING` handled).
 
 **On the Steam Frame the VR device was not kept** (until 2026-10-29, `VPApp::m_keepVRDeviceBetweenTables = false`; since then the session is kept, see section 20): SteamVR 2.17.10 crashed the second table 0.6 s in, in the Vulkan driver called by `vrclient` from `xrEndFrame`. The Vulkan API dump layer showed that `vrclient` creates its timestamp query pools once per OpenXR instance, destroys them with the first session and reads them again from the second; a new Vulkan device under the same instance made it call the destroyed `VkInstance` (abort in the loader). One instance, one device, one session on this runtime, so a new VR device is created for each table, as before; windows and loading screen are kept.
 
@@ -938,11 +938,9 @@ Bluetooth path.
   `Communication` on the output task like USB frames (light show suppressed, values DOF already set skipped; before, the combined
   profile kept a single 8-byte buffer that the next write overwrote). Also the Xbox rumble's strong motor read from data[3], as hosts
   send it. Hosts must re-pair once (they cache the report map).
-- **libdof**: `steamframe/patches/libdof/01-pinone-ble-xbox-mode.patch`, applied by `platforms/linux-*/external.sh` (cache suffix
-  `-pinonexbox1`): `PinOneHidCommunication::FindDevices` also enumerates `045E:0B13` with that collection, `PinOneHidDevice` writes
+- **libdof** (our patch until the sync of 2026-12-31, upstream's since vpinball/libdof#82): `PinOneHidCommunication::FindDevices` also enumerates `045E:0B13` with that collection, `PinOneHidDevice` writes
   10-byte reports (ID + frame) to it, and `PinOne::ConnectToController` takes the reopened device's ids from `hid_get_device_info`.
-  The same `PinOne` controller, outputs and LedWiz 11 numbering, so DOF configs made for the USB PinOne work unchanged. Upstream
-  candidate (libdof keeps 1:1 with C# DirectOutput: the C# side is the PinOne author's DirectOutput fork).
+  The same `PinOne` controller, outputs and LedWiz 11 numbering, so DOF configs made for the USB PinOne work unchanged.
 - **VPX**: the DOF plugin is on by default in the fork (`Plugin.DOF.Enable`, `Settings_properties.inl`); the DOF Config Tool's files
   (`directoutputconfig*.ini`, `ledcontrol*.ini`, or a zip of them with `.png`/`.xml`/readme files) uploaded anywhere in the tables
   folder are moved to `<preferences>/directoutputconfig/`, where libdof looks without `GlobalConfig_B2SServer.xml`
@@ -976,7 +974,7 @@ whether the USB PinOne's vendor hidraw node needs a udev rule.
 Files: `src/steamframe/TableLibrary.h/.cpp`, `src/steamframe/Launcher.cpp`, `lib/src/WebServer.cpp`, `src/steamframe/Backup.cpp`,
 `src/steamframe/Vibrations.h/.cpp`, `src/input/SDLInputHandler.h`, `src/ui/live/ingameui/InputSettingsPage.cpp`,
 `src/core/Settings_properties.inl`, `platforms/linux-aarch64/external.sh`, `platforms/linux-x64/external.sh`,
-`steamframe/patches/libdof/` (new), `tests/test-table-library.cpp`.
+`tests/test-table-library.cpp`.
 
 ## 37. Culling by tiles (2026-11-23)
 
