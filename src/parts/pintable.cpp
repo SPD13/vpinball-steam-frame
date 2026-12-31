@@ -7606,7 +7606,7 @@ size_t PinTable::CollectScriptImages(ankerl::unordered_dense::set<const Texture 
    for (const Texture *const image : m_vimage)
       images.emplace(image->m_name, image);
    const auto isIdentifier = [](const char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
-   const string &script = m_script_text;
+   const string &script = GetScript();
    const size_t n = script.size();
    size_t added = 0;
    string literal;
