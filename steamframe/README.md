@@ -223,7 +223,8 @@ upstream (528 commits). What changed in the fork with it:
   on the Frame is to be measured (the buffer between the tone mapping and FXAA). The same commit turns the post-processed antialiasing off in VR
   when it is not set: the headset builds keep Standard FXAA (`Renderer::VR_DEFAULT_FXAA`). `PinTable::m_script_text` is private:
   `GetScript()` / `SetScript()`. `Standalone/RenderingModeOverride` moved to `Player/RenderingModeOverride`, without migration.
-  libdof has the PinOne's Bluetooth Xbox mode (libdof#82): our patch was dropped.
+  libdof has the PinOne's Bluetooth Xbox mode (libdof#82): our patch was dropped. The headset builds' own default of `Player/SSRefl` (off)
+  was dropped too: upstream has it off in VR when it is not set (`Renderer::GetSSReflSetting`).
 
 - **Sync of 2026-12-26** (upstream e1e5aeaee): upstream's `MediaPlayer::SendPacket` drains a full decoder and sends the packet again
   (60138bc76). The fork's timed call into the decoder, which had the same name, is `SendToDecoder` now, and the hardware decoder has its own

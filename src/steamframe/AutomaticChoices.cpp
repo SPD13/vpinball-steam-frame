@@ -8,6 +8,7 @@
 #include "core/VPApp.h"
 #include "core/player.h"
 #include "parts/pintable.h"
+#include "renderer/Renderer.h"
 #include "renderer/VRDevice.h"
 #include "Reflections.h"
 
@@ -65,7 +66,7 @@ static Conditions GetConditions(const Player* player)
    ADD_SETTING(Player_MSAASamples);
    ADD_SETTING(Player_FXAA);
    ADD_SETTING(Player_Sharpen);
-   ADD_SETTING(Player_SSRefl);
+   add("Player_SSRefl", Renderer::GetSSReflSetting(settings, true)); // Off in VR unless set, whatever the default of the setting
    ADD_SETTING(Player_DisableAO);
    ADD_SETTING(Player_DynamicAO);
    ADD_SETTING(Player_ForceBloomOff);
