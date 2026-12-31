@@ -44,7 +44,7 @@ namespace
 // named after the machine, and new SPIKE 2 sets come with each VPMU release, so a set of VPMU is taken for SPIKE 2 unless it is one of them.
 bool RunsVpmuSpike2(const PinTable* table)
 {
-   const PupPacks::TableUse use = PupPacks::GetTableUse(table->m_script_text);
+   const PupPacks::TableUse use = PupPacks::GetTableUse(table->GetScript());
    if (!use.vpmu || use.rom.empty())
       return false;
    const string machine = lowerCase(use.rom.substr(0, use.rom.find('_')));

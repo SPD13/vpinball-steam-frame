@@ -365,15 +365,15 @@ void DisplaySettingsPage::BuildPage()
                     const bool windowWasCreated = GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_WINDOW;
                     const bool wasDisabled = GetOutput(m_wndId).GetMode() == VPX::RenderOutput::OM_DISABLED;
 #if defined(VPX_STEAM_FRAME)
-                     if (!windowWasCreated && v == VPX::RenderOutput::OM_WINDOW)
-                        ChooseDisplayForNewWindow();
+                    if (!windowWasCreated && v == VPX::RenderOutput::OM_WINDOW)
+                       ChooseDisplayForNewWindow();
 #endif
                     GetOutput(m_wndId).SetMode(g_settingsService.GetActiveSettings(), static_cast<VPX::RenderOutput::OutputMode>(v));
                     if (!windowWasCreated && v == VPX::RenderOutput::OM_WINDOW)
                        GetOutput(m_wndId).GetWindow()->Show();
 #if defined(VPX_STEAM_FRAME)
-                     if (!windowWasCreated && v == VPX::RenderOutput::OM_WINDOW)
-                        FitNewWindowToDisplay();
+                    if (!windowWasCreated && v == VPX::RenderOutput::OM_WINDOW)
+                       FitNewWindowToDisplay();
 #endif
                     StartFitToContent(wasDisabled && v != VPX::RenderOutput::OM_DISABLED);
                     ResetARLock();

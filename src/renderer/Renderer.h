@@ -284,7 +284,11 @@ public:
 
    // VR uses other defaults when the setting is not set explicitly: no post processed antialiasing (blurs the already resampled headset view)
    // and no screen space reflections (computed per eye, so differing between the eyes, and costly at headset resolution)
+#if defined(VPX_STEAM_FRAME) && defined(ENABLE_XR)
+   static constexpr int VR_DEFAULT_FXAA = 2; // Steam Frame Edition: Standard FXAA, the default of the setting (see Settings_properties.inl): drawn 1:1 with the panels, not resampled
+#else
    static constexpr int VR_DEFAULT_FXAA = 0; // Disabled
+#endif
    static constexpr bool VR_DEFAULT_SSREFL = false;
    static int GetFXAASetting(const Settings& settings, bool isVR) { return (isVR && !settings.IsDefined(Settings::m_propPlayer_FXAA)) ? VR_DEFAULT_FXAA : settings.GetPlayer_FXAA(); }
    static bool GetSSReflSetting(const Settings& settings, bool isVR) { return (isVR && !settings.IsDefined(Settings::m_propPlayer_SSRefl)) ? VR_DEFAULT_SSREFL : settings.GetPlayer_SSRefl(); }

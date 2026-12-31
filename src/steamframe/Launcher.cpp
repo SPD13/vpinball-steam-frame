@@ -303,7 +303,7 @@ void Launcher::SetupVpmuFolder()
 // (VPX's PinMAME plugin at an earlier revision) does not tell the player: told here as the PinMAME plugin does (plugins/pinmame/Controller.cpp)
 void Launcher::CheckVpmuRom(Player* player)
 {
-   const PupPacks::TableUse use = PupPacks::GetTableUse(player->m_ptable->m_script_text);
+   const PupPacks::TableUse use = PupPacks::GetTableUse(player->m_ptable->GetScript());
    if (!use.vpmu || use.rom.empty())
       return;
    const string tableName = !player->m_ptable->m_tableName.empty() ? player->m_ptable->m_tableName : player->m_ptable->m_filename.stem().string();
@@ -1190,7 +1190,7 @@ static void BuildLobby(PinTable* table, const Launcher::LobbyRoom* room, bool is
    table->m_version.clear();
 
    table->m_original_table_script = "Option Explicit\n"s;
-   table->m_script_text = table->m_original_table_script;
+   table->SetScript(table->m_original_table_script);
    for (CComObject<Collection>* collection : table->GetCollections())
       collection->ClearParts();
    if (room)

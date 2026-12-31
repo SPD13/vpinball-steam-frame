@@ -29,7 +29,7 @@ public:
    int m_securitylevel;
 
    // Display resources kept from one table to the next when tables are played one after another (m_keepDisplayBetweenTables), so that
-   // switching tables neither closes the window nor makes the VR runtime see the application quit and start again. They are released
+   // switching tables does not make the VR runtime see the application quit and start again. They are released
    // when the application closes. Otherwise, they are released when the table which used them is closed (editor, mobile builds).
    bool m_keepDisplayBetweenTables = false;
 #ifdef ENABLE_XR

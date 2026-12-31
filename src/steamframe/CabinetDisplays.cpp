@@ -153,10 +153,10 @@ void CabinetDisplays::LoadPlacements()
 
 bool CabinetDisplays::DrawsFullDMD(const PinTable* table)
 {
-   const PupPacks::TableUse use = PupPacks::GetTableUse(table->m_script_text);
+   const PupPacks::TableUse use = PupPacks::GetTableUse(table->GetScript());
    const std::filesystem::path packFolder
       = PupPacks::FindPackFolder(use.names, table->m_filename.parent_path(), g_launcher ? g_launcher->GetSharedPupVideosPath() : std::filesystem::path());
-   return !packFolder.empty() && HasFullDMDScreen(packFolder, lowerCase(table->m_script_text));
+   return !packFolder.empty() && HasFullDMDScreen(packFolder, lowerCase(table->GetScript()));
 }
 
 std::unique_ptr<CabinetDisplays> CabinetDisplays::Create(Player* player)
@@ -165,7 +165,7 @@ std::unique_ptr<CabinetDisplays> CabinetDisplays::Create(Player* player)
    if (!player->IsVR() && !(forced && forced[0] == '1'))
       return nullptr;
    PinTable* const table = player->m_ptable;
-   const PupPacks::TableUse use = PupPacks::GetTableUse(table->m_script_text);
+   const PupPacks::TableUse use = PupPacks::GetTableUse(table->GetScript());
    const std::filesystem::path packFolder
       = PupPacks::FindPackFolder(use.names, table->m_filename.parent_path(), g_launcher ? g_launcher->GetSharedPupVideosPath() : std::filesystem::path());
    // PuP is used through the script, or started by the plugin itself for a PinMAME game which has a pack
@@ -455,7 +455,7 @@ void CabinetDisplays::CreateSurfaces(const std::filesystem::path& packFolder, bo
    LoadPlacements();
    m_hasTableBackglass = hasTableBackglass;
    m_hasTableTopper = hasTableTopper;
-   m_fullDMD = !packFolder.empty() ? HasFullDMDScreen(packFolder, lowerCase(m_player->m_ptable->m_script_text)) : false;
+   m_fullDMD = !packFolder.empty() ? HasFullDMDScreen(packFolder, lowerCase(m_player->m_ptable->GetScript())) : false;
 
    std::array<Rect, SurfaceCount> anchors;
    PlaceAnchors(anchors);

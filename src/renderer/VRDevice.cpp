@@ -1942,6 +1942,15 @@ void VRDevice::CreateSwapchains()
       if (i == 0 && m_foveationExtensionSupported)
          swapchainCreateInfo.next = &foveationCreateInfo;
       OPENXR_CHECK(xrCreateSwapchain(m_session, &swapchainCreateInfo, &swapchain.swapchain), "Failed to create Swapchain");
+      if (i == 0)
+      {
+         // The first runtime format we support is used: a non sRGB one stores the linear output as is in 8 bits, losing most dark shades
+         string runtimeFormats;
+         for (const int64_t format : m_swapchainFormats)
+            runtimeFormats += (runtimeFormats.empty() ? "" : ", ") + std::to_string(format);
+         PLOGI << "OpenXR color swapchain format: " << swapchain.backendFormat << (m_backend->IsSRGBColorSwapchainFormat(swapchain.backendFormat) ? " (sRGB)" : " (linear, not sRGB)")
+               << ", runtime formats in preference order: " << runtimeFormats;
+      }
 
       uint32_t swapchainImageCount;
       OPENXR_CHECK(xrEnumerateSwapchainImages(swapchain.swapchain, 0, &swapchainImageCount, nullptr), "Failed to enumerate Swapchain Images.");
