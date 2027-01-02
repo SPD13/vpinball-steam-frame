@@ -144,6 +144,9 @@ private:
    bool m_sessionAssisted = false; // ... during the session (scores only known from the high scores saved at its end)
    std::optional<std::chrono::steady_clock::time_point> m_lastNoScore; // Last time the scores were seen at zero
    bool m_gameFromZero = false; // The scores of the game were seen at zero: they are not the ones of an earlier game
+   bool m_signalSaysNoGame = false; // A signal not trusted yet (it never said that a game was running) says that none is
+   bool m_gameDoubtful = false; // The game was guessed from its scores while a signal said that none was running
+   bool m_gameScoresMoved = false; // Its scores changed since the first ones it showed
    bool m_scoreSaveHint = false; // The script saved a score while a game was running: likely the end of the game
    bool m_inGameSignalSeen = false;
    bool m_machineSignalTrusted = false, m_scriptSignalTrusted = false, m_b2sSignalTrusted = false;

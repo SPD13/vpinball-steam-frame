@@ -1237,7 +1237,7 @@ parts have no classic equivalent), so the triangles that add too little are left
 
 **Layers lit by the script (2027-01-01).** Godzilla Pro (VPMU, "Colour and B&W VR mod" 1.2) sat at 1512² with 13 to 28 ms of GPU. Its CinemaGI lighting is
 538 additive parts of 4.2 M triangles, lit by the script instead of by a light, which pruning left alone: 6 light maps were sorted. Unworn, fixed 2160²,
-reflections on Balls Only, one 65 s run each (the table seemed to stay in attract mode), mean GPU time: pruning Off 15.0 ms, Low 9.5, Medium 9.7, Medium with
+reflections on Balls Only, one 65 s run each (games played by the test hooks), mean GPU time: pruning Off 15.0 ms, Low 9.5, Medium 9.7, Medium with
 the VR room on Cabinet only 7.5; frames missed 777 (Off) and 3 (Medium). Without the layers of the 3D parts, with an older binary: 7.8 ms against 14.1. Medium
 leaves out 87 % of the triangles; the sort of 464 images adds 1.1 s to the loading. Worn, one minute of play: 2160² in every reading, 7.8 ms (8.7 at most).
 

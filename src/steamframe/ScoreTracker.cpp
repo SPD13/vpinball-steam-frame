@@ -346,8 +346,10 @@ void ScoreTracker::Poll()
    }
    std::optional<bool> inGame;
    const char* signal = nullptr;
+   m_signalSaysNoGame = false;
    for (const Signal& candidate : signals)
    {
+      m_signalSaysNoGame |= candidate.inGame && !*candidate.inGame && !*candidate.trusted;
       if (candidate.inGame && *candidate.inGame && !*candidate.trusted)
       {
          *candidate.trusted = true;
@@ -374,7 +376,17 @@ void ScoreTracker::UpdateGame(const Reading& reading, std::optional<bool> inGame
    // new game), or the scores were reset while its end was being confirmed. The next game starts once the signal says so.
    if (!hasScore && inGame && m_inGame && m_gameFromZero && !m_gameScores.empty())
    {
-      EndGame(*inGame ? "the scores reset by the next game" : endSignal);
+      // Scores shown while the signal, trusted since, said that no game was running: the ones of an earlier game, that the machine restored
+      // after its boot (SPIKE 2: its memory is at zero until then), not of a game played now
+      if (m_gameDoubtful)
+      {
+         PLOGI << "[Scores] Scores shown before the first game (" << FormatScores(m_gameScores) << "): not recorded, as they are from an earlier game";
+         m_inGame = false;
+         m_gameScores.clear();
+         m_gamePlayers = 0;
+      }
+      else
+         EndGame(*inGame ? "the scores reset by the next game" : endSignal);
       m_pendingInGame.reset();
    }
    if (!hasScore)
@@ -398,6 +410,7 @@ void ScoreTracker::UpdateGame(const Reading& reading, std::optional<bool> inGame
             if (*inGame)
             {
                m_inGame = true;
+               m_gameDoubtful = false;
                m_gameStart = now;
                m_gameAssisted = AnyCheatActive();
                // Games start from zero, unlike the state restored with the memory of a machine that was left in the middle of a game
@@ -424,7 +437,15 @@ void ScoreTracker::UpdateGame(const Reading& reading, std::optional<bool> inGame
       // are reset by the next game. The scores of the previous game are often shown until then, so they do not start a game.
       if (!hasScore)
       {
-         if (m_inGame && !m_gameScores.empty())
+         // Scores that never moved while a signal says that no game is running: a high score flashed between games (Evel Knievel shows it for a second
+         // every 4 s, for all its players), or the scores of an earlier game. Scores that moved are a game, whatever the signal says: it may not work.
+         if (m_inGame && m_gameDoubtful && !m_gameScoresMoved)
+         {
+            m_inGame = false;
+            m_gameScores.clear();
+            m_gamePlayers = 0;
+         }
+         else if (m_inGame && !m_gameScores.empty())
             EndGame("the scores reset by the next game");
          m_sawNoScore = true;
          m_scoreSaveHint = false;
@@ -436,6 +457,9 @@ void ScoreTracker::UpdateGame(const Reading& reading, std::optional<bool> inGame
          if (!m_sawNoScore)
             return;
          m_inGame = true;
+         m_gameDoubtful = m_signalSaysNoGame;
+         m_gameScoresMoved = false;
+         m_gameScores.clear();
          m_gameStart = now;
          m_gameAssisted = AnyCheatActive();
          m_gameFromZero = true;
@@ -449,7 +473,10 @@ void ScoreTracker::UpdateGame(const Reading& reading, std::optional<bool> inGame
    // Latest scores of the game. Scores going back to zero mean that the game was reset (or the scores of the previous game were
    // still shown when the game started).
    if (hasScore)
+   {
+      m_gameScoresMoved |= !m_gameScores.empty() && m_gameScores != reading.scores;
       m_gameScores = reading.scores;
+   }
    else
       m_gameScores.clear();
    if (reading.playerCount > 0)
