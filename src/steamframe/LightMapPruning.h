@@ -14,6 +14,8 @@
 // pyramid, at the level where the triangle spans 64 texels at most), times the brightest channel of the part's color and its opacity: what the light adds at
 // its full strength, in linear units. Low leaves out the triangles adding less than 0.02, Medium 0.05, High 0.08. On Medieval Madness that is 43, 56 and 62 %
 // of the light-map triangles; the faint glow of the lights on dark walls then ends along triangle edges (screenshots: Mac captures of a game, 2026-11-04).
+// Additive layers without a light, lit by the table's script, count too, at full strength (CinemaGI on Godzilla Pro, 2027-01-01: 460 layers, 3.4 M triangles,
+// about 6 ms per frame): one whose image the script swaps, or whose opacity it sets above 100, is drawn in full while it is so.
 // The sort decodes the light-map images again while the table loads, a few at a time (4.9 s for the 7 atlases of Medieval Madness on a Mac), so that the
 // level can be switched live; with the setting Off when the table loads nothing is sorted, and a level chosen then applies to the next table.
 
@@ -60,6 +62,7 @@ public:
 private:
    struct Counts
    {
+      std::string image; // A layer lit by the script: the image it was sorted for (empty for the light map of a light)
       std::array<uint32_t, kLevels> mesh {}; // Indices kept at each level
       std::vector<std::array<uint32_t, kLevels>> levels; // The same for each simplified level
    };

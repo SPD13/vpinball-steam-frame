@@ -547,6 +547,9 @@ The log file and the console were written by the thread that logs, so a line log
   channel, and sorts the triangles of each light map's mesh and of each of its levels from the brightest down, counting those kept at each
   level. `Primitive::Render` shortens the draw of a light map after `SelectRange` (`LightMapPruning::Trim`), so a change of level applies at
   the next frame. Light maps whose levels are shared with a coinciding part, with animation frames or without an image are left as they are.
+- **Layers lit by the script (2027-01-01).** Additive parts without a light link count as light maps too, at full strength: CinemaGI (Godzilla Pro, VPMU)
+  lights 460 such layers from its script, 3.4 M triangles that were all drawn. A layer whose image the script swaps (the black and white look of
+  that table), or whose opacity it sets above 100, is drawn in full while it is so.
 - **Menu and panel.** A "Light maps" section on the Device Performance screen (`LightMapsPage` in `Screens.cpp`, saved for the table or for all):
   the setting and a status line (light maps, time of the sort, share of their triangles left out). The performance panel has a line under the
   foveation and meshes one: `Lighting: light map pruning Medium, -56 % of their triangles`, `... Off, all their triangles drawn` or

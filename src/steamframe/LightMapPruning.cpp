@@ -35,6 +35,9 @@ void LightMapPruning::Trim(const Primitive* part, uint32_t first, uint32_t& coun
    const auto it = m_counts.find(part);
    if (it == m_counts.end())
       return;
+   // A layer lit by the script was sorted for its image at the load, at full strength: another image, or a higher opacity, draws it in full
+   if (!it->second.image.empty() && (part->m_d.m_alpha > 100.f || part->m_d.m_szImage != it->second.image))
+      return;
    const int k = m_level - 1;
    if (first == 0)
    {
@@ -242,14 +245,15 @@ void LightMapPruning::Prepare(PinTable* table)
       return;
    }
 
-   // The light maps, by image: additive parts linked to a light, with a 3D mesh of their own and no animation. A part whose levels are shared with
-   // a coinciding part is left as it is (sorting them would reorder the other part's draws).
+   // The light maps, by image: additive parts with a 3D mesh of their own and no animation, linked to a light or lit by the script (CinemaGI: hundreds
+   // of layers without a light, their color and opacity set by the script). A part whose levels are shared with a coinciding part is left as it is
+   // (sorting them would reorder the other part's draws).
    std::map<string, std::vector<Primitive*>> byImage;
    for (IEditable* item : table->GetParts())
       if (item->GetItemType() == eItemPrimitive)
       {
          Primitive* const p = static_cast<Primitive*>(item);
-         if (p->m_d.m_addBlend && !p->m_d.m_szLightmap.empty() && p->m_d.m_use3DMesh && p->m_mesh.NumIndices() >= 3 && p->m_mesh.m_animationFrames.empty()
+         if (p->m_d.m_addBlend && p->m_d.m_use3DMesh && p->m_mesh.NumIndices() >= 3 && p->m_mesh.m_animationFrames.empty()
             && !(p->m_meshLevels && p->m_meshLevels.use_count() > 1) && table->GetImage(p->m_d.m_szImage) != nullptr)
             byImage[p->m_d.m_szImage].push_back(p);
       }
@@ -283,7 +287,9 @@ void LightMapPruning::Prepare(PinTable* table)
          for (Primitive* p : parts)
          {
             const uint32_t c = p->m_d.m_color;
-            const float scale = static_cast<float>(std::max({ c & 0xFFu, (c >> 8) & 0xFFu, (c >> 16) & 0xFFu })) / 255.f * p->m_d.m_alpha / 100.f;
+            // Lit by the script: its color and opacity at the load say nothing of those in play, it counts at full strength
+            const bool byScript = p->m_d.m_szLightmap.empty();
+            const float scale = byScript ? 1.f : static_cast<float>(std::max({ c & 0xFFu, (c >> 8) & 0xFFu, (c >> 16) & 0xFFu })) / 255.f * p->m_d.m_alpha / 100.f;
             const Mesh& m = p->m_mesh;
             std::array<uint32_t, kLevels> counts {};
             // Sorts the triangles from the one adding the most light down, and counts those kept at each level (at least one)
@@ -308,6 +314,8 @@ void LightMapPruning::Prepare(PinTable* table)
                }
             };
             Counts& entry = m_counts[p];
+            if (byScript)
+               entry.image = p->m_d.m_szImage;
             sortByLight(p->m_mesh.m_indices);
             entry.mesh = counts;
             maps++;
