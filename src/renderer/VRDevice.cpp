@@ -2343,6 +2343,10 @@ void VRDevice::LocateControllerModels(XrTime time)
          continue;
       if ((location.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) == 0 || (location.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) == 0)
          continue;
+      // A disconnected controller stays listed, and SteamVR on the Frame still gives it a valid pose: a fixed place over the playfield, tracked by nothing.
+      // One of the two bits is enough: a controller the cameras lose sight of may keep its orientation only, and stays shown.
+      if ((location.locationFlags & (XR_SPACE_LOCATION_POSITION_TRACKED_BIT | XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT)) == 0)
+         continue;
       model.located = true;
       model.modelToReference = PoseToMatrix(location.pose);
       if (model.nodeStates.empty())
@@ -3085,6 +3089,9 @@ void VRDevice::UpdateUIPointer(XrTime predictedDisplayTime, float vpuToWorldScal
          return hand;
       if ((location.locationFlags & (XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT))
          != (XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT))
+         return hand;
+      // A disconnected controller may keep a valid pose that nothing tracks (see LocateControllerModels): it must not take the pointer from the other hand
+      if ((location.locationFlags & (XR_SPACE_LOCATION_POSITION_TRACKED_BIT | XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT)) == 0)
          return hand;
       hand.pose = location.pose;
       // The aim forward axis is -Z in the aim pose's local space
