@@ -281,7 +281,10 @@ Tables page (a `[VPMU]` mark in the list view, a line in the table's page). A ta
 - **The video clips and sounds** of the game play as in the machine.
 - **A new machine**: from a blank NVRAM, the game may open Stern's Guided Setup, as a new machine does.
 - **Saving**: the game's settings, audits and high scores are saved when you leave the table, as in the machine.
-- **Scores**: the Frame's leaderboards do not record the games of VPMU tables yet: VPMU does not report the score to the game.
+- **Scores**: the leaderboards record the games of these sets: `dpool_116`, `dpool_116h`, `swars_131h`, `jpark_116h`, `iron_118h`,
+  `stle_113h`, `tmnt_159h`, `rush_119h`, `gotg_115h`, `dnd_101h`, `kkong_097h`, `kkong_103h`, `godzilla_117`, `godzilla_117h`,
+  `aiq_112h`, `bksor_119h`, `ehoh_113h`, `beatles_129h`, and the remakes `mmr_300`, `afmr_100`, `mbr_103`, `ccr_115`, `pulpf_102`,
+  `pulpf_104`. Each version of a game keeps its scores at other addresses, so the other sets are not recorded yet.
 
 VPMU runs on the cores the game keeps for background work, not on the ones that draw the frames or run the physics, so the table keeps
 its frame rate: Star Wars LE ran at the full resolution of the headset, with the game at its own speed (section 10).

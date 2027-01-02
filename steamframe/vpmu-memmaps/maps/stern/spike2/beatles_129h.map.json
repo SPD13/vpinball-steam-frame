@@ -1,0 +1,59 @@
+{
+  "_notes": "Made by steamframe/vpmu-memmaps/make-maps.py from spike2-found.json (find-addresses.py)",
+  "_fileformat": 0.9,
+  "_metadata": {
+    "version": 1,
+    "license": "Open Data Commons Open Database License (ODbL) v1.0",
+    "platform": "stern-spike2",
+    "roms": [
+      "beatles_129h"
+    ]
+  },
+  "game_state": {
+    "current_player": {
+      "label": "Player",
+      "start": "0x0054322C",
+      "encoding": "int",
+      "length": 1
+    },
+    "current_ball": {
+      "label": "Ball",
+      "start": "0x0054322D",
+      "encoding": "int",
+      "length": 1
+    },
+    "game_over": {
+      "label": "Game Over",
+      "start": "0x005B45DE",
+      "encoding": "bool",
+      "length": 1,
+      "mask": "0x10"
+    },
+    "scores": [
+      {
+        "label": "Player 1",
+        "start": "0x005B3578",
+        "encoding": "int",
+        "length": 4
+      },
+      {
+        "label": "Player 2",
+        "start": "0x005B357C",
+        "encoding": "int",
+        "length": 4
+      },
+      {
+        "label": "Player 3",
+        "start": "0x005B3580",
+        "encoding": "int",
+        "length": 4
+      },
+      {
+        "label": "Player 4",
+        "start": "0x005B3584",
+        "encoding": "int",
+        "length": 4
+      }
+    ]
+  }
+}

@@ -96,6 +96,11 @@ function(steamframe_vpmu)
    endif()
    set(patcher_layer "${CMAKE_SOURCE_DIR}/steamframe/vpmu-patcher")
    set(patcher_dir "${PLUGINS_DIR}/vpmu/patcher")
+   # The memory maps of its games, for the scores (steamframe/vpmu-memmaps/make-maps.py): VPMU ships none. Chicago Gaming's remakes of
+   # Williams games run the Williams ROM, so they use the maps PinMAME's games have
+   set(memmaps_layer "${CMAKE_SOURCE_DIR}/steamframe/vpmu-memmaps")
+   set(memmaps_williams "${CMAKE_SOURCE_DIR}/src/assets/pinmame/memmaps")
+   set(memmaps_dir "${PLUGINS_DIR}/vpmu/memmaps")
 
    # The VPMU app: a program of its own on Linux and Windows, the executable of its bundle on macOS (its build mode needs nothing else)
    if(package STREQUAL "windows-x64")
@@ -131,6 +136,13 @@ function(steamframe_vpmu)
       COMMAND "${CMAKE_COMMAND}" -E copy "${patcher_root}/README.md" "${patcher_dir}/README-vpmu-patcher.md"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${olefile_root}/olefile" "${patcher_dir}/olefile"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${patcher_layer}" "${patcher_dir}"
+      COMMAND "${CMAKE_COMMAND}" -E remove_directory "${memmaps_dir}"
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${memmaps_dir}/maps/williams/wpc"
+      COMMAND "${CMAKE_COMMAND}" -E copy "${memmaps_layer}/index.json" "${memmaps_williams}/README.md" "${memmaps_williams}/LICENSE-ODbL.md" "${memmaps_williams}/LICENSE-DbCL" "${memmaps_dir}"
+      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${memmaps_layer}/maps" "${memmaps_dir}/maps"
+      COMMAND "${CMAKE_COMMAND}" -E copy_directory "${memmaps_layer}/platforms" "${memmaps_dir}/platforms"
+      COMMAND "${CMAKE_COMMAND}" -E copy "${memmaps_williams}/maps/williams/wpc/mm_10.map.json" "${memmaps_williams}/maps/williams/wpc/afm_11.map.json" "${memmaps_williams}/maps/williams/wpc/mb_106.map.json" "${memmaps_dir}/maps/williams/wpc"
+      COMMAND "${CMAKE_COMMAND}" -E copy "${memmaps_williams}/platforms/williams-wpc-12K.json" "${memmaps_dir}/platforms"
       COMMAND "${CMAKE_COMMAND}" -E make_directory "${scripts_dir}"
       COMMAND "${CMAKE_COMMAND}" -E copy "${root}/scripts/spike2.vbs" "${root}/scripts/cgc.vbs" "${scripts_dir}"
       COMMENT "VPMU ${VPMU_VERSION} (${package}): plugins/vpmu, its app, vpmu-patcher ${VPMU_PATCHER_VERSION} and its script stubs"

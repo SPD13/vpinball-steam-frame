@@ -1,0 +1,12 @@
+{
+  "cpu": "ARMv7",
+  "endian": "little",
+  "memory_layout": [
+    {
+      "label": "Program data",
+      "address": "0x00008000",
+      "size": "0x37FF8000",
+      "type": "ram"
+    }
+  ]
+}

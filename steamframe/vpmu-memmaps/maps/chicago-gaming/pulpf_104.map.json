@@ -1,0 +1,101 @@
+{
+  "_notes": "Made by steamframe/vpmu-memmaps/make-maps.py from VPMU's pf_memmap.py",
+  "_fileformat": 0.9,
+  "_metadata": {
+    "version": 1,
+    "license": "Open Data Commons Open Database License (ODbL) v1.0",
+    "platform": "chicago-gaming-pulp-fiction",
+    "roms": [
+      "pulpf_104"
+    ]
+  },
+  "game_state": {
+    "player_count": {
+      "label": "Player Count",
+      "start": "0x0046182C",
+      "encoding": "int",
+      "length": 4
+    },
+    "current_player": {
+      "label": "Player",
+      "start": "0x00001008",
+      "encoding": "int",
+      "length": 4
+    },
+    "current_ball": {
+      "label": "Ball",
+      "start": "0x00001004",
+      "encoding": "int",
+      "length": 4
+    },
+    "credits": {
+      "label": "Credits",
+      "start": "0x00459F14",
+      "encoding": "int",
+      "length": 4
+    },
+    "game_over": {
+      "label": "Game Over",
+      "start": "0x00001000",
+      "encoding": "bool",
+      "length": 1
+    },
+    "status": {
+      "label": "Game Status",
+      "start": "0x0045AB18",
+      "encoding": "enum",
+      "length": 4,
+      "values": [
+        "starting",
+        "attract",
+        "game",
+        "service menu",
+        "ball search"
+      ]
+    },
+    "free_play": {
+      "label": "Free Play",
+      "start": "0x000F89A6",
+      "encoding": "bool",
+      "length": 2
+    },
+    "ball_count": {
+      "label": "Balls Per Game",
+      "start": "0x000F89C8",
+      "encoding": "int",
+      "length": 2
+    },
+    "max_credits": {
+      "label": "Maximum Credits",
+      "start": "0x000F89A8",
+      "encoding": "int",
+      "length": 2
+    },
+    "scores": [
+      {
+        "label": "Player 1",
+        "start": "0x00001010",
+        "encoding": "int",
+        "length": 4
+      },
+      {
+        "label": "Player 2",
+        "start": "0x00001014",
+        "encoding": "int",
+        "length": 4
+      },
+      {
+        "label": "Player 3",
+        "start": "0x00001018",
+        "encoding": "int",
+        "length": 4
+      },
+      {
+        "label": "Player 4",
+        "start": "0x0000101C",
+        "encoding": "int",
+        "length": 4
+      }
+    ]
+  }
+}

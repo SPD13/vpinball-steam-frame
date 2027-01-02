@@ -1,0 +1,114 @@
+{
+  "_notes": "Made by steamframe/vpmu-memmaps/make-maps.py from VPMU's cc_memmap.py",
+  "_fileformat": 0.9,
+  "_metadata": {
+    "version": 1,
+    "license": "Open Data Commons Open Database License (ODbL) v1.0",
+    "platform": "chicago-gaming-cactus-canyon",
+    "roms": [
+      "ccr_115"
+    ]
+  },
+  "game_state": {
+    "player_count": {
+      "label": "Players",
+      "start": "0x00783DC4",
+      "encoding": "int",
+      "length": 1
+    },
+    "current_player": {
+      "label": "Player Up",
+      "start": "0x008186DB",
+      "encoding": "int",
+      "length": 1
+    },
+    "current_ball": {
+      "label": "Ball",
+      "start": "0x008186DC",
+      "encoding": "int",
+      "length": 1
+    },
+    "game_over": {
+      "label": "Game Over",
+      "start": "0x008186D9",
+      "encoding": "bool",
+      "length": 1
+    },
+    "tilted": {
+      "label": "Tilt",
+      "start": "0x008186D8",
+      "encoding": "bool",
+      "length": 1
+    },
+    "extra_balls": {
+      "label": "Extra Balls",
+      "start": "0x008186DE",
+      "encoding": "int",
+      "length": 1
+    },
+    "eb_on_this_ball": {
+      "label": "EBs this Ball",
+      "start": "0x008186DF",
+      "encoding": "int",
+      "length": 1
+    },
+    "credits": {
+      "label": "Credits",
+      "start": "0x00783EE0",
+      "encoding": "int",
+      "length": 1
+    },
+    "volume": {
+      "label": "Volume",
+      "start": "0x00783EEC",
+      "encoding": "int",
+      "length": 1,
+      "min": 0,
+      "max": 31
+    },
+    "free_play": {
+      "label": "Free Play",
+      "start": "0x00784B02",
+      "encoding": "bool",
+      "length": 2
+    },
+    "ball_count": {
+      "label": "Balls Per Game",
+      "start": "0x00784A82",
+      "encoding": "int",
+      "length": 2
+    },
+    "max_credits": {
+      "label": "Maximum Credits",
+      "start": "0x00784B00",
+      "encoding": "int",
+      "length": 2
+    },
+    "scores": [
+      {
+        "label": "Player 1",
+        "start": "0x00783D80",
+        "encoding": "int",
+        "length": 8
+      },
+      {
+        "label": "Player 2",
+        "start": "0x00783D90",
+        "encoding": "int",
+        "length": 8
+      },
+      {
+        "label": "Player 3",
+        "start": "0x00783DA0",
+        "encoding": "int",
+        "length": 8
+      },
+      {
+        "label": "Player 4",
+        "start": "0x00783DB0",
+        "encoding": "int",
+        "length": 8
+      }
+    ]
+  }
+}

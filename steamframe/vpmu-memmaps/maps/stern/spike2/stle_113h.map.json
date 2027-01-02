@@ -1,0 +1,59 @@
+{
+  "_notes": "Made by steamframe/vpmu-memmaps/make-maps.py from VPMU's spike2_memmap_state.json",
+  "_fileformat": 0.9,
+  "_metadata": {
+    "version": 1,
+    "license": "Open Data Commons Open Database License (ODbL) v1.0",
+    "platform": "stern-spike2",
+    "roms": [
+      "stle_113h"
+    ]
+  },
+  "game_state": {
+    "current_player": {
+      "label": "Player",
+      "start": "0x007C0180",
+      "encoding": "int",
+      "length": 1
+    },
+    "current_ball": {
+      "label": "Ball",
+      "start": "0x007C0181",
+      "encoding": "int",
+      "length": 1
+    },
+    "game_over": {
+      "label": "Game Over",
+      "start": "0x0084E60E",
+      "encoding": "bool",
+      "length": 1,
+      "mask": "0x10"
+    },
+    "scores": [
+      {
+        "label": "Player 1",
+        "start": "0x0088F768",
+        "encoding": "int",
+        "length": 8
+      },
+      {
+        "label": "Player 2",
+        "start": "0x0088F770",
+        "encoding": "int",
+        "length": 8
+      },
+      {
+        "label": "Player 3",
+        "start": "0x0088F778",
+        "encoding": "int",
+        "length": 8
+      },
+      {
+        "label": "Player 4",
+        "start": "0x0088F780",
+        "encoding": "int",
+        "length": 8
+      }
+    ]
+  }
+}

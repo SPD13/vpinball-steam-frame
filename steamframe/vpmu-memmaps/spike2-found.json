@@ -1,0 +1,63 @@
+{
+  "_notes": [
+    "Addresses of the SPIKE 2 sets VPMU's authors did not measure, found by find-addresses.py from the game's program; same fields as VPMU's",
+    "spike2_memmap_state.json. score_length: bytes of each score (8 when absent): The Beatles keeps 32-bit scores."
+  ],
+  "aiq_112h": {
+    "current_player": "0x00673EA0",
+    "current_ball": "0x00673EA1",
+    "game_over": "0x00730B62",
+    "game_over_mask": "0x10",
+    "scores": "0x00730EA8"
+  },
+  "beatles_129h": {
+    "current_player": "0x0054322C",
+    "current_ball": "0x0054322D",
+    "game_over": "0x005B45DE",
+    "game_over_mask": "0x10",
+    "scores": "0x005B3578",
+    "score_length": 4
+  },
+  "bksor_119h": {
+    "current_player": "0x005E9854",
+    "current_ball": "0x005E9855",
+    "game_over": "0x00657D92",
+    "game_over_mask": "0x10",
+    "scores": "0x00663C88"
+  },
+  "dpool_116": {
+    "current_player": "0x0063E3FC",
+    "current_ball": "0x0063E3FD",
+    "game_over": "0x006E7E96",
+    "game_over_mask": "0x10",
+    "scores": "0x006EE2B8"
+  },
+  "ehoh_113h": {
+    "current_player": "0x00803290",
+    "current_ball": "0x00803291",
+    "game_over": "0x0088DDB2",
+    "game_over_mask": "0x10",
+    "scores": "0x00893C48"
+  },
+  "godzilla_117": {
+    "current_player": "0x006E61F8",
+    "current_ball": "0x006E61F9",
+    "game_over": "0x007E0172",
+    "game_over_mask": "0x10",
+    "scores": "0x007E0178"
+  },
+  "godzilla_117h": {
+    "current_player": "0x006EB594",
+    "current_ball": "0x006EB595",
+    "game_over": "0x00790806",
+    "game_over_mask": "0x10",
+    "scores": "0x00793C18"
+  },
+  "kkong_103h": {
+    "current_player": "0x00824EA8",
+    "current_ball": "0x00824EA9",
+    "game_over": "0x0092AA1E",
+    "game_over_mask": "0x10",
+    "scores": "0x009317F0"
+  }
+}

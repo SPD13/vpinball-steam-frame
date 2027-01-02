@@ -1,0 +1,31 @@
+{
+  "_notes": [
+    "Chicago Gaming's Pulp Fiction (2020): Play Mechanix's `pin`, an ARMv7 Linux program on a",
+    "BeagleBone Black. PinMAME runs it in its own memory (src/cgc), not as CPU 0, and reads it for",
+    "a map through the driver (core_readMemoryHook). The program's variables are at fixed",
+    "addresses in its data and bss, which each release has in its own place (1.02: 0x0009CEC4 to",
+    "0x004E55EC, 1.04: 0x000A6EAC to 0x004F0208), so each set has its own map; its settings and",
+    "high scores are there too, in its working copy of the 8 KB FRAM. The ball, the player up and the scores",
+    "are in a block the program allocates for each game, not at a fixed address: the driver",
+    "answers them at 0x1000, in the program's first page, which is never mapped.",
+    "These maps read that live memory. PinMAME's .nv file for the set is the FRAM itself, laid",
+    "out as the program's copy is: an entry at the copy + n (1.02: 0x000EDF58, 1.04: 0x000F85EC)",
+    "is byte n of the file."
+  ],
+  "cpu": "Cortex-A8",
+  "endian": "little",
+  "memory_layout": [
+    {
+      "label": "Game state, from the driver",
+      "address": "0x00001000",
+      "size": "0x00000020",
+      "type": "ram"
+    },
+    {
+      "label": "Program data (every release's)",
+      "address": "0x0009CEC4",
+      "size": "0x00453344",
+      "type": "ram"
+    }
+  ]
+}

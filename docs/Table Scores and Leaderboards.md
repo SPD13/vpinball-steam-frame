@@ -173,6 +173,23 @@ Their `_notes` say how each address was found and what was verified (the Faeton 
 
 `plugins/pinmame/PinMAMEPlugin.cpp` uses them only when no `index.json` is found in the folder configured for the maps or in `<PinMAMEPath>/memmaps`, through the application path given by `GetVpxInfo`. A user can therefore still use a newer copy of the project in their PinMAME folder.
 
+### 5.1 The games of VPMU
+
+VPMU (Stern SPIKE 2, Chicago Gaming's remakes) is PinMAME's plugin under another name: it loads a map the same way, from its own `memmaps` folder, and shows the same "Game States", so the tracker reads its games as `pinmame`. It ships no map, and the tracker saw no score until 2027-01-01. `steamframe/vpmu-memmaps/` holds the maps, made by its `make-maps.py` from a checkout of VPMU's source, and `steamframe/vpmu.cmake` copies them to `plugins/vpmu/memmaps`:
+
+| Sets | Where the addresses come from |
+|---|---|
+| `dpool_116h`, `swars_131h`, `jpark_116h`, `iron_118h`, `stle_113h`, `tmnt_159h`, `rush_119h`, `gotg_115h`, `dnd_101h`, `kkong_097h` | Measured by VPMU's authors (`scripts/spike2/spike2_memmap_state.json`) |
+| `dpool_116`, `kkong_103h`, `godzilla_117`, `godzilla_117h`, `aiq_112h`, `bksor_119h`, `ehoh_113h`, `beatles_129h` | Found in the game's program by `find-addresses.py` (`spike2-found.json`) |
+| `ccr_115`, `pulpf_102`, `pulpf_104` | VPMU's map scripts (`scripts/cgc`) |
+| `mmr_300`, `afmr_100`, `mbr_103` | The maps of the Williams ROM these machines run (`mm_10`, `afm_11`, `mb_106`), whose memory VPMU shows at the same addresses |
+
+A SPIKE 2 address only holds for one set: another version, or the Pro of an LE, is another program. The sets without a map record nothing (log: "no score source found", or scores from the table's script). To add one, extract the `game` file of its ROM set and run `steamframe/vpmu-memmaps/find-addresses.py` on it: the programs share Stern's system code, so the code that uses the scores of a measured set is found again in the new one, with its address. It found the addresses of `swars_131h`, `iron_118h`, `jpark_116h` and `rush_119h` from one another, 12 out of 12. The Beatles keeps 32-bit scores (`score_length`).
+
+VPMU's measured player count is left out: on `swars_131h` it read 4 for one player and 8 for two, so the players are the ones who scored.
+
+Checked on the Mac on 2027-01-01 with `swars_131h`: games of one and two players, recorded at the game over flag. The other sets have not been played yet.
+
 ## 6. Storing the scores: `ScoreStore`
 
 Files: `src/steamframe/ScoreStore.h/.cpp`, owned by `Launcher::GetScoreStore()`. Like `TableLibrary`, it depends only on the standard library and `nlohmann/json`, and logs through a callback.
