@@ -49,6 +49,7 @@ static std::atomic<bool> s_forced = false;
 static int s_preview = -1;
 
 static std::unordered_set<const IEditable*> s_roomParts;
+static bool s_hasMixedRealityVersion = false; // The played table has a part group shown in mixed reality and not in VR
 
 // The state saved when it was last changed, so that the application starts as it was left: read once, by the first query (the settings are not
 // loaded yet when the application object is made, they are when the first table starts), then only changed by SetWanted, which saves it
@@ -298,6 +299,7 @@ void ClassifyTable(PinTable* table)
 {
    EnsureLoaded(); // At the latest when the first table starts
    s_roomParts.clear();
+   s_hasMixedRealityVersion = false;
    if (table == nullptr)
       return;
    const uint64_t start = (SDL_GetTicksNS() / 1000);
@@ -393,17 +395,30 @@ void ClassifyTable(PinTable* table)
          << counts[static_cast<int>(Reason::Size)] << ", outside " << counts[static_cast<int>(Reason::Outside)] << "; exceptions: " << hidden
          << " hidden, " << kept << " kept; " << regrouped << " kept as drawn with parts of the cabinet) in " << ((SDL_GetTicksNS() / 1000) - start) / 1000 << "ms";
 
-   // The part groups are drawn with the visibility mask of mixed reality: one shown in VR but not in mixed reality disappears with the passthrough
+   // A table with a part group for mixed reality and not for VR has its own mixed reality version: its part groups of VR are replaced by it
+   int vrOnly = 0, mixedOnly = 0;
    for (const IEditable* part : table->GetParts())
    {
       if (part->GetItemType() != eItemPartGroup)
          continue;
       const unsigned int mask = static_cast<const PartGroup*>(part)->GetPlayerModeVisibilityMask();
-      if ((mask & PartGroupData::PlayerModeVisibilityMask::PMVM_VIRTUAL_REALITY) && !(mask & PartGroupData::PlayerModeVisibilityMask::PMVM_MIXED_REALITY))
-      {
-         PLOGI << "Passthrough: part group '" << part->GetName() << "' is shown in VR, not in mixed reality";
-      }
+      const bool inVR = (mask & PartGroupData::PlayerModeVisibilityMask::PMVM_VIRTUAL_REALITY) != 0;
+      const bool inMixedReality = (mask & PartGroupData::PlayerModeVisibilityMask::PMVM_MIXED_REALITY) != 0;
+      vrOnly += inVR && !inMixedReality ? 1 : 0;
+      mixedOnly += inMixedReality && !inVR ? 1 : 0;
    }
+   s_hasMixedRealityVersion = mixedOnly > 0;
+   if (vrOnly > 0)
+   {
+      PLOGI << "Passthrough: " << vrOnly << " part groups shown in VR and not in mixed reality, "
+            << (s_hasMixedRealityVersion ? "left out: the table has its own mixed reality version" : "drawn: the table has no mixed reality version");
+   }
+}
+
+unsigned int GetVisibilityMask()
+{
+   return s_hasMixedRealityVersion ? PartGroupData::PlayerModeVisibilityMask::PMVM_MIXED_REALITY
+                                   : (PartGroupData::PlayerModeVisibilityMask::PMVM_MIXED_REALITY | PartGroupData::PlayerModeVisibilityMask::PMVM_VIRTUAL_REALITY);
 }
 
 bool IsRoom(const IEditable* part) { return s_roomParts.contains(part); }

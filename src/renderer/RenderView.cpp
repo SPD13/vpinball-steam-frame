@@ -2336,6 +2336,10 @@ void RenderView::Render()
          r->m_vrPassthrough = r->m_stereo3D == STEREO_VR && VPX::Passthrough::IsActive();
 #endif
          m_visibilityMask = r->IsVRAlphaOutput() ? PartGroupData::PlayerModeVisibilityMask::PMVM_MIXED_REALITY : PartGroupData::PlayerModeVisibilityMask::PMVM_VIRTUAL_REALITY;
+#if defined(VPX_STEAM_FRAME)
+         if (r->m_vrPassthrough)
+            m_visibilityMask = VPX::Passthrough::GetVisibilityMask(); // Cabinets in a part group of VR only stay
+#endif
       }
       else if (m_showingCabinet)
          m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_VIRTUAL_REALITY;
@@ -2345,6 +2349,10 @@ void RenderView::Render()
          m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_FSS;
       else if (viewMode == ViewSetupID::Desktop)
          m_visibilityMask = PartGroupData::PlayerModeVisibilityMask::PMVM_DESKTOP;
+#if defined(VPX_STEAM_FRAME)
+      if (g_pplayer->m_vrDevice == nullptr && VPX::Passthrough::IsPreview())
+         m_visibilityMask = VPX::Passthrough::GetVisibilityMask();
+#endif
    }
 
    // We don't need to set the dependency on the previous frame render as this would be a cross frame dependency which does not have any meaning since dependencies are resolved per frame

@@ -577,8 +577,10 @@ The real room of the player around the cabinet, instead of the virtual room of t
   tables); otherwise the mode chosen at start (opaque). Steam Frame: offered by SteamVR to applications on the headset (community report,
   OpenVR issue 1926), not documented by Valve.
 - **Transparent background.** The post pass of upstream's color keyed passthrough (`fs_pp_passthrough.sc`) runs: alpha 0 where nothing was
-  drawn (depth cleared), opaque elsewhere; the projection layer already blends on alpha. The part groups use the mixed reality visibility mask,
-  as with color keying, so tables made with a mixed reality room show it. While a table loads, its frames (`Renderer::RenderUIScene`) are cleared transparent, so the
+  drawn (depth cleared), opaque elsewhere; the projection layer already blends on alpha. A table with a mixed reality version of its own (a part
+  group shown in mixed reality and not in VR) is drawn with the mixed reality visibility mask, as with color keying. Other tables also show their
+  part groups of VR (`Passthrough::GetVisibilityMask`): the cabinet of Jurassic Park LE Haz MOD is in a part group shown in VR only, and disappeared
+  with the passthrough. While a table loads, its frames (`Renderer::RenderUIScene`) are cleared transparent, so the
   loading message floats in the room: the Frame build has no UI quad layer (the UI panel is drawn with the scene), so this is the clear of the
   headset image itself, upstream's opaque black otherwise. Between two tables, the XR bridge (section 20) has no image of the scene: without a projection layer the
   runtime shows black, not the passthrough, so the bridge submits a projection layer of a 16x16 transparent static image (cleared once by the
@@ -597,7 +599,8 @@ The real room of the player around the cabinet, instead of the virtual room of t
     (section 22): such collections also hold parts of the cabinet, like the plunger or the buttons.
   Parts of the desktop backdrop are left alone (not drawn in VR). Primitives drawn together (a collection grouping its elements: the 3D
   meshes, not static, of the material and image of the first one) stay unless all of them are room parts. The lights of the room keep lighting
-  the cabinet. The preview log also names the part groups shown in VR but not in mixed reality, which disappear with the passthrough.
+  the cabinet. The log also counts the part groups shown in VR and not in mixed reality, and tells whether they are drawn. The preview uses the same
+  visibility mask as the headset.
 - **Lobby.** All its parts are the room (a room made in Blender, the room of a table, or the floor of the empty room): the table picker floats in
   the player's room.
 - **Exceptions.** `assets/passthrough.json`, and `passthrough.json` of the preferences folder: entries matching tables by parts of their file
